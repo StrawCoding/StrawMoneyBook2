@@ -217,7 +217,13 @@ struct AccountManagementView: View {
             List {
                 ForEach(accountGroups(store.activeAccounts)) { group in
                     Section(group.title) {
-                        ForEach(store.activeAccounts.filter { a in group.options.contains { $0.id == a.id } }) { link($0) }
+                        let members = store.activeAccounts.filter { a in group.options.contains { $0.id == a.id } }
+                        ForEach(members) { link($0) }
+                            .onMove { from, to in
+                                var ids = members.map(\.id)
+                                ids.move(fromOffsets: from, toOffset: to)
+                                store.run { $0.reorderAccounts(ids) }
+                            }
                     }
                 }
                 if !store.archivedAccounts.isEmpty {
@@ -228,6 +234,7 @@ struct AccountManagementView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } }
+                ToolbarItem(placement: .navigationBarTrailing) { EditButton() }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("新增帳戶")
                 }

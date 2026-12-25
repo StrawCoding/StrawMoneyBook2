@@ -93,10 +93,9 @@ extension LedgerBook {
         if category == nil {
             category = usable.filter { original.contains($0.name) }.max { $0.name.count < $1.name.count }
         }
-        if category == nil && !note.isEmpty {
-            if let past = history.first(where: { $0.note == note }) {
-                category = usable.first { $0.id == past.categoryId }
-            }
+        if category == nil && !note.isEmpty,
+           let id = TextHistory.category(for: note, history: Array(history), allowed: Set(usable.map(\.id)), today: today) {
+            category = usable.first { $0.id == id }
         }
         if category == nil {
             for (name, words) in keywords where category == nil && words.contains(where: { original.contains($0) }) {
@@ -141,6 +140,18 @@ extension LedgerBook {
         return ids.count - moved
     }
 
+    // MARK: - Account order
+
+    /// Puts the listed accounts in the given order, in the positions they already occupy.
+    public mutating func reorderAccounts(_ ids: [String]) {
+        let wanted = Set(ids)
+        let byId = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var queue = ids.compactMap { byId[$0] }.makeIterator()
+        for i in accounts.indices where wanted.contains(accounts[i].id) {
+            if let next = queue.next() { accounts[i] = next }
+        }
+    }
+
     // MARK: - Ledgers
 
     public mutating func renameLedger(id: String, name: String) throws {
@@ -164,5 +175,7 @@ extension LedgerBook {
         budgetPools?.removeAll { $0.ledgerId == id }
         addons?.removeAll { $0.ledgerId == id }
         autoRules?.removeAll { $0.ledgerId == id }
+        advances?.removeAll { $0.ledgerId == id }
+        budgetSaveRules?.removeAll { $0.ledgerId == id }
     }
 }

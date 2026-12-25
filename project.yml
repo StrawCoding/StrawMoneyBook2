@@ -19,7 +19,7 @@ targets:
       path: App/StrawMoneyBook2/Info.plist
       properties:
         CFBundleDisplayName: StrawMB
-        CFBundleShortVersionString: "0.22.0"
+        CFBundleShortVersionString: "0.23.0"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         NSFaceIDUsageDescription: "用 Face ID 解鎖 StrawMB"
