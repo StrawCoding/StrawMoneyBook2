@@ -252,18 +252,30 @@ extension LedgerBook {
         }
 
         // Subscriptions
-        let stored = smb.setting("subscription_tracker.items")
+        // Same fallbacks as SMB `normalizeItem`, so items saved by older versions survive.
+        var stored = smb.setting("subscription_tracker.items")
+        if let text = stored as? String { stored = text.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) } }
         for item in (stored as? [[String: Any]]) ?? [] {
-            let name = smb.text(item, "name")
-            guard !name.isEmpty, let account = accountIds[smb.text(item, "accountId")],
-                  let start = smb.day(item, "startDate") else { report.skipped += 1; continue }
-            let rule = Recurrence(startDay: start, intervalValue: Int(smb.int(item, "intervalValue") ?? 1),
-                                  unit: smb.text(item, "intervalUnit").isEmpty ? "month" : smb.text(item, "intervalUnit"),
-                                  chargeDay: smb.int(item, "chargeDay").map(Int.init),
-                                  paused: (item["paused"] as? NSNumber)?.boolValue ?? false, doneThrough: today)
+            func string(_ key: String) -> String { smb.text(item, key).trimmingCharacters(in: .whitespacesAndNewlines) }
+            func value(_ key: String) -> Double? {
+                (item[key] as? NSNumber)?.doubleValue ?? Double(string(key))
+            }
+            let name = string("name")
+            guard !name.isEmpty, !string("accountId").isEmpty else { report.skipped += 1; continue }
+            let start = ["startDate", "lastPaidAt", "nextDueAt", "createdAt"]
+                .lazy.compactMap { smb.day(item, $0) }.first ?? today
+            let paused = (item["paused"] as? NSNumber)?.boolValue
+                ?? ["1", "true", "yes", "on"].contains(string("paused").lowercased())
+            let charge = value("chargeDay").flatMap { (1...31).contains(Int($0)) ? Int($0) : nil }
+            let rule = Recurrence(startDay: start, intervalValue: max(1, Int(min(value("intervalValue") ?? 1, 1000))),
+                                  unit: SubscriptionUnit(raw: string("intervalUnit")).rawValue,
+                                  chargeDay: charge ?? CivilDate(dayKey: start)?.day, paused: paused, doneThrough: today)
+            // A removed account keeps the item (SMB still lists it); it charges again once an account is chosen.
             subscriptions = (subscriptions ?? []) + [Subscription(
-                ledgerId: ledgerId, name: name, amountMinor: smb.int(item, "amountMinor") ?? 0, accountId: account,
-                categoryId: categoryIds[smb.text(item, "categoryId")] ?? "", note: smb.text(item, "note"), rule: rule)]
+                ledgerId: ledgerId, name: name,
+                amountMinor: MinorAmount(max(0, min(value("amountMinor") ?? 0, Double(Self.maxAmountMinor))).rounded()),
+                accountId: accountIds[string("accountId")] ?? "",
+                categoryId: categoryIds[string("categoryId")] ?? "", note: string("note"), rule: rule)]
             report.subscriptions += 1
         }
 
@@ -297,19 +309,36 @@ extension LedgerBook {
         // Claim sheets
         let items = Dictionary(grouping: smb.rows("reimbursement_items"), by: { smb.text($0, "reimbursement_id") })
         let claimPayments = Dictionary(grouping: smb.rows("reimbursement_payments"), by: { smb.text($0, "reimbursement_id") })
+        // Imported lent-loan items point at the loan's own transaction.
+        var loanOfTransaction: [String: String] = [:]
+        for tx in smb.rows("transactions") where smb.text(tx, "origin_type") == "loan_payment" {
+            if let loan = links.loans[smb.text(tx, "external_ref_id")] { loanOfTransaction[smb.text(tx, "id")] = loan }
+        }
         for row in smb.rows("reimbursements") {
             let old = smb.text(row, "id")
             guard let id = links.claims[old] else { continue }
+            let status = smb.text(row, "status")
             var ids: [String] = []
             var lines: [ClaimLine] = []
+            var amounts: [String: MinorAmount] = [:]
             for item in items[old] ?? [] {
                 let amount = smb.int(item, "amount_minor") ?? 0
-                if let tx = transactionIds[smb.text(item, "transaction_id")] { ids.append(tx) }
-                else if smb.text(item, "source_type") == "manual", smb.text(item, "entry_type") != "income", amount > 0 {
-                    lines.append(ClaimLine(title: smb.text(item, "description"), amountMinor: amount))
-                }
-                // Income and advance lines have no place here.
-                else { report.droppedClaimLines += 1 }
+                let source = smb.text(item, "source_type")
+                let isIncome = smb.text(item, "entry_type") == "income"
+                let linked = smb.text(item, "transaction_id")
+                if source != "advance", !isIncome, let tx = transactionIds[linked] {
+                    ids.append(tx)
+                    // Draft sheets follow the expense unless the amount was typed by hand.
+                    if amount > 0, status != "draft" || smb.int(item, "amount_manual_override") == 1 { amounts[tx] = amount }
+                } else if amount > 0 {
+                    let title = smb.text(item, "description")
+                    let loan = isIncome ? loanOfTransaction[linked] : nil
+                    lines.append(ClaimLine(
+                        title: title.isEmpty ? (source == "advance" ? "代收項目" : isIncome ? "收入項目" : "支出項目") : title,
+                        amountMinor: amount, loanId: loan, isAdvance: source == "advance" ? true : nil,
+                        isIncome: isIncome && source != "advance" ? true : nil,
+                        categoryId: categoryIds[smb.text(item, "category_id")], dayKey: smb.day(item, "occurred_at")))
+                } else { report.droppedClaimLines += 1 }
             }
             let paid: [ClaimPayment] = (claimPayments[old] ?? []).compactMap { p in
                 guard let paymentId = links.claimPayments[smb.text(p, "id")], let day = smb.day(p, "paid_at") else { return nil }
@@ -320,7 +349,10 @@ extension LedgerBook {
                                    createdDay: smb.day(row, "created_at") ?? today, transactionIds: ids)
             sheet.payments = paid.isEmpty ? nil : paid
             sheet.lines = lines.isEmpty ? nil : lines
-            let status = smb.text(row, "status")
+            sheet.amounts = amounts.isEmpty ? nil : amounts
+            sheet.counterparty = Self.cleanText(people[smb.text(row, "counterparty_id")])
+            sheet.note = Self.cleanText(smb.text(row, "note"))
+            sheet.updatedDay = smb.day(row, "updated_at")
             if status == "paid" {
                 sheet.paidDay = smb.day(row, "paid_at") ?? paid.last?.dayKey ?? sheet.createdDay
                 sheet.paidAccountId = paid.last?.accountId

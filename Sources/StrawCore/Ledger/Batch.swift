@@ -61,7 +61,9 @@ extension LedgerBook {
     }
 
     /// SMB `isClaimDraftEditable`: anything not rejected or fully paid, never below what was received.
-    public mutating func updateClaim(id: String, title: String, transactionIds: [String], lines: [ClaimLine]) throws {
+    public mutating func updateClaim(id: String, title: String, transactionIds: [String], lines: [ClaimLine],
+                                     counterparty: String? = nil, note: String? = nil,
+                                     amounts: [String: MinorAmount] = [:], day: String? = nil) throws {
         var copy = self
         guard let i = (copy.claims ?? []).firstIndex(where: { $0.id == id }) else { throw LedgerBookError.notFound("請款單") }
         let sheet = copy.claims![i]
@@ -84,6 +86,10 @@ extension LedgerBook {
         copy.claims![i].title = name
         copy.claims![i].transactionIds = transactionIds
         copy.claims![i].lines = lines.isEmpty ? nil : lines
+        copy.claims![i].counterparty = Self.cleanText(counterparty)
+        copy.claims![i].note = Self.cleanText(note)
+        copy.claims![i].amounts = copy.cleanAmounts(amounts, transactionIds: transactionIds)
+        if let day { copy.claims![i].updatedDay = day }
         guard copy.claimTotal(copy.claims![i]) >= paid else { throw StrawCoreError("請款淨額不可低於已入帳金額") }
         self = copy
     }

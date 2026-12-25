@@ -23,6 +23,9 @@ struct SubscriptionsView: View {
                                 Text(sub.rule.paused ? T("已暫停")
                                      : T("下次扣款 \(sub.rule.next(after: store.today)?.description ?? "-")"))
                                     .font(.caption).foregroundColor(.secondary)
+                                if sub.accountId.isEmpty || sub.categoryId.isEmpty {
+                                    Text(T("缺少帳戶或分類，請點開補上")).font(.caption).foregroundColor(.red)
+                                }
                             }
                             Spacer()
                             Text(MoneyFormat.text(sub.amountMinor)).foregroundColor(.primary).monospacedDigit()

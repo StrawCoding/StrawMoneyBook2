@@ -723,7 +723,7 @@ AI 記帳每日次數|AI entries per day|AI 記帳の1日回数
 訂閱 {0}|subscriptions {0}|サブスク {0}
 請款單 {0}|claims {0}|請求書 {0}
 略過 {0}|skipped {0}|スキップ {0}
-請款單中 {0} 筆收入或代收明細未匯入|{0} income or advance claim lines were not imported|請求書の収入・預り明細 {0}件は取り込まれていません
+請款單中 {0} 筆金額為 0 的明細未匯入|{0} claim items with no amount were not imported|金額が0の明細{0}件は取り込まれませんでした
 CSV 至少需要標題與一筆資料|The CSV needs a header and at least one row|CSV には見出しと1行以上のデータが必要です
 CSV 缺少欄位：{0}|The CSV is missing columns: {0}|CSV に列がありません：{0}
 不是有效的 JSON 檔|Not a valid JSON file|有効な JSON ファイルではありません
@@ -850,4 +850,72 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 有自動存錢從這個帳戶扣款，請先修改|An auto-save takes money from this account. Change it first.|この口座から自動積立しています。先に変更してください
 有結餘自動轉帳使用這個帳戶，請先修改|A leftover auto-transfer uses this account. Change it first.|この口座を使う残額の自動振替があります。先に変更してください
 這個帳戶還有排程中的交割，請先處理|This account has scheduled settlements. Handle them first.|この口座には予定の受渡があります。先に処理してください
+{0} 項|{0} items|{0} 件
+代收項目|Advance item|立替項目
+代收項目會在完成請款後建立代收紀錄|An advance record is created when the claim is completed|請求完了後に立替記録が作成されます
+來源|Source|区分
+例如：三月請款入帳|e.g. March claim received|例：3月分の入金
+例如：三月請款單|e.g. March claim|例：3月の請求書
+例如：公司|e.g. Company|例：会社
+入帳|Receive|入金
+入帳時間|Received on|入金日
+入帳紀錄|Receipts|入金履歴
+入帳金額|Amount received|入金額
+分享檔案|Share file|ファイルを共有
+剩餘未收|Outstanding|未収残高
+匯借|Loans|貸付
+匯入報銷|Expenses|精算取込
+匯入報銷備註與手動代收項目均已納入此 PDF。|Imported expense notes and manual advance items are included in this PDF.|取込んだ精算メモと手動の立替項目はこのPDFに含まれています。
+可選填|Optional|任意
+報銷備註|Expense note|精算メモ
+報銷備註（續）|Expense note (cont.)|精算メモ（続き）
+導入借出|Imported loan|貸付取込
+導入報銷|Imported expense|精算取込
+尚未入帳|Nothing received yet|入金はまだありません
+尚未加入項目|No items yet|項目はまだありません
+尚無入帳紀錄|No receipts yet|入金履歴はありません
+已作廢|Void|無効
+已回寫 {0}|Applied {0}|充当済 {0}
+已請款|Received|入金済
+已選 {0} 項|{0} selected|{0} 件選択中
+待入帳|Awaiting payment|入金待ち
+待完成請款|Open claims|未完了の請求
+手動|Manual|手動
+手動項目|Manual item|手動項目
+手動項目請選擇分類|Choose a category for manual items|手動項目のカテゴリを選んでください
+支出項目|Expense item|支出項目
+收入項目|Income item|収入項目
+收款中|Partly received|一部入金
+新增項目|Add item|項目を追加
+更新時間|Updated|更新日
+未命名請款單|Untitled claim|無題の請求書
+未命名項目|Untitled item|無題の項目
+未指定帳戶|No account|口座未指定
+本次入帳金額|Amount received now|今回の入金額
+本次將全額以代收抵扣，不再建立新的入帳交易。|Fully covered by advances; no new income entry is created.|全額を立替金で相殺するため、入金取引は作成されません。
+本次請款金額|Claim amount|今回の請求額
+標題|Title|タイトル
+淨額|Net|合計
+目前沒有可導入的報銷項目|No expenses to import|取込める精算項目はありません
+目前沒有可導入的未完成借出|No open loans to import|取込める未完了の貸付はありません
+目前沒有已完成請款單|No completed claims|完了した請求書はありません
+目前沒有請款單|No claim sheets|請求書はありません
+確定要刪除請款單「{0}」？|Delete the claim "{0}"?|請求書「{0}」を削除しますか？
+確定要將請款單「{0}」還原成未完成？|Reopen the claim "{0}"?|請求書「{0}」を未完了に戻しますか？
+確認入帳|Confirm receipt|入金を確定
+確認完成|Confirm and complete|完了にする
+編輯項目|Edit item|項目を編集
+缺少帳戶或分類，請點開補上|Account or category missing — tap to set it|口座かカテゴリがありません。タップして設定してください
+說明|Description|内容
+請填寫請款標題|Enter a claim title|タイトルを入力してください
+請款單明細|Claim details|請求明細
+請款對象|Claim to|請求先
+請款淨額|Claim total|請求合計
+請確認各項目金額|Check the item amounts|各項目の金額を確認してください
+請至少加入一項（手動或匯入）|Add at least one item (manual or imported)|項目を1件以上追加してください
+這張請款單沒有可供代收抵扣的匯入報銷項目。|This claim has no imported expenses to offset with advances.|この請求書には相殺できる精算項目がありません。
+還原請款|Reopen claim|請求を差し戻す
+項目描述|Description|項目の説明
+項目數|Items|項目数
+項目數：{0}|Items: {0}|項目数：{0}
 """#

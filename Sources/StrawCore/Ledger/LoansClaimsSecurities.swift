@@ -16,6 +16,12 @@ public struct ClaimSheet: Codable, Equatable, Identifiable {
     public var payments: [ClaimPayment]? = nil
     /// Amounts claimed that have no expense entry of their own (SMB manual items).
     public var lines: [ClaimLine]? = nil
+    /// SMB `counterparty` / `note` / `updated_at`.
+    public var counterparty: String? = nil
+    public var note: String? = nil
+    public var updatedDay: String? = nil
+    /// 本次請款金額 where it differs from the expense's own claimable amount (transaction id → amount).
+    public var amounts: [String: MinorAmount]? = nil
 }
 
 public struct ClaimLine: Codable, Equatable, Identifiable {
@@ -26,14 +32,21 @@ public struct ClaimLine: Codable, Equatable, Identifiable {
     public var loanId: String? = nil
     /// Money that becomes an advance when it is received.
     public var isAdvance: Bool? = nil
+    /// SMB `entry_type` == "income".
+    public var isIncome: Bool? = nil
+    public var categoryId: String? = nil
+    public var dayKey: String? = nil
 
     public init(id: String = UUID().uuidString, title: String, amountMinor: MinorAmount, loanId: String? = nil,
-                isAdvance: Bool? = nil) {
+                isAdvance: Bool? = nil, isIncome: Bool? = nil, categoryId: String? = nil, dayKey: String? = nil) {
         self.id = id
         self.title = title
         self.amountMinor = amountMinor
         self.loanId = loanId
         self.isAdvance = isAdvance
+        self.isIncome = isIncome
+        self.categoryId = categoryId
+        self.dayKey = dayKey
     }
 }
 
@@ -115,7 +128,27 @@ extension LedgerBook {
     public func claimTotal(_ sheet: ClaimSheet) -> MinorAmount {
         let ids = Set(sheet.transactionIds)
         let manual = (sheet.lines ?? []).reduce(MinorAmount(0)) { saturatingAdd($0, $1.amountMinor) }
-        return transactions.filter { ids.contains($0.id) }.reduce(manual) { saturatingAdd($0, claimableMinor($1)) }
+        return transactions.filter { ids.contains($0.id) }.reduce(manual) { saturatingAdd($0, claimAmount(sheet, $1)) }
+    }
+
+    /// What this sheet asks for one of its expenses.
+    public func claimAmount(_ sheet: ClaimSheet, _ tx: Transaction) -> MinorAmount {
+        sheet.amounts?[tx.id] ?? claimableMinor(tx)
+    }
+
+    /// Keeps only overrides that are on the sheet, positive and below the claimable amount.
+    func cleanAmounts(_ amounts: [String: MinorAmount], transactionIds: [String]) -> [String: MinorAmount]? {
+        let ids = Set(transactionIds)
+        var result: [String: MinorAmount] = [:]
+        for tx in transactions where ids.contains(tx.id) {
+            if let value = amounts[tx.id], value > 0, value < claimableMinor(tx) { result[tx.id] = value }
+        }
+        return result.isEmpty ? nil : result
+    }
+
+    static func cleanText(_ raw: String?) -> String? {
+        let text = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
     }
 
     /// SMB counts every expense still waiting to be reimbursed, on a sheet or not.
@@ -135,7 +168,9 @@ extension LedgerBook {
     }
 
     public mutating func createClaim(id: String = UUID().uuidString, ledgerId: String, title: String,
-                                     transactionIds: [String], lines: [ClaimLine] = [], day: String) throws {
+                                     transactionIds: [String], lines: [ClaimLine] = [], day: String,
+                                     counterparty: String? = nil, note: String? = nil,
+                                     amounts: [String: MinorAmount] = [:]) throws {
         let name = try Self.cleanName(title)
         let available = Set(unclaimedExpenses(ledgerId: ledgerId).map(\.id))
         guard !transactionIds.isEmpty || !lines.isEmpty, transactionIds.allSatisfy(available.contains) else {
@@ -143,7 +178,10 @@ extension LedgerBook {
         }
         try checkLines(lines, ledgerId: ledgerId)
         claims = (claims ?? []) + [ClaimSheet(id: id, ledgerId: ledgerId, title: name, createdDay: day,
-                                              transactionIds: transactionIds, lines: lines.isEmpty ? nil : lines)]
+                                              transactionIds: transactionIds, lines: lines.isEmpty ? nil : lines,
+                                              counterparty: Self.cleanText(counterparty), note: Self.cleanText(note),
+                                              updatedDay: day,
+                                              amounts: cleanAmounts(amounts, transactionIds: transactionIds))]
     }
 
     public func claimPaid(_ sheet: ClaimSheet) -> MinorAmount {
@@ -172,7 +210,8 @@ extension LedgerBook {
 
     /// Receives all or part of what is left, filling items in order: expenses first, then lines.
     public mutating func payClaim(id: String, accountId: String, day: String, amountMinor: MinorAmount? = nil,
-                                  advanceIds: [String] = [], paymentId: String = UUID().uuidString) throws {
+                                  advanceIds: [String] = [], paymentId: String = UUID().uuidString,
+                                  note: String? = nil) throws {
         var copy = self
         guard let i = (copy.claims ?? []).firstIndex(where: { $0.id == id && $0.paidDay == nil }) else {
             throw LedgerBookError.notFound("未收款的請款單")
@@ -195,7 +234,9 @@ extension LedgerBook {
         var byId: [String: Transaction] = [:]
         for tx in transactions where ids.contains(tx.id) { byId[tx.id] = tx }
         var expense: MinorAmount = 0
-        for txId in sheet.transactionIds { if let tx = byId[txId] { expense += share(claimableMinor(tx)) } }
+        // SMB offsets advances against imported expenses only; manual lines are always cash.
+        var manual: MinorAmount = 0
+        for txId in sheet.transactionIds { if let tx = byId[txId] { expense += share(claimAmount(sheet, tx)) } }
         var loanPayments: [String: String] = [:]
         var created: [String] = []
         for line in sheet.lines ?? [] {
@@ -211,18 +252,23 @@ extension LedgerBook {
                                     day: day, note: line.title)
                 created.append(advance)
             } else {
-                expense += part
+                manual += part
             }
         }
         let (used, cash) = copy.spendAdvances(advanceIds.filter { !created.contains($0) }, ledgerId: sheet.ledgerId,
                                               upTo: expense)
-        try copy.upsertAdjust(id: "claim-\(id)-\(paymentId)", ledgerId: sheet.ledgerId, accountId: accountId,
-                              signedMinor: cash, dayKey: day, note: "請款收款 \(sheet.title)")
+        // Fully covered by advances: no money moves, so no account is needed.
+        if cash + manual != 0 {
+            try copy.upsertAdjust(id: "claim-\(id)-\(paymentId)", ledgerId: sheet.ledgerId, accountId: accountId,
+                                  signedMinor: cash + manual, dayKey: day,
+                                  note: Self.cleanText(note) ?? "請款入帳：\(sheet.title)")
+        }
         copy.claims![i].payments = (sheet.payments ?? []) + [ClaimPayment(
             id: paymentId, dayKey: day, accountId: accountId, amountMinor: value,
             advances: used.isEmpty ? nil : used, loanPayments: loanPayments.isEmpty ? nil : loanPayments,
             createdAdvances: created.isEmpty ? nil : created)]
         copy.claims![i].status = "approved"
+        copy.claims![i].updatedDay = day
         if value == remaining {
             copy.claims![i].paidDay = day
             copy.claims![i].paidAccountId = accountId

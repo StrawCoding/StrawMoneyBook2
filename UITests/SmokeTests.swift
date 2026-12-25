@@ -54,4 +54,52 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(amount.value as? String, "500.00")
         XCTAssertTrue(app.images["pool-picked"].exists)
     }
+
+    /// A sheet with a manual item can be created and exported; the screenshots are kept by CI.
+    func testClaimSheetAndPDF() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-language", "zh"]
+        app.launch()
+        if app.buttons["下一步"].waitForExistence(timeout: 10) {
+            app.buttons["下一步"].tap()
+            app.buttons["開始使用"].tap()
+            app.buttons["先開始使用"].tap()
+        }
+        app.tabBars.buttons["功能"].tap()
+        app.buttons["請款單"].tap()
+        app.buttons["claim-create"].tap()
+        let title = app.textFields["claim-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        title.typeText("March")
+        keep("claim-step1", app)
+        app.buttons["claim-next"].tap()
+        app.buttons["claim-add-item"].tap()
+        let amount = app.textFields["claim-item-amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        app.segmentedControls.buttons["代收"].tap()
+        amount.tap()
+        amount.typeText("1234")
+        app.buttons["claim-item-done"].tap()
+        keep("claim-step2", app)
+        app.buttons["claim-next"].tap()
+        app.buttons["儲存"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "March")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        keep("claim-list", app)
+        row.tap()
+        XCTAssertTrue(app.navigationBars["請款單明細"].waitForExistence(timeout: 5))
+        keep("claim-detail", app)
+        app.buttons["claim-export"].tap()
+        XCTAssertTrue(app.navigationBars["匯出"].waitForExistence(timeout: 10))
+        sleep(2)
+        keep("claim-pdf", app)
+    }
+
+    private func keep(_ name: String, _ app: XCUIApplication) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
 }

@@ -38,4 +38,16 @@ jobs:
             -scheme StrawMoneyBook2 \
             -destination "id=$SIM_UDID" \
             CODE_SIGNING_ALLOWED=NO \
+            -resultBundlePath build/smoke.xcresult \
             test
+
+      - name: Export UI test screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/smoke.xcresult --output-path build/screenshots || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: build/screenshots
+          if-no-files-found: ignore
