@@ -26,6 +26,7 @@ struct JarsView: View {
                     ForEach(store.jars) { jar in card(jar) }
                 }
                 .padding(16)
+                .frame(maxWidth: .infinity)
             }
             .background(theme.bg.ignoresSafeArea())
             .navigationTitle("存錢筒")

@@ -20,6 +20,7 @@ struct CardsView: View {
                     ForEach(cards) { card($0) }
                 }
                 .padding(16)
+                .frame(maxWidth: .infinity)
             }
             .background(theme.bg.ignoresSafeArea())
             .navigationTitle("信用卡")
