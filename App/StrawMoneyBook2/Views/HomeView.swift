@@ -191,7 +191,7 @@ struct HomeView: View {
             ? "\(store.name(ofAccount: tx.accountId)) → \(store.name(ofAccount: tx.peerAccountId ?? ""))"
             : store.name(ofAccount: tx.accountId)
         return HStack(spacing: 12) {
-            Image(systemName: isTransfer ? "arrow.left.arrow.right" : store.icon(ofCategory: tx.categoryId))
+            CategoryIcon(icon: isTransfer ? "arrow.left.arrow.right" : store.icon(ofCategory: tx.categoryId))
                 .foregroundColor(theme.primary)
                 .frame(width: 36, height: 36)
                 .background(Circle().fill(theme.primary.opacity(0.14)))

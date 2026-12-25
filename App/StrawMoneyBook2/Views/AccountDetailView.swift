@@ -98,7 +98,7 @@ struct AccountDetailView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             if tx.kind != .transfer && !tx.categoryId.isEmpty {
-                                Image(systemName: store.icon(ofCategory: tx.categoryId)).frame(width: 24)
+                                CategoryIcon(icon: store.icon(ofCategory: tx.categoryId)).frame(width: 24)
                             }
                             Text(store.title(of: tx))
                                 .foregroundColor(theme.text)

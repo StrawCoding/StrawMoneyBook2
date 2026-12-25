@@ -112,7 +112,7 @@ struct AnalysisView: View {
         Card {
             HStack {
                 Circle().fill(tint).frame(width: 10, height: 10)
-                Image(systemName: store.icon(ofCategory: share.categoryId)).foregroundColor(tint).frame(width: 22)
+                CategoryIcon(icon: store.icon(ofCategory: share.categoryId)).foregroundColor(tint).frame(width: 22)
                 Text(store.name(ofCategory: share.categoryId)).foregroundColor(theme.text)
                 Text("\(share.count) 筆").font(.caption).foregroundColor(theme.muted)
                 Spacer()

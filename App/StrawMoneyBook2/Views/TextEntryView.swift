@@ -35,7 +35,7 @@ struct TextEntryView: View {
                                     if draft.kind == .transfer {
                                         Text(title(draft))
                                     } else {
-                                        Label(title(draft), systemImage: store.icon(ofCategory: draft.categoryId))
+                                        Label { Text(title(draft)) } icon: { CategoryIcon(icon: store.icon(ofCategory: draft.categoryId)) }
                                     }
                                     Spacer()
                                     Text(MoneyFormat.text(draft.amountMinor))

@@ -11,8 +11,8 @@ enum ICloudBackup {
         return url
     }
 
-    static func upload(_ data: Data, day: String) throws {
-        try data.write(to: folder().appendingPathComponent("StrawMB-\(day).json"), options: .atomic)
+    static func upload(_ data: Data, name: String) throws {
+        try data.write(to: folder().appendingPathComponent(name), options: .atomic)
     }
 
     /// Newest first. Files not downloaded yet appear as ".name.icloud".

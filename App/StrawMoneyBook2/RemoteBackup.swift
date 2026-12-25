@@ -50,40 +50,56 @@ enum Secrets {
 }
 
 enum RemoteBackup {
-    static let latestName = "StrawMB-latest.json"
-
-    /// Writes a dated copy and the "latest" copy that restore reads.
-    static func upload(_ data: Data, day: String, to target: RemoteTarget, password: String) async throws {
-        let names = ["StrawMB-\(day).json", latestName]
+    static func upload(_ data: Data, name: String, to target: RemoteTarget, password: String) async throws {
         switch target.kind {
         case .webdav:
-            for name in names {
-                var request = try webdavRequest(target, password: password, name: name)
-                request.httpMethod = "PUT"
-                let (_, response) = try await send(request, body: data)
-                try check(response)
-            }
+            var request = try webdavRequest(target, password: password, name: name)
+            request.httpMethod = "PUT"
+            let (_, response) = try await send(request, body: data)
+            try check(response)
         case .sftp:
             try await withSFTP(target, password: password) { sftp, prefix in
-                for name in names {
-                    try await sftp.withFile(filePath: prefix + name, flags: [.write, .create, .truncate]) { file in
-                        try await file.write(ByteBuffer(data: data), at: 0)
-                    }
+                try await sftp.withFile(filePath: prefix + name, flags: [.write, .create, .truncate]) { file in
+                    try await file.write(ByteBuffer(data: data), at: 0)
                 }
             }
         }
     }
 
-    static func download(from target: RemoteTarget, password: String) async throws -> Data {
+    static func list(_ target: RemoteTarget, password: String) async throws -> [String] {
         switch target.kind {
         case .webdav:
-            let (data, response) = try await send(webdavRequest(target, password: password, name: latestName), body: nil)
+            var request = try webdavRequest(target, password: password, name: "")
+            request.httpMethod = "PROPFIND"
+            request.setValue("1", forHTTPHeaderField: "Depth")
+            let (data, response) = try await send(request, body: nil)
+            try check(response)
+            let xml = String(decoding: data, as: UTF8.self)
+            let pattern = try NSRegularExpression(pattern: "<(?:[A-Za-z0-9]+:)?href[^>]*>([^<]+)<", options: .caseInsensitive)
+            return pattern.matches(in: xml, range: NSRange(xml.startIndex..., in: xml)).compactMap { match in
+                guard let range = Range(match.range(at: 1), in: xml) else { return nil }
+                return String(xml[range]).split(separator: "/").last.map { String($0).removingPercentEncoding ?? String($0) }
+            }
+        case .sftp:
+            var names: [String] = []
+            try await withSFTP(target, password: password) { sftp, prefix in
+                let listing = try await sftp.listDirectory(atPath: prefix.isEmpty ? "." : prefix)
+                names = listing.flatMap(\.components).map(\.filename)
+            }
+            return names
+        }
+    }
+
+    static func download(_ name: String, from target: RemoteTarget, password: String) async throws -> Data {
+        switch target.kind {
+        case .webdav:
+            let (data, response) = try await send(webdavRequest(target, password: password, name: name), body: nil)
             try check(response)
             return data
         case .sftp:
             var result = Data()
             try await withSFTP(target, password: password) { sftp, prefix in
-                result = try await sftp.withFile(filePath: prefix + latestName, flags: .read) { file in
+                result = try await sftp.withFile(filePath: prefix + name, flags: .read) { file in
                     Data(buffer: try await file.readAll())
                 }
             }
@@ -98,7 +114,7 @@ enum RemoteBackup {
               base.scheme?.lowercased() == "https", base.host != nil else {
             throw RemoteError("WebDAV 網址需以 https:// 開頭")
         }
-        var request = URLRequest(url: base.appendingPathComponent(name), timeoutInterval: 60)
+        var request = URLRequest(url: name.isEmpty ? base : base.appendingPathComponent(name), timeoutInterval: 60)
         let auth = Data("\(target.user):\(password)".utf8).base64EncodedString()
         request.setValue("Basic \(auth)", forHTTPHeaderField: "Authorization")
         return request

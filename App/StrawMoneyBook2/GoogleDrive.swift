@@ -119,8 +119,7 @@ final class GoogleDrive: NSObject, ASWebAuthenticationPresentationContextProvidi
     }
 
     /// One file per day; a second backup on the same day replaces it.
-    func upload(_ data: Data, day: String) async throws {
-        let name = "StrawMB-\(day).json"
+    func upload(_ data: Data, name: String) async throws {
         if let old = try await backups().first(where: { $0.name == name }) {
             _ = try await call("https://www.googleapis.com/upload/drive/v3/files/\(old.id)?uploadType=media",
                                method: "PATCH", type: "application/json", body: data)

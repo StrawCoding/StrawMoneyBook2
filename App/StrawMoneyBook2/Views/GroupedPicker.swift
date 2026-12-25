@@ -66,7 +66,7 @@ struct GroupedPicker: View {
             HStack {
                 Text(title).foregroundColor(.secondary)
                 Spacer()
-                if let icon = selected?.icon { Image(systemName: icon).foregroundColor(.primary) }
+                if let icon = selected?.icon { CategoryIcon(icon: icon).foregroundColor(.primary) }
                 Text(selectedName).foregroundColor(.primary)
                 Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundColor(.secondary)
             }
@@ -95,7 +95,7 @@ struct GroupedPicker: View {
             showing = false
         } label: {
             HStack {
-                if let icon = option.icon { Image(systemName: icon).frame(width: 24) }
+                if let icon = option.icon { CategoryIcon(icon: icon).frame(width: 24) }
                 Text(option.name).foregroundColor(.primary)
                 Spacer()
                 if option.id == selection { Image(systemName: "checkmark") }

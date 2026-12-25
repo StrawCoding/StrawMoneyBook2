@@ -106,7 +106,7 @@ struct RulesView: View {
                 ForEach(store.rules) { rule in
                     HStack {
                         Text("\(rule.keyword) →")
-                        Label(store.name(ofCategory: rule.categoryId), systemImage: store.icon(ofCategory: rule.categoryId))
+                        Label { Text(store.name(ofCategory: rule.categoryId)) } icon: { CategoryIcon(icon: store.icon(ofCategory: rule.categoryId)) }
                     }
                 }
                 .onDelete { offsets in offsets.map { store.rules[$0].id }.forEach { store.deleteRule(id: $0) } }
@@ -145,7 +145,7 @@ struct PoolForm: View {
                         if picked.contains(category.id) { picked.remove(category.id) } else { picked.insert(category.id) }
                     } label: {
                         HStack {
-                            Image(systemName: category.icon ?? "tag.fill").frame(width: 24)
+                            CategoryIcon(icon: category.icon).frame(width: 24)
                             Text(category.name).foregroundColor(.primary)
                             Spacer()
                             if picked.contains(category.id) { Image(systemName: "checkmark") }

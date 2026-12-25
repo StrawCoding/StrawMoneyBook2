@@ -32,20 +32,27 @@ struct MembershipView: View {
             }
             if membership.plan != .lifetime {
                 Section {
-                    if let product = membership.monthly, membership.plan != .monthly {
-                        Button {
-                            Task { await membership.buy(product) }
-                        } label: {
-                            offer(membership.trialEligible ? "1 個月會員（首次 3 天免費）" : "1 個月會員",
-                                  "\(product.displayPrice)／月")
+                    VStack(spacing: 12) {
+                        if let product = membership.monthly, membership.plan != .monthly {
+                            PlanButton(title: "1 個月會員", price: product.displayPrice, unit: "／月",
+                                       note: membership.trialEligible ? "首次 3 天免費，之後自動續訂" : "自動續訂，可隨時取消",
+                                       badge: membership.trialEligible ? "3 天免費" : nil, filled: false) {
+                                Task { await membership.buy(product) }
+                            }
+                        }
+                        if let product = membership.lifetime {
+                            PlanButton(title: "永久會員", price: product.displayPrice, unit: "",
+                                       note: "付一次，永久使用", badge: "一次買斷", filled: true) {
+                                Task { await membership.buy(product) }
+                            }
+                        }
+                        if membership.products.isEmpty {
+                            Button("讀取商店價格") { Task { await membership.loadProducts() } }
+                                .buttonStyle(.bordered)
                         }
                     }
-                    if let product = membership.lifetime {
-                        Button { Task { await membership.buy(product) } } label: { offer("永久會員", product.displayPrice) }
-                    }
-                    if membership.products.isEmpty {
-                        Button("讀取商店價格") { Task { await membership.loadProducts() } }
-                    }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
                 } footer: {
                     Text("月訂閱到期前 24 小時自動續訂，可隨時在 Apple ID 的訂閱項目取消。")
                 }
@@ -73,12 +80,44 @@ struct MembershipView: View {
         case nil: return "免費版"
         }
     }
+}
 
-    private func offer(_ title: String, _ price: String) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(price).bold()
+/// A purchase card: what it is, what it costs, and one clear tap target.
+private struct PlanButton: View {
+    let title: String
+    let price: String
+    let unit: String
+    let note: String
+    let badge: String?
+    let filled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Text(title).font(.headline)
+                        if let badge {
+                            Text(badge).font(.caption2.bold())
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(Capsule().fill(filled ? Color.white.opacity(0.25) : Color.accentColor.opacity(0.15)))
+                        }
+                    }
+                    Text(note).font(.caption).opacity(0.8)
+                }
+                Spacer()
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(price).font(.title2.bold())
+                    Text(unit).font(.caption)
+                }
+            }
+            .foregroundColor(filled ? .white : .accentColor)
+            .padding(16)
+            .frame(maxWidth: .infinity, minHeight: 76)
+            .background(RoundedRectangle(cornerRadius: 16).fill(filled ? Color.accentColor : Color.accentColor.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.accentColor, lineWidth: filled ? 0 : 1.5))
         }
+        .buttonStyle(.plain)
     }
 }

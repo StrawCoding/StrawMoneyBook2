@@ -1,5 +1,6 @@
 import SwiftUI
 import StrawCore
+import UniformTypeIdentifiers
 
 /// 分類管理，依 SMB `SettingsCategoryPage.vue`：支出／收入、按群組、封存。
 struct CategoriesView: View {
@@ -40,7 +41,7 @@ struct CategoriesView: View {
 
     private func row(_ category: LedgerCategory) -> some View {
         Button { editing = category } label: {
-            Label(category.name, systemImage: category.icon ?? "tag.fill").foregroundColor(.primary)
+            Label { Text(category.name) } icon: { CategoryIcon(icon: category.icon) }.foregroundColor(.primary)
         }
     }
 }
@@ -54,6 +55,8 @@ struct CategoryForm: View {
     @State private var profile = CategoryProfile(name: "", kind: .expense)
     @State private var formError: String?
     @State private var loaded = false
+    @State private var pickingPhoto = false
+    @State private var pickingFile = false
 
     private static let icons = [
         "tag.fill", "fork.knife", "cup.and.saucer.fill", "takeoutbag.and.cup.and.straw.fill", "cart.fill",
@@ -80,6 +83,26 @@ struct CategoryForm: View {
                                 .onTapGesture { profile.icon = icon }
                         }
                     }
+                    if CategoryIcon.image(profile.icon) != nil {
+                        HStack {
+                            Text("目前使用匯入的圖片")
+                            Spacer()
+                            CategoryIcon(icon: profile.icon)
+                        }
+                    }
+                    Button("從照片匯入圖示") { pickingPhoto = true }
+                        .sheet(isPresented: $pickingPhoto) { PhotoPicker(picked: use) }
+                    Button("從檔案匯入圖示") { pickingFile = true }
+                        .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.image]) { result in
+                            guard let url = try? result.get() else { return }
+                            let access = url.startAccessingSecurityScopedResource()
+                            defer { if access { url.stopAccessingSecurityScopedResource() } }
+                            guard let data = try? Data(contentsOf: url), let image = UIImage(data: data) else {
+                                formError = "無法讀取這個圖片"
+                                return
+                            }
+                            use(image)
+                        }
                 }
                 Section("新增交易時的預設值") {
                     if profile.kind == .expense { Toggle("報銷", isOn: $profile.defaultReimbursable) }
@@ -108,6 +131,10 @@ struct CategoryForm: View {
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private func use(_ image: UIImage) {
+        if let icon = CategoryIcon.encode(image) { profile.icon = icon }
     }
 
     private func save() {

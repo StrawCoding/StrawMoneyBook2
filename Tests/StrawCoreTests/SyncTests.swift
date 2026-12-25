@@ -26,6 +26,11 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(a.balance(accountId: "A"), -5_000)
     }
 
+    func testSMBIconNames() {
+        XCTAssertEqual(SMBIcon.symbol("fa-solid fa-utensils"), "fork.knife")
+        XCTAssertNil(SMBIcon.symbol("fa-solid fa-unknown"))
+    }
+
     func testEditBeatsDeleteAndRemoteWinsConflicts() {
         let base = ["x": "1", "y": "1"]
         XCTAssertEqual(LedgerSync.merge(base: base, local: ["y": "2"], remote: ["x": "3", "y": "3"]),

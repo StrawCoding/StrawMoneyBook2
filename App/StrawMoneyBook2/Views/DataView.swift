@@ -26,7 +26,8 @@ struct DataView: View {
                 Button("從完整備份還原") { pick(.restore) }
                 NavigationLink("iCloud") { ICloudBackupView() }
                 NavigationLink("Google Drive") { GoogleDriveView() }
-                NavigationLink("WebDAV／SFTP") { RemoteBackupView() }
+                NavigationLink("WebDAV") { RemoteBackupView(kind: .webdav) }
+                NavigationLink("SFTP") { RemoteBackupView(kind: .sftp) }
             } footer: {
                 Text("匯出時也可以選「儲存到檔案」自己挑位置。")
             }

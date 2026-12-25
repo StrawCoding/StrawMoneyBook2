@@ -7,6 +7,16 @@ struct StrawMoneyBook2App: App {
     @StateObject private var store = BookStore()
     @StateObject private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        let defaults = UserDefaults.standard
+        guard let address = defaults.string(forKey: "remote.address"), !address.isEmpty else { return }
+        let kind = defaults.string(forKey: "remote.kind") == "SFTP" ? "sftp" : "webdav"
+        for key in ["address", "port", "user", "folder"] {
+            if let value = defaults.string(forKey: "remote.\(key)") { defaults.set(value, forKey: "remote.\(kind).\(key)") }
+        }
+        defaults.removeObject(forKey: "remote.address")
+    }
     @AppStorage("theme") private var themeID = Theme.defaultID
     @AppStorage("intro.pending") private var introPending = false
 
@@ -40,7 +50,10 @@ struct StrawMoneyBook2App: App {
             }
             // Push local edits a few seconds after they settle.
             .onReceive(store.$book.dropFirst().debounce(for: .seconds(5), scheduler: RunLoop.main)) { _ in
-                Task { await store.cloud.sync() }
+                Task {
+                    await store.cloud.sync()
+                    await BackupDestination.runDue(store: store, changed: true)
+                }
             }
             .environment(\.theme, Theme.named(themeID))
             .accentColor(Theme.named(themeID).primary)
@@ -51,6 +64,7 @@ struct StrawMoneyBook2App: App {
                     Task {
                         await store.membership.refresh()
                         await store.cloud.sync()
+                        await BackupDestination.runDue(store: store, changed: false)
                     }
                     lock.unlock()
                 } else if phase == .background {

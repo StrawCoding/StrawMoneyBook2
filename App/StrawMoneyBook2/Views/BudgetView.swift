@@ -184,7 +184,7 @@ struct BudgetView: View {
         Card {
             VStack(spacing: 6) {
                 HStack {
-                    Label(store.name(ofCategory: row.item.categoryId), systemImage: store.icon(ofCategory: row.item.categoryId))
+                    Label { Text(store.name(ofCategory: row.item.categoryId)) } icon: { CategoryIcon(icon: store.icon(ofCategory: row.item.categoryId)) }
                         .foregroundColor(theme.text)
                     if row.item.isDaily { Text("日均").font(.caption2).foregroundColor(theme.primary) }
                     Spacer()

@@ -74,7 +74,7 @@ struct SearchView: View {
                                 Section(group.title) {
                                     ForEach(group.options) { category in
                                         Button { finish(store.recategorize(selected, to: category.id)) } label: {
-                                            Label(category.name, systemImage: category.icon ?? "tag.fill")
+                                            Label { Text(category.name) } icon: { CategoryIcon(icon: category.icon) }
                                         }
                                     }
                                 }
