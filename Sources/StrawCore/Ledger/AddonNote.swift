@@ -22,6 +22,17 @@ public enum AddonNote {
         return String(line.dropFirst(prefix.count))
     }
 
+    /// Label and signed minor units of every add-on in a note.
+    public static func items(_ note: String) -> [(label: String, minor: Int64)] {
+        summary(note).split(separator: "、").compactMap { part in
+            let text = part.trimmingCharacters(in: .whitespaces)
+            guard let sign = text.lastIndex(where: { $0 == "+" || $0 == "-" }),
+                  let value = Double(text[text.index(after: sign)...].replacingOccurrences(of: ",", with: "")) else { return nil }
+            let label = text[..<sign].trimmingCharacters(in: .whitespaces)
+            return label.isEmpty || value == 0 ? nil : (label, Int64(((text[sign] == "-" ? -value : value) * 100).rounded()))
+        }
+    }
+
     /// Net minor units the add-ons put on top of the entry.
     public static func deltaMinor(_ note: String) -> Int64 {
         guard let line = note.split(separator: "\n").map({ $0.trimmingCharacters(in: .whitespaces) })

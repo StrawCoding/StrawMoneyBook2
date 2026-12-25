@@ -7,7 +7,7 @@ struct BudgetSummaryCard: View {
 
     @EnvironmentObject private var store: BookStore
     @Environment(\.theme) private var theme
-    @State private var daily = false
+    @AppStorage("home.budgetDaily") private var daily = false
     @State private var showing = false
 
     var body: some View {
@@ -20,6 +20,8 @@ struct BudgetSummaryCard: View {
         let spent = daily ? pools.reduce(today.spentOnDayMinor) { $0 + $1.spentOnDayMinor } : overview.spentMinor
         let remain = daily ? pools.reduce(today.remainMinor) { $0 + $1.todayRemainMinor } : overview.remainMinor
         let ratio = budget > 0 ? Double(spent) / Double(budget) : 0
+        let reserved = store.book.reservedMinor(ledgerId: store.activeLedgerId, periodKey: period.key, range: period.range,
+                                                day: store.today, includeDay: !daily)
 
         Card {
             VStack(spacing: 8) {
@@ -39,6 +41,9 @@ struct BudgetSummaryCard: View {
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                 Text(T("剩餘 · 已用 \(Int((ratio * 100).rounded()))%")).font(.footnote).foregroundColor(theme.muted)
                 BudgetBar(ratio: ratio)
+                if reserved > 0 {
+                    Text(T("保留 \(MoneyFormat.text(reserved))")).font(.footnote).foregroundColor(theme.muted)
+                }
                 HStack {
                     Text(T("預算 \(MoneyFormat.text(budget))"))
                     Spacer()
@@ -236,7 +241,10 @@ struct PoolDetailView: View {
                                 CategoryIcon(icon: store.icon(ofCategory: item.id)).frame(width: 24)
                                 Text(store.name(ofCategory: item.id))
                                 Spacer()
-                                Text(MoneyFormat.text(item.spentMinor)).monospacedDigit()
+                                let own = pool.children?.first { $0.categoryId == item.id }
+                                    .map { $0.item(of: pool).resolvedMinor(in: range) }
+                                Text(MoneyFormat.text(item.spentMinor) + (own.map { " / " + MoneyFormat.text($0) } ?? ""))
+                                    .monospacedDigit()
                             }
                         }
                     }
@@ -292,6 +300,7 @@ struct BudgetForm: View {
     @State private var unit: DayRuleUnit
     @State private var values: Set<Int>
     @State private var formError: String?
+    @State private var months = 1
 
     init(periodKey: String, item: BudgetItem?) {
         self.periodKey = periodKey
@@ -314,6 +323,9 @@ struct BudgetForm: View {
                     }
                     .pickerStyle(.segmented)
                     TextField(isDaily ? T("每日金額") : T("本期金額"), text: $amount).keyboardType(.decimalPad)
+                }
+                if item == nil {
+                    Section { Stepper(T("套用期數：\(months)"), value: $months, in: 1...12) }
                 }
                 if isDaily {
                     Section(T("適用日期")) {
@@ -359,7 +371,9 @@ struct BudgetForm: View {
         let saved = BudgetItem(id: item?.id ?? UUID().uuidString, ledgerId: store.activeLedgerId, periodKey: periodKey,
                                categoryId: categoryId, amountMinor: minor, isDaily: isDaily,
                                ruleUnit: isDaily ? unit : nil, ruleValues: isDaily ? values.sorted() : [])
-        if store.saveBudgetItem(saved) {
+        // The key's first day anchors the following periods.
+        let later = item != nil ? [] : store.periodKeys(after: periodKey, count: months - 1)
+        if store.saveBudgetItem(saved, alsoIn: later) {
             dismiss()
         } else {
             formError = store.lastError
@@ -424,7 +438,12 @@ struct AutoSaveForm: View {
     var body: some View {
         Form {
             AccountPicker(title: T("轉出帳戶"), selection: $source)
-            AccountPicker(title: T("轉入帳戶"), selection: $target)
+            GroupedPicker(title: T("轉入存錢筒"), selection: $target, groups: accountGroups(store.activeAccounts.filter { account in
+                (store.book.jars ?? []).contains { $0.id == account.id }
+            }))
+            Toggle(T("事後修改時自動補轉差額"), isOn: Binding(
+                get: { store.book.budgetSaveFollowsChanges == true },
+                set: { on in store.run { $0.setBudgetSaveFollowsChanges(on) } }))
             Button(T("啟用")) {
                 var rule = draft
                 rule.sourceAccountId = source

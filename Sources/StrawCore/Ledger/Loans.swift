@@ -107,11 +107,16 @@ extension LedgerBook {
                                               principalMinor: principal, interestMinor: interest))
     }
 
+    static func sameName(_ a: String, _ b: String) -> Bool {
+        func key(_ name: String) -> String { name.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        return key(a) == key(b)
+    }
+
     /// One amount spread over a counterparty's open loans, earliest first.
     public mutating func repayLoans(ledgerId: String, counterparty: String, isLend: Bool, amountMinor: MinorAmount,
                                     dayKey: String, accountId: String) throws {
         let open = (loans ?? []).filter {
-            $0.ledgerId == ledgerId && $0.counterparty == counterparty && $0.isLend == isLend && $0.status != .settled
+            $0.ledgerId == ledgerId && Self.sameName($0.counterparty, counterparty) && $0.isLend == isLend && $0.status != .settled
         }.sorted { $0.dayKey < $1.dayKey }
         try checkAmount(amountMinor)
         guard !open.isEmpty else { throw StrawCoreError("找不到可批量處理的借貸") }

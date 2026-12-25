@@ -17,6 +17,8 @@ public struct BudgetSaveRule: Codable, Equatable, Identifiable {
     public var done: [String]
     /// Imported rules leave earlier periods alone.
     public var fromDay: String?
+    /// Amount moved per settled key, for following later corrections.
+    public var moved: [String: MinorAmount]? = nil
 
     public init(ledgerId: String, periodKey: String, scope: Scope, refId: String = "",
                 sourceAccountId: String, targetAccountId: String, fromDay: String? = nil) {
@@ -51,17 +53,21 @@ extension LedgerBook {
             throw StrawCoreError("請選擇新台幣帳戶")
         }
         guard rule.sourceAccountId != rule.targetAccountId else { throw StrawCoreError("轉出與轉入帳戶不可相同") }
+        guard jarIds.contains(rule.targetAccountId) else { throw StrawCoreError("轉入帳戶必須是存錢筒") }
         guard !jarIds.contains(rule.sourceAccountId) else { throw StrawCoreError("存錢罐不可作為轉出帳戶") }
         var list = budgetSaveRules ?? []
         var rule = rule
         if let i = list.firstIndex(where: { $0.id == rule.id }) {
             rule.done = list[i].done
+            rule.moved = list[i].moved
             list[i] = rule
         } else {
             list.append(rule)
         }
         budgetSaveRules = list
     }
+
+    public mutating func setBudgetSaveFollowsChanges(_ on: Bool) { budgetSaveFollowsChanges = on ? true : nil }
 
     public mutating func deleteBudgetSaveRule(id: String) {
         budgetSaveRules = (budgetSaveRules ?? []).filter { $0.id != id }
@@ -80,19 +86,21 @@ extension LedgerBook {
         guard let range = Self.range(ofPeriodKey: rule.periodKey) else { return [] }
         let from = rule.fromDay.flatMap { CivilDate(dayKey: $0) }
         func wanted(_ key: String, _ day: CivilDate) -> Bool {
-            day < today && !rule.done.contains(key) && (from.map { day >= $0 } ?? true)
+            day < today && (from.map { day >= $0 } ?? true)
+                && (!rule.done.contains(key) || budgetSaveFollowsChanges == true && rule.moved?[key] != nil)
         }
         func left(_ budget: MinorAmount, _ categories: [String], _ span: DayRange) -> MinorAmount {
             max(0, saturatingAdd(budget, -max(-MinorAmount.max,
                                               spentForBudget(ledgerId: rule.ledgerId, categories: Set(categories), in: span))))
         }
-        let items = budgetItems(ledgerId: rule.ledgerId, periodKey: rule.periodKey)
         let pools = budgetPools(ledgerId: rule.ledgerId, periodKey: rule.periodKey)
+        let children = pools.flatMap { pool in (pool.children ?? []).map { $0.item(of: pool) } }
+        let items = budgetItems(ledgerId: rule.ledgerId, periodKey: rule.periodKey)
         func poolLeft(_ pool: BudgetPool) -> MinorAmount {
             left(poolStats(pool, range: range, day: range.end).periodBudgetMinor, pool.categoryIds, range)
         }
 
-        if rule.scope == .item, let item = items.first(where: { $0.id == rule.refId }), item.isDaily {
+        if rule.scope == .item, let item = (items + children).first(where: { $0.id == rule.refId }), item.isDaily {
             var out: [(String, CivilDate, MinorAmount)] = []
             var day = range.start
             while day <= range.end {
@@ -108,7 +116,7 @@ extension LedgerBook {
         let amount: MinorAmount
         switch rule.scope {
         case .item:
-            guard let item = items.first(where: { $0.id == rule.refId }) else { return [] }
+            guard let item = (items + children).first(where: { $0.id == rule.refId }) else { return [] }
             amount = left(item.resolvedMinor(in: range), [item.categoryId], range)
         case .pool:
             guard let pool = pools.first(where: { $0.id == rule.refId }) else { return [] }
@@ -133,18 +141,26 @@ extension LedgerBook {
             guard let source = accounts.first(where: { $0.id == rule.sourceAccountId }),
                   accounts.contains(where: { $0.id == rule.targetAccountId }) else { continue }
             for entry in unsettled(rule, today: today) {
-                if entry.amount > 0 {
-                    if source.accountKind != .credit, (balance(accountId: source.id) ?? 0) < entry.amount { break }
-                    let id = "bsave-\(rule.id)-\(entry.key)"
+                let before = rule.moved?[entry.key] ?? 0
+                let change = rule.done.contains(entry.key) ? entry.amount - before : entry.amount
+                if change != 0 {
+                    // A negative change takes the difference back out of the jar.
+                    let from = change > 0 ? source.id : rule.targetAccountId
+                    let to = change > 0 ? rule.targetAccountId : source.id
+                    let value = abs(change)
+                    if accounts.first(where: { $0.id == from })?.accountKind != .credit,
+                       (balance(accountId: from) ?? 0) < value { break }
+                    let id = "bsave-\(rule.id)-\(entry.key)" + (rule.done.contains(entry.key) ? "-\(before)-\(entry.amount)" : "")
                     if !transactions.contains(where: { $0.id == id }) {
                         guard (try? saveTransaction(
-                            id: id, ledgerId: rule.ledgerId, kind: .transfer, accountId: source.id,
-                            peerAccountId: rule.targetAccountId, amountMajor: Double(entry.amount) / 100,
-                            dayKey: entry.day.description,
+                            id: id, ledgerId: rule.ledgerId, kind: .transfer, accountId: from,
+                            peerAccountId: to, amountMajor: Double(value) / 100, dayKey: entry.day.description,
                             extras: TransactionExtras(note: "預算結餘 \(entry.key)"))) != nil else { break }
                         created += 1
                     }
                 }
+                budgetSaveRules![index].moved = (budgetSaveRules![index].moved ?? [:]).merging([entry.key: entry.amount]) { $1 }
+                if rule.done.contains(entry.key) { continue }
                 budgetSaveRules![index].done.append(entry.key)
             }
         }

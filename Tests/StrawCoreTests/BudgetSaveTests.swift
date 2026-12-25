@@ -6,7 +6,8 @@ final class BudgetSaveTests: XCTestCase {
         var book = LedgerBook()
         try book.addLedger(id: "l", name: "帳本")
         try book.saveAccount(id: "cash", ledgerId: "l", profile: AccountProfile(name: "現金", openingMinor: 1_000_000))
-        try book.saveAccount(id: "save", ledgerId: "l", profile: AccountProfile(name: "存款"))
+        // SMB only saves into a savings jar.
+        try book.saveJar(SavingsJar(id: "save", ledgerId: "l"), name: "存款")
         try book.saveCategory(id: "food", ledgerId: "l", profile: CategoryProfile(name: "餐", kind: .expense))
         try book.saveCategory(id: "bus", ledgerId: "l", profile: CategoryProfile(name: "車", kind: .expense))
         try book.saveBudgetItem(BudgetItem(id: "f", ledgerId: "l", periodKey: "2026-03", categoryId: "food", amountMinor: 10_000))

@@ -173,7 +173,9 @@ final class BookStore: ObservableObject {
     func saveTransaction(id: String?, kind: TransactionKind, accountId: String, peerAccountId: String?,
                          categoryId: String, amountMajor: Double, dayKey: String, extras: TransactionExtras) -> Bool {
         let ledgerId = activeLedgerId
+        let today = self.today
         return mutate {
+            if let id, $0.isInClosedStatement(transactionId: id, today: today) { throw Self.closedStatement }
             _ = try $0.saveTransaction(id: id ?? UUID().uuidString, ledgerId: ledgerId, kind: kind,
                                        accountId: accountId, peerAccountId: peerAccountId, categoryId: categoryId,
                                        amountMajor: amountMajor, dayKey: dayKey, extras: extras)
@@ -182,12 +184,19 @@ final class BookStore: ObservableObject {
 
     @discardableResult
     func deleteTransaction(id: String) -> Bool {
-        mutate { try $0.deleteTransaction(id: id) }
+        let today = self.today
+        return mutate {
+            if $0.isInClosedStatement(transactionId: id, today: today) { throw Self.closedStatement }
+            try $0.deleteTransaction(id: id)
+        }
     }
+
+    private static var closedStatement: StrawCoreError { StrawCoreError("已結帳的信用卡交易不可修改或刪除") }
 
     func setPayDay(_ day: Int?) -> Bool {
         let ledgerId = activeLedgerId
-        return mutate { try $0.setPayDay(day, ledgerId: ledgerId) }
+        let today = self.today
+        return mutate { try $0.setPayDay(day, ledgerId: ledgerId, today: today) }
     }
 
     func clearError() { lastError = nil }
@@ -195,8 +204,17 @@ final class BookStore: ObservableObject {
     var activePayDay: Int? { book.ledgers.first { $0.id == activeLedgerId }?.payDay }
 
     @discardableResult
-    func saveBudgetItem(_ item: BudgetItem) -> Bool {
-        mutate { try $0.saveBudgetItem(item) }
+    func periodKeys(after periodKey: String, count: Int) -> [String] {
+        // Calendar keys are "YYYY-MM"; pay-cycle keys carry the start date.
+        let digits = periodKey.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        guard count > 0, digits.count >= 2,
+              let day = CivilDate(dayKey: String(format: "%04d-%02d-%02d", digits[0], digits[1],
+                                                 digits.count > 2 ? digits[2] : 1)) else { return [] }
+        return LedgerBook.periodKeys(after: day, count: count, payDay: activePayDay)
+    }
+
+    func saveBudgetItem(_ item: BudgetItem, alsoIn periodKeys: [String] = []) -> Bool {
+        mutate { try $0.saveBudgetItem(item, alsoIn: periodKeys) }
     }
 
     @discardableResult
@@ -247,12 +265,21 @@ final class BookStore: ObservableObject {
 
     func deleteTransactions(_ ids: Set<String>) -> Int? {
         var skipped = 0
-        return mutate { skipped = $0.deleteTransactions(ids: ids) } ? skipped : nil
+        let today = self.today
+        return mutate { book in
+            let open = ids.filter { !book.isInClosedStatement(transactionId: $0, today: today) }
+            skipped = ids.count - open.count + book.deleteTransactions(ids: open)
+        } ? skipped : nil
     }
 
     func recategorize(_ ids: Set<String>, to categoryId: String) -> Int? {
         var skipped = 0
-        return mutate { skipped = try $0.recategorize(ids: ids, categoryId: categoryId) } ? skipped : nil
+        let today = self.today
+        return mutate { book in
+            let open = ids.filter { !book.isInClosedStatement(transactionId: $0, today: today) }
+            skipped = ids.count - open.count
+            skipped += try book.recategorize(ids: open, categoryId: categoryId)
+        } ? skipped : nil
     }
 
     var cardDues: [(id: String, name: String, due: CivilDate, amount: String)] {
@@ -402,9 +429,14 @@ final class BookStore: ObservableObject {
     func summary(in range: DayRange) -> PeriodSummary { book.summary(ledgerId: activeLedgerId, in: range) }
     func transactions(in range: DayRange) -> [StrawCore.Transaction] { book.transactions(ledgerId: activeLedgerId, in: range) }
     func balance(of account: Account) -> MinorAmount { book.balance(accountId: account.id) ?? account.openingMinor }
-    func name(ofCategory id: String) -> String { book.categories.first { $0.id == id }?.name ?? T("未分類") }
+    func name(ofCategory id: String) -> String {
+        if id.hasPrefix(addonSharePrefix) { return String(id.dropFirst(addonSharePrefix.count)) }
+        return book.categories.first { $0.id == id }?.name ?? T("未分類")
+    }
     var activeLedgerName: String { book.ledgers.first { $0.id == activeLedgerId }?.name ?? "" }
-    func icon(ofCategory id: String) -> String { book.categories.first { $0.id == id }?.icon ?? "tag.fill" }
+    func icon(ofCategory id: String) -> String {
+        id.hasPrefix(addonSharePrefix) ? "fa-receipt" : book.categories.first { $0.id == id }?.icon ?? "tag.fill"
+    }
     func name(ofAccount id: String) -> String { book.accounts.first { $0.id == id }?.name ?? "" }
 }
 

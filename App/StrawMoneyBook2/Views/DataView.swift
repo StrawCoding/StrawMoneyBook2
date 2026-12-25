@@ -6,6 +6,9 @@ import StrawCore
 struct DataView: View {
     @EnvironmentObject private var store: BookStore
     /// Kept apart from `showingPicker`: SwiftUI clears that one before delivering the file.
+    @State private var ranged = false
+    @State private var start = Calendar.current.date(byAdding: .month, value: -1, to: Date()) ?? Date()
+    @State private var end = Date()
     @State private var picking: Source?
     @State private var showingPicker = false
     @State private var shared: SharedFile?
@@ -34,9 +37,17 @@ struct DataView: View {
                 Text(T("匯出時也可以選「儲存到檔案」自己挑位置。"))
             }
             Section(T("匯出")) {
+                Toggle(T("指定日期範圍"), isOn: $ranged)
+                if ranged {
+                    DatePicker(T("開始日期"), selection: $start, displayedComponents: .date)
+                    DatePicker(T("結束日期"), selection: $end, displayedComponents: .date)
+                }
                 Button(T("匯出目前帳本 CSV")) {
-                    share("\(store.book.ledgers.first { $0.id == store.activeLedgerId }?.name ?? "ledger")-\(store.today.description).csv",
-                          Data(("\u{feff}" + store.book.exportCSV(ledgerId: store.activeLedgerId)).utf8))
+                    share(exportName("csv"), Data(("\u{feff}" + store.book.exportCSV(
+                        ledgerId: store.activeLedgerId, from: first, to: last)).utf8))
+                }
+                Button(T("匯出 Excel")) {
+                    share(exportName("xlsx"), store.book.exportXLSX(ledgerId: store.activeLedgerId, from: first, to: last))
                 }
             }
             Section {
@@ -81,6 +92,13 @@ struct DataView: View {
     private func pick(_ source: Source) {
         picking = source
         showingPicker = true
+    }
+
+    private var first: CivilDate? { ranged ? CivilDate(dayKey: DayKeys.key(for: start)) : nil }
+    private var last: CivilDate? { ranged ? CivilDate(dayKey: DayKeys.key(for: end)) : nil }
+
+    private func exportName(_ ext: String) -> String {
+        "\(store.book.ledgers.first { $0.id == store.activeLedgerId }?.name ?? "ledger")-\(store.today.description).\(ext)"
     }
 
     private func share(_ name: String, _ data: Data?) {

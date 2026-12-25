@@ -310,8 +310,9 @@ struct ClaimForm: View {
 
     private var choices: [StrawCore.Transaction] {
         let mine = Set(sheet?.transactionIds ?? [])
-        return store.book.transactions.filter { mine.contains($0.id) }
-            + store.book.unclaimedExpenses(ledgerId: ledgerId)
+        // Newest first, as SMB lists them; receipts fill expenses in this order.
+        return (store.book.transactions.filter { mine.contains($0.id) }
+            + store.book.unclaimedExpenses(ledgerId: ledgerId)).sorted { $0.dayKey > $1.dayKey }
     }
 
     /// This claim's amount for one expense, or nil when the typed text is not usable.

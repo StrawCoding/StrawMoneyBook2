@@ -18,6 +18,18 @@ public struct CardStatement: Equatable, Identifiable {
 }
 
 extension LedgerBook {
+    /// SMB `createCreditRepayment` with a chosen statement.
+    public mutating func repayCard(accountId: String, from source: String, amountMinor: MinorAmount, dayKey: String,
+                                   statementClose: String) throws {
+        guard let card = accounts.first(where: { $0.id == accountId && $0.accountKind == .credit }) else {
+            throw LedgerBookError.notFound("信用卡")
+        }
+        let id = UUID().uuidString
+        _ = try saveTransaction(id: id, ledgerId: card.ledgerId, kind: .transfer, accountId: source,
+                                peerAccountId: accountId, amountMajor: Double(amountMinor) / 100, dayKey: dayKey)
+        if let i = transactions.firstIndex(where: { $0.id == id }) { transactions[i].statementClose = statementClose }
+    }
+
     /// Newest first. Empty when the card has no close day.
     public func cardStatements(accountId: String, today: CivilDate) -> [CardStatement] {
         guard let account = accounts.first(where: { $0.id == accountId }), account.accountKind == .credit,
@@ -30,6 +42,7 @@ extension LedgerBook {
         var paid = max(0, account.openingMinor)
         var first: CivilDate?
         var refunded: [String: MinorAmount] = [:]
+        var aimed: [String: MinorAmount] = [:]
         for row in history(accountId: accountId) {
             guard let day = CivilDate(dayKey: row.transaction.dayKey), day <= today else { continue }
             let period = CreditPeriod.period(containing: day, closeDay: closeDay)
@@ -41,6 +54,8 @@ extension LedgerBook {
                 charged[key] = saturatingAdd(charged[key] ?? 0, -max(row.changeMinor, -MinorAmount.max))
             } else if row.transaction.refundSourceId != nil {
                 refunded[key] = saturatingAdd(refunded[key] ?? 0, row.changeMinor)
+            } else if let target = row.transaction.statementClose {
+                aimed[target] = saturatingAdd(aimed[target] ?? 0, row.changeMinor)
             } else {
                 paid = saturatingAdd(paid, row.changeMinor)
             }
@@ -64,12 +79,21 @@ extension LedgerBook {
             paid = saturatingAdd(paid, back - used)
         }
 
+        // Money aimed at a statement beyond what it owes joins the general pot.
+        for (key, value) in aimed {
+            let used = min(value, charged[key] ?? 0)
+            aimed[key] = used
+            paid = saturatingAdd(paid, value - used)
+        }
+
         let openClose = CreditPeriod.period(containing: today, closeDay: closeDay).closeDay
         return starts.keys.sorted().map { key in
             let close = closes[key]!
             let amount = charged[key] ?? 0
-            let settled = min(amount, paid)
-            paid -= settled
+            let direct = aimed[key] ?? 0
+            let general = min(amount - direct, paid)
+            paid -= general
+            let settled = direct + general
             return CardStatement(
                 start: starts[key]!, closeDay: close,
                 dueDay: account.dueDay.map { CreditPeriod.dueDate(closeDate: close, paymentDueDay: $0) },

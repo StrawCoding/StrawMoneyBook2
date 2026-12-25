@@ -151,6 +151,8 @@ struct PoolForm: View {
     @State private var amount: String
     @State private var isDaily: Bool
     @State private var picked: Set<String>
+    @State private var rolls: Bool
+    @State private var own: [String: String]
 
     init(periodKey: String, pool: BudgetPool?) {
         self.periodKey = periodKey
@@ -159,6 +161,9 @@ struct PoolForm: View {
         _amount = State(initialValue: pool.map { editableAmount($0.amountMinor) } ?? "")
         _isDaily = State(initialValue: pool?.isDaily ?? false)
         _picked = State(initialValue: Set(pool?.categoryIds ?? []))
+        _rolls = State(initialValue: pool?.rolls != false)
+        _own = State(initialValue: Dictionary((pool?.children ?? []).map { ($0.categoryId, editableAmount($0.amountMinor)) },
+                                              uniquingKeysWith: { a, _ in a }))
     }
 
     var body: some View {
@@ -171,6 +176,18 @@ struct PoolForm: View {
             .pickerStyle(.segmented)
             TextField(isDaily ? T("每日金額") : T("本期金額"), text: $amount).keyboardType(.decimalPad)
                 .accessibilityIdentifier("pool-amount")
+            Toggle(T("剩餘額度留在池內"), isOn: $rolls)
+            if !picked.isEmpty {
+                Section(T("子項目預算（選填）")) {
+                    ForEach(store.categories(kind: .expense).filter { picked.contains($0.id) }) { category in
+                        HStack {
+                            Text(category.name)
+                            TextField(T("不限"), text: Binding(get: { own[category.id] ?? "" }, set: { own[category.id] = $0 }))
+                                .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                        }
+                    }
+                }
+            }
             ForEach(categoryGroups(store.categories(kind: .expense))) { group in
               Section(T("共用的分類 · \(group.title)")) {
                 ForEach(group.options) { category in
@@ -199,9 +216,17 @@ struct PoolForm: View {
 
     private func save() -> String? {
         guard let minor = positiveMinor(amount) else { return T("請輸入大於 0 的金額") }
-        return store.formResult(store.saveBudgetPool(BudgetPool(
-            id: pool?.id ?? UUID().uuidString, ledgerId: store.activeLedgerId, periodKey: periodKey, name: name,
-            amountMinor: minor, isDaily: isDaily, categoryIds: Array(picked))))
+        var result = BudgetPool(id: pool?.id ?? UUID().uuidString, ledgerId: store.activeLedgerId, periodKey: periodKey,
+                                name: name, amountMinor: minor, isDaily: isDaily, categoryIds: Array(picked))
+        result.rolls = rolls ? nil : false
+        result.children = picked.compactMap { id in
+            guard let text = own[id], let value = positiveMinor(text) else { return nil }
+            // Keeps the daily rule an imported child item came with.
+            var child = pool?.children?.first { $0.categoryId == id } ?? PoolChild(categoryId: id, amountMinor: value)
+            child.amountMinor = value
+            return child
+        }
+        return store.formResult(store.saveBudgetPool(result))
     }
 }
 

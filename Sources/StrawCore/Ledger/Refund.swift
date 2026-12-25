@@ -21,6 +21,7 @@ extension LedgerBook {
         guard let from = currency(source.accountId), let to = currency(target) else {
             throw LedgerBookError.notFound("退款帳戶")
         }
+        guard !(jars ?? []).contains(where: { $0.id == target }) else { throw StrawCoreError("退款帳戶不可為存錢罐") }
         guard from == to else { throw StrawCoreError("退款帳戶幣別必須與原交易帳戶一致") }
         guard CivilDate(dayKey: dayKey) != nil else { throw LedgerBookError.invalidDay(dayKey) }
         var tx = Transaction(id: "refund-\(sourceId)", ledgerId: source.ledgerId, accountId: target, categoryId: "",

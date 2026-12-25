@@ -148,6 +148,7 @@ struct SettleForm: View {
     @State private var date = Date()
     @State private var amount = ""
     @State private var advanceIds: Set<String> = []
+    @State private var copyTo: Set<String> = []
 
     var body: some View {
         let chosen = store.book.transactions.filter { ids.contains($0.id) }
@@ -161,6 +162,16 @@ struct SettleForm: View {
             }
             AccountPicker(title: T("收款帳戶"), selection: $accountId)
             DatePicker(T("日期"), selection: $date, displayedComponents: .date)
+            let others = store.book.ledgers.filter { $0.id != store.activeLedgerId }
+            if !others.isEmpty {
+                Section(T("同步記一筆支出到其他帳本")) {
+                    ForEach(others) { ledger in
+                        Toggle(ledger.name, isOn: Binding(
+                            get: { copyTo.contains(ledger.id) },
+                            set: { on in if on { copyTo.insert(ledger.id) } else { copyTo.remove(ledger.id) } }))
+                    }
+                }
+            }
             if !available.isEmpty {
                 Section(T("用代收款沖銷")) {
                     ForEach(available) { advance in
@@ -193,6 +204,10 @@ struct SettleForm: View {
             for tx in chosen {
                 try book.settleExpense(transactionId: tx.id, amountMinor: partial ?? book.claimableMinor(tx),
                                        accountId: accountId, day: day, advanceIds: Array(advanceIds))
+                for target in copyTo {
+                    try book.copyExpense(transactionId: tx.id, toLedger: target,
+                                         amountMinor: partial ?? book.claimableMinor(tx), day: day)
+                }
             }
         })
     }

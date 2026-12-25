@@ -179,20 +179,19 @@ struct AnalysisView: View {
         let cards: [Account] = store.activeAccounts.filter { $0.accountKind == .credit }
         if cards.isEmpty { return [] }
         var debt: MinorAmount = 0
-        var total = 0.0
-        var count = 0
+        var limit: MinorAmount = 0
+        var limited: MinorAmount = 0
         for card in cards {
             let balance: MinorAmount = store.baseBalance(of: card)
             if balance < 0 { debt -= balance }
-            if let ratio: Double = store.cardStatus(card.id)?.utilization {
-                total += ratio
-                count += 1
+            if let value = card.creditLimitMinor, value > 0 {
+                limit += value
+                limited += max(0, -balance)
             }
         }
         var lines: [(String, String)] = [(T("總欠款"), MoneyFormat.text(debt))]
-        if count > 0 {
-            let percent = Int((total / Double(count) * 100).rounded())
-            lines.append((T("平均額度使用率"), "\(percent)%"))
+        if limit > 0 {
+            lines.append((T("平均額度使用率"), "\(Int((Double(limited) / Double(limit) * 100).rounded()))%"))
         }
         return lines
     }
@@ -200,7 +199,7 @@ struct AnalysisView: View {
     private var securityLines: [(String, String)] {
         let positions: [SecurityPosition] = (store.book.holdings ?? [])
             .filter { $0.ledgerId == store.activeLedgerId }
-            .map { $0.position(includeScheduled: false) }
+            .map { $0.position(includeScheduled: true, costMode: store.book.securitiesCostMode ?? false) }
         if positions.isEmpty { return [] }
         var invested: MinorAmount = 0, value: MinorAmount = 0, delta: MinorAmount = 0
         for position in positions {
@@ -254,7 +253,9 @@ struct CategoryDetailView: View {
 
     var body: some View {
         let rows = store.transactions(in: range).filter {
-            $0.categoryId == categoryId && $0.includeInAnalysis != false
+            $0.includeInAnalysis != false && (categoryId.hasPrefix(addonSharePrefix)
+                ? AddonNote.items($0.note).contains { $0.minor > 0 && addonSharePrefix + $0.label == categoryId }
+                : $0.categoryId == categoryId)
         }
         ZStack {
             theme.bg.ignoresSafeArea()

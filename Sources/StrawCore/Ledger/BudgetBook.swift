@@ -102,13 +102,48 @@ extension LedgerBook {
         budgetItems = list
     }
 
+    /// SMB `saveBudgetItemRange`: the same new item in several periods, all or nothing.
+    public mutating func saveBudgetItem(_ item: BudgetItem, alsoIn periodKeys: [String]) throws {
+        var copy = self
+        try copy.saveBudgetItem(item)
+        for key in periodKeys where key != item.periodKey {
+            do {
+                try copy.saveBudgetItem(BudgetItem(ledgerId: item.ledgerId, periodKey: key, categoryId: item.categoryId,
+                                                   amountMinor: item.amountMinor, isDaily: item.isDaily,
+                                                   ruleUnit: item.ruleUnit, ruleValues: item.ruleValues))
+            } catch {
+                throw StrawCoreError("\(key)：\(error.localizedDescription)")
+            }
+        }
+        self = copy
+    }
+
+    /// Keys of the periods after the one containing `day`.
+    public static func periodKeys(after day: CivilDate, count: Int, payDay: Int?) -> [String] {
+        var keys: [String] = []
+        var cursor = day
+        while keys.count < count {
+            let period = payDay.map { PayCycle.period(containing: cursor, payDay: $0) }
+                ?? PayCycle.calendarMonth(year: cursor.year, month: cursor.month)
+            guard let end = CivilDate(dayKey: period.endDate) else { break }
+            cursor = end.adding(days: 1)
+            keys.append(periodKey(containing: cursor, payDay: payDay))
+        }
+        return keys
+    }
+
     public mutating func deleteBudgetItem(id: String) {
         budgetItems = (budgetItems ?? []).filter { $0.id != id }
     }
 
-    /// Copies categories that the target period does not budget yet. Returns how many were added.
+    /// SMB `copyPreviousMonthBudget`: the source period replaces the target's budgets. Returns how many were copied.
     @discardableResult
     public mutating func copyBudget(ledgerId: String, from source: String, to target: String) -> Int {
+        guard source != target, !(budgetItems(ledgerId: ledgerId, periodKey: source).isEmpty
+            && budgetPools(ledgerId: ledgerId, periodKey: source).isEmpty) else { return 0 }
+        budgetItems?.removeAll { $0.ledgerId == ledgerId && $0.periodKey == target }
+        budgetPools?.removeAll { $0.ledgerId == ledgerId && $0.periodKey == target }
+        budgetSaveRules?.removeAll { $0.ledgerId == ledgerId && $0.periodKey == target }
         let existing = Set(budgetItems(ledgerId: ledgerId, periodKey: target).map(\.categoryId))
         let copies = budgetItems(ledgerId: ledgerId, periodKey: source)
             .filter { !existing.contains($0.categoryId) }
@@ -125,7 +160,7 @@ extension LedgerBook {
                       let copy = copies.first(where: { $0.categoryId == category }) else { continue }
                 ref = copy.id
             } else if rule.scope == .pool {
-                continue
+                continue   // follows the pools below, once they have their new ids
             }
             try? saveBudgetSaveRule(BudgetSaveRule(ledgerId: ledgerId, periodKey: target, scope: rule.scope, refId: ref,
                                                    sourceAccountId: rule.sourceAccountId,
@@ -138,8 +173,17 @@ extension LedgerBook {
             taken.formUnion(pool.categoryIds)
             pools.append(BudgetPool(ledgerId: ledgerId, periodKey: target, name: pool.name, amountMinor: pool.amountMinor,
                                     isDaily: pool.isDaily, categoryIds: pool.categoryIds))
+            pools[pools.count - 1].rolls = pool.rolls
+            pools[pools.count - 1].children = pool.children
         }
         if !pools.isEmpty { budgetPools = (budgetPools ?? []) + pools }
+        for rule in (budgetSaveRules ?? []) where rule.ledgerId == ledgerId && rule.periodKey == source && rule.scope == .pool {
+            guard let name = budgetPools(ledgerId: ledgerId, periodKey: source).first(where: { $0.id == rule.refId })?.name,
+                  let copy = pools.first(where: { $0.name == name }) else { continue }
+            try? saveBudgetSaveRule(BudgetSaveRule(ledgerId: ledgerId, periodKey: target, scope: .pool, refId: copy.id,
+                                                   sourceAccountId: rule.sourceAccountId,
+                                                   targetAccountId: rule.targetAccountId))
+        }
         return copies.count + pools.count
     }
 
@@ -168,6 +212,26 @@ extension LedgerBook {
                 saturatingAdd($0, $1.spentPeriodMinor) })
     }
 
+    /// SMB `computePeriodReservedMinor`: what daily budgets and rolling pools still hold back.
+    public func reservedMinor(ledgerId: String, periodKey: String, range: DayRange, day: CivilDate,
+                              includeDay: Bool) -> MinorAmount {
+        guard day <= range.end else { return 0 }
+        let first = max(range.start, includeDay ? day : day.adding(days: 1))
+        var total: MinorAmount = 0
+        for item in budgetItems(ledgerId: ledgerId, periodKey: periodKey) where item.isDaily && first <= range.end {
+            total = saturatingAdd(total, item.resolvedMinor(in: DayRange(start: first, end: range.end)))
+        }
+        let remaining = SharedPool.remainingDays(period: range, day: day)
+        for pool in budgetPools(ledgerId: ledgerId, periodKey: periodKey)
+            where pool.isDaily || pool.container.surplusMode == .roll {
+            let stats = poolStats(pool, range: range, day: day)
+            total = saturatingAdd(total, SharedPool.reservedMinor(
+                container: pool.container, period: range, spentPeriodMinor: stats.spentPeriodMinor,
+                spentOnDayMinor: stats.spentOnDayMinor, remainingDaysInclusive: remaining, includeReferenceDay: includeDay))
+        }
+        return total
+    }
+
     /// "當日可用": daily-average items active on `day` (SMB `resolveHomeDailyBudgetMetricsForDay`).
     public func dailyBudget(ledgerId: String, periodKey: String, day: CivilDate) -> DailyBudget.DayMetrics {
         let spent = budgetSpent(ledgerId: ledgerId, in: DayRange(start: day, end: day))
@@ -178,6 +242,9 @@ extension LedgerBook {
             spentRows: spent.map { DailyBudget.SpentRow(categoryId: $0.key, day: day, spentMinor: $0.value) })
     }
 }
+
+/// Analysis rows made from add-ons carry this prefix instead of a category id.
+public let addonSharePrefix = "addon:"
 
 public struct CategoryShare: Equatable, Identifiable {
     public let categoryId: String
@@ -198,8 +265,23 @@ extension LedgerBook {
             let magnitude = tx.baseMinor == .min ? .max : abs(tx.baseMinor)
             // Fully refunded entries disappear, as in SMB.
             guard magnitude > 0 else { continue }
-            let old = sums[tx.categoryId] ?? (0, 0)
-            sums[tx.categoryId] = (saturatingAdd(old.0, magnitude), old.1 + 1)
+            // SMB `analysis-breakdown.js`: surcharges are listed on their own, out of the category's share.
+            let plus = AddonNote.items(tx.note).filter { $0.minor > 0 }
+                .map { (label: $0.label, minor: MinorAmount((Double($0.minor) * (tx.rate ?? 1)).rounded())) }
+            let extra = plus.reduce(MinorAmount(0)) { saturatingAdd($0, $1.minor) }
+            var left = magnitude
+            for part in plus {
+                let value = extra <= magnitude ? part.minor
+                    : min(left, MinorAmount((Double(part.minor) / Double(extra) * Double(magnitude)).rounded()))
+                guard value > 0 else { continue }
+                let old = sums[addonSharePrefix + part.label] ?? (0, 0)
+                sums[addonSharePrefix + part.label] = (saturatingAdd(old.0, value), old.1 + 1)
+                left -= value
+            }
+            if left > 0 {
+                let old = sums[tx.categoryId] ?? (0, 0)
+                sums[tx.categoryId] = (saturatingAdd(old.0, left), old.1 + 1)
+            }
             total = saturatingAdd(total, magnitude)
         }
         let shares = sums.map {

@@ -96,7 +96,7 @@ final class ParityTests: XCTestCase {
         var book = LedgerBook()
         _ = try book.addLedger(id: "l", name: "家")
         try book.saveAccount(id: "a", ledgerId: "l", profile: AccountProfile(name: "薪轉", openingMinor: 1_000_000))
-        try book.saveAccount(id: "s", ledgerId: "l", profile: AccountProfile(name: "儲蓄"))
+        try book.saveJar(SavingsJar(id: "s", ledgerId: "l"), name: "儲蓄")
         try book.addCategory(ledgerId: "l", name: "餐飲", kind: .expense, id: "c")
         try book.saveBudgetPool(BudgetPool(id: "p", ledgerId: "l", periodKey: "2026-03", name: "池",
                                            amountMinor: 80_000, isDaily: false, categoryIds: ["c"]))

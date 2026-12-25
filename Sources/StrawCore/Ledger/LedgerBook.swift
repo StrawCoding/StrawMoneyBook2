@@ -113,6 +113,8 @@ public struct Transaction: Codable, Equatable, Identifiable {
     public var peerAmountMinor: MinorAmount? = nil
     /// The entry this one refunds (SMB `external_ref_id` of a refund).
     public var refundOf: String? = nil
+    /// Card repayment aimed at one statement (its closing day); nil pays the oldest first.
+    public var statementClose: String? = nil
 }
 
 /// Inclusive day range used for summaries.
@@ -199,6 +201,8 @@ public struct LedgerBook: Codable, Equatable {
     public internal(set) var autoRules: [AutoRule]? = nil
     public internal(set) var rates: [String: Double]? = nil
     public internal(set) var securitiesCostMode: Bool? = nil
+    /// SMB `retroactiveMode == "delta"`: settled auto-saves follow later corrections.
+    public internal(set) var budgetSaveFollowsChanges: Bool? = nil
 
     mutating func append(_ transaction: Transaction) { transactions.append(transaction) }
     mutating func append(_ account: Account) { accounts.append(account) }
@@ -321,14 +325,23 @@ public struct LedgerBook: Codable, Equatable {
     }
 
     /// Sets the budget period mode for a ledger. Pass nil for calendar months.
-    public mutating func setPayDay(_ payDay: Int?, ledgerId: String) throws {
+    /// With `today`, the current budgets move along to the new period when it has none (SMB `applyLedgerBudgetPeriodSettings`).
+    public mutating func setPayDay(_ payDay: Int?, ledgerId: String, today: CivilDate? = nil) throws {
         guard let index = ledgers.firstIndex(where: { $0.id == ledgerId }) else {
             throw LedgerBookError.notFound("帳本")
         }
         if let day = payDay, !(1...31).contains(day) {
             throw LedgerBookError.invalidPayDay(day)
         }
+        let old = ledgers[index].payDay
         ledgers[index].payDay = payDay
+        guard let today, old != payDay else { return }
+        let source = Self.periodKey(containing: today, payDay: old)
+        let target = Self.periodKey(containing: today, payDay: payDay)
+        if budgetItems(ledgerId: ledgerId, periodKey: target).isEmpty
+            && budgetPools(ledgerId: ledgerId, periodKey: target).isEmpty {
+            copyBudget(ledgerId: ledgerId, from: source, to: target)
+        }
     }
 
     /// Budget period containing `today` for this ledger (calendar month, or pay cycle when set).

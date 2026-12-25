@@ -936,4 +936,20 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 編輯流水|Edit trade|取引を編集
 已作廢借貸不可修改還款|A voided loan cannot be edited|無効な貸借は編集できません
 還款紀錄|Repayment|返済記録
+套用期數：{0}|Apply to {0} periods|{0} 期間に適用
+同步記一筆支出到其他帳本|Also record this expense in another ledger|他の帳簿にも支出を記録
+目標帳本沒有可用帳戶|The target ledger has no account|対象の帳簿に口座がありません
+已結帳的信用卡交易不可修改或刪除|Card entries on a closed statement cannot be changed or deleted|締め済みのカード取引は変更・削除できません
+選擇圖示|Choose icon|アイコンを選択
+保留 {0}|{0} held back|確保 {0}
+轉入存錢筒|Into savings jar|貯金箱へ
+事後修改時自動補轉差額|Move the difference after later edits|後の修正で差額を自動振替
+轉入帳戶必須是存錢筒|The target must be a savings jar|振替先は貯金箱にしてください
+剩餘額度留在池內|Keep what is left in the pool|残額をプールに残す
+子項目預算（選填）|Category budgets (optional)|項目別予算（任意）
+不限|No limit|制限なし
+繳這期帳單|Pay this statement|この請求を支払う
+指定日期範圍|Choose a date range|期間を指定
+匯出 Excel|Export Excel|Excel を出力
+退款帳戶不可為存錢罐|A savings jar cannot receive refunds|貯金箱には返金できません
 """#

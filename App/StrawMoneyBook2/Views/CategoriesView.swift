@@ -66,21 +66,18 @@ struct CategoryForm: View {
                     TextField(T("所屬群組（選填）"), text: $profile.group)
                 }
                 Section(T("圖示")) {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 10) {
-                        ForEach(FAIcons.picker, id: \.self) { icon in
-                            CategoryIcon(icon: icon)
-                                .frame(width: 40, height: 36)
-                                .background(RoundedRectangle(cornerRadius: 8)
-                                    .fill(CategoryIcon.faName(profile.icon) == icon && CategoryIcon.image(profile.icon) == nil
-                                        ? Color.accentColor.opacity(0.3) : Color.clear))
-                                .onTapGesture { profile.icon = icon }
+                    NavigationLink {
+                        IconPicker(icon: $profile.icon)
+                    } label: {
+                        HStack {
+                            Text(T("選擇圖示"))
+                            Spacer()
+                            CategoryIcon(icon: profile.icon)
                         }
                     }
                     if CategoryIcon.image(profile.icon) != nil {
                         HStack {
                             Text(T("目前使用匯入的圖片"))
-                            Spacer()
-                            CategoryIcon(icon: profile.icon)
                         }
                     }
                     Button(T("從照片匯入圖示")) { pickingPhoto = true }
@@ -137,5 +134,34 @@ struct CategoryForm: View {
             formError = store.lastError
             store.clearError()
         }
+    }
+}
+
+/// The icon grid on its own scrolling page: inside a Form row it can keep re-laying itself out.
+struct IconPicker: View {
+    @Binding var icon: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 10) {
+                ForEach(FAIcons.picker, id: \.self) { name in
+                    Button {
+                        icon = name
+                        dismiss()
+                    } label: {
+                        CategoryIcon(icon: name)
+                            .frame(width: 44, height: 40)
+                            .background(RoundedRectangle(cornerRadius: 8)
+                                .fill(CategoryIcon.faName(icon) == name && CategoryIcon.image(icon) == nil
+                                    ? Color.accentColor.opacity(0.3) : Color.clear))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding()
+        }
+        .navigationTitle(T("選擇圖示"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

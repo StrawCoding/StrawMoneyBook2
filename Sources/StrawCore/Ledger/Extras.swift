@@ -12,6 +12,10 @@ public struct BudgetPool: Codable, Equatable, Identifiable {
     public var amountMinor: MinorAmount
     public var isDaily: Bool
     public var categoryIds: [String]
+    /// SMB `surplus_mode`: nil or true rolls what is left back into the pool, false saves it.
+    public var rolls: Bool? = nil
+    /// SMB pool child items: a category's own budget inside the pool.
+    public var children: [PoolChild]? = nil
 
     public init(id: String = UUID().uuidString, ledgerId: String, periodKey: String, name: String,
                 amountMinor: MinorAmount, isDaily: Bool = false, categoryIds: [String]) {
@@ -25,7 +29,32 @@ public struct BudgetPool: Codable, Equatable, Identifiable {
     }
 
     var container: PoolContainer {
-        PoolContainer(amountMinor: amountMinor, periodMode: isDaily ? .daily : .monthly)
+        PoolContainer(amountMinor: amountMinor, periodMode: isDaily ? .daily : .monthly,
+                      surplusModeRaw: rolls == false ? "save" : "roll")
+    }
+}
+
+public struct PoolChild: Codable, Equatable {
+    public var categoryId: String
+    public var amountMinor: MinorAmount
+    public var isDaily: Bool
+    public var ruleUnit: DayRuleUnit?
+    public var ruleValues: [Int]
+
+    public init(categoryId: String, amountMinor: MinorAmount, isDaily: Bool = false, ruleUnit: DayRuleUnit? = nil,
+                ruleValues: [Int] = []) {
+        self.categoryId = categoryId
+        self.amountMinor = amountMinor
+        self.isDaily = isDaily
+        self.ruleUnit = ruleUnit
+        self.ruleValues = ruleValues
+    }
+
+    /// The same daily rules as a budget item.
+    public func item(of pool: BudgetPool) -> BudgetItem {
+        BudgetItem(id: "\(pool.id)/\(categoryId)", ledgerId: pool.ledgerId, periodKey: pool.periodKey,
+                   categoryId: categoryId, amountMinor: amountMinor, isDaily: isDaily, ruleUnit: ruleUnit,
+                   ruleValues: ruleValues)
     }
 }
 
@@ -93,6 +122,7 @@ extension LedgerBook {
             .filter { $0.id != pool.id }.flatMap(\.categoryIds)
         let taken = Set(others + budgetItems(ledgerId: pool.ledgerId, periodKey: pool.periodKey).map(\.categoryId))
         guard taken.isDisjoint(with: pool.categoryIds) else { throw StrawCoreError("有分類本期已經有預算") }
+        pool.children = pool.children.map { $0.filter { $0.amountMinor > 0 && pool.categoryIds.contains($0.categoryId) } }
         var list = budgetPools ?? []
         if let i = list.firstIndex(where: { $0.id == pool.id }) { list[i] = pool } else { list.append(pool) }
         budgetPools = list

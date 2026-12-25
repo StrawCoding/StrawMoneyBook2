@@ -24,6 +24,26 @@ final class SmokeTests: XCTestCase {
     }
 
     /// Editing a shared pool must show what was saved.
+    /// Users reported the category page hanging now and then.
+    func testCategoryManagementStaysResponsive() {
+        let app = XCUIApplication()
+        app.launch()
+        let settings = app.tabBars.buttons["設定"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 30))
+        settings.tap()
+        for _ in 0..<5 {
+            app.buttons["分類管理"].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["分類"].waitForExistence(timeout: 10))
+            app.buttons["新增分類"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["取消"].waitForExistence(timeout: 10))
+            app.buttons["選擇圖示"].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["選擇圖示"].waitForExistence(timeout: 10))
+            app.navigationBars["選擇圖示"].buttons.firstMatch.tap()
+            app.buttons["取消"].firstMatch.tap()
+            app.navigationBars["分類"].buttons.firstMatch.tap()
+        }
+    }
+
     func testPoolKeepsItsValuesWhenEdited() {
         let app = XCUIApplication()
         app.launchArguments += ["-language", "zh"]

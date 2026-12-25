@@ -91,6 +91,7 @@ struct CardsView: View {
 struct CardStatementsView: View {
     let accountId: String
     @EnvironmentObject private var store: BookStore
+    @State private var paying: CardStatement?
 
     var body: some View {
         List(store.book.cardStatements(accountId: accountId, today: store.today)) { statement in
@@ -99,6 +100,9 @@ struct CardStatementsView: View {
                 line(T("尚未繳清"), MoneyFormat.text(statement.remainingMinor))
                 if let due = statement.dueDay {
                     line(statement.isOverdue(today: store.today) ? T("已逾期，繳款日") : T("繳款日"), due.description)
+                }
+                if statement.remainingMinor > 0 && !statement.isOpen {
+                    Button(T("繳這期帳單")) { paying = statement }
                 }
                 let ids = Set(statement.transactionIds)
                 DisclosureGroup(T("明細 \(ids.count) 筆")) {
@@ -112,6 +116,7 @@ struct CardStatementsView: View {
             }
         }
         .navigationTitle(T("帳單紀錄"))
+        .sheet(item: $paying) { StatementPayForm(accountId: accountId, statement: $0) }
     }
 
     private func line(_ title: String, _ value: String) -> some View {
@@ -120,5 +125,31 @@ struct CardStatementsView: View {
             Spacer()
             Text(value).foregroundColor(.secondary)
         }
+    }
+}
+
+struct StatementPayForm: View {
+    let accountId: String
+    let statement: CardStatement
+
+    @EnvironmentObject private var store: BookStore
+    @State private var source = ""
+    @State private var amount = ""
+    @State private var date = Date()
+
+    var body: some View {
+        SheetForm(title: T("繳款"), save: {
+            guard let value = positiveMinor(amount) else { return T("金額格式錯誤") }
+            return store.formResult(store.run {
+                try $0.repayCard(accountId: accountId, from: source, amountMinor: value,
+                                 dayKey: DayKeys.key(for: date), statementClose: statement.closeDay.description)
+            })
+        }) {
+            GroupedPicker(title: T("轉出帳戶"), selection: $source,
+                          groups: accountGroups(store.activeAccounts.filter { $0.id != accountId }))
+            TextField(T("金額"), text: $amount).keyboardType(.decimalPad)
+            DatePicker(T("日期"), selection: $date, displayedComponents: .date)
+        }
+        .onAppear { if amount.isEmpty { amount = editableAmount(statement.remainingMinor) } }
     }
 }

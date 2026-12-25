@@ -3,6 +3,7 @@ import Foundation
 public struct ImportReport: Equatable {
     public var ledgers = 0
     public var accounts = 0
+    public var categories = 0
     public var transactions = 0
     public var skipped = 0
     public var loans = 0
@@ -14,7 +15,7 @@ public struct ImportReport: Equatable {
     public var droppedClaimLines = 0
 
     public var summary: String {
-        let extras = [("借貸", loans), ("證券", holdings), ("預算", budgets), ("存錢筒", jars),
+        let extras = [("分類", categories), ("借貸", loans), ("證券", holdings), ("預算", budgets), ("存錢筒", jars),
                       ("訂閱", subscriptions), ("請款單", claims)]
             .filter { $0.1 > 0 }.map { "、\($0.0) \($0.1)" }.joined()
         return "帳本 \(ledgers)、帳戶 \(accounts)、交易 \(transactions)" + extras
@@ -71,7 +72,7 @@ extension LedgerBook {
 
     // MARK: CSV
 
-    public func exportCSV(ledgerId: String) -> String {
+    public func exportCSV(ledgerId: String, from: CivilDate? = nil, to: CivilDate? = nil) -> String {
         let ledgerName = ledgers.first { $0.id == ledgerId }?.name ?? ""
         let accountNames = Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         let categoryById = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -89,8 +90,12 @@ extension LedgerBook {
             if tx.kind == .transfer, let peer = tx.peerAccountId {
                 legs = [(tx.accountId, -tx.amountMinor), (peer, tx.amountMinor)]
             }
+            // Balances run over everything; only the chosen days are written.
+            let day = CivilDate(dayKey: tx.dayKey)
+            let wanted = day.map { d in (from.map { d >= $0 } ?? true) && (to.map { d <= $0 } ?? true) } ?? true
             for (accountId, amount) in legs {
                 running[accountId] = saturatingAdd(running[accountId] ?? 0, amount)
+                guard wanted else { continue }
                 let category = categoryById[tx.categoryId]
                 let type = [.expense: "支出", .income: "收入", .transfer: "轉帳", .adjust: "調整"][tx.kind] ?? "調整"
                 let currency = accounts.first { $0.id == accountId }?.currencyCode ?? Self.baseCurrency
@@ -111,6 +116,9 @@ extension LedgerBook {
         let rows = SMBCSV.parse(text)
         guard rows.count >= 2 else { throw StrawCoreError("CSV 至少需要標題與一筆資料") }
         let header = rows[0].map { $0.trimmingCharacters(in: .whitespaces) }
+        if header.contains("group_name") || header.contains("amount_minor") {
+            return try importRawCSV(header: header, rows: Array(rows.dropFirst()), ledgerId: ledgerId)
+        }
         for required in ["類型", "記帳時間", "交易帳戶", "交易金額"] where !header.contains(required) {
             throw StrawCoreError("CSV 缺少欄位：\(required)")
         }
@@ -263,8 +271,10 @@ extension LedgerBook {
                 includeInAssets: flag(row, "include_in_assets"),
                 includeInGroupStatistics: flag(row, "include_in_group_statistics"),
                 creditLimitMinor: int(row, "credit_limit_minor").flatMap { $0 > 0 ? $0 : nil },
-                closeDay: int(row, "statement_close_day").map(Int.init),
-                dueDay: int(row, "payment_due_day").map(Int.init),
+                closeDay: (int(row, "statement_close_day") ?? (text(row, "account_kind") == "credit"
+                    ? int(row, "repayment_reminder_day") : nil)).map(Int.init),
+                dueDay: (int(row, "payment_due_day") ?? (text(row, "account_kind") == "credit"
+                    ? int(row, "repayment_reminder_day") : nil)).map(Int.init),
                 archived: flag(row, "is_archived"),
                 currency: currency.count == 3 && currency != Self.baseCurrency ? currency : nil,
                 icon: SMBIcon.name(text(row, "icon"))))
