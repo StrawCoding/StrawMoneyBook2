@@ -9,6 +9,7 @@ final class BookStore: ObservableObject {
     @Published var activeLedgerId: String
     @Published var lastError: String?
     let membership = Membership()
+    private(set) lazy var cloud = CloudSync(store: self)
 
     /// Set when an existing file could not be loaded. Nothing is written while this is set.
     let loadFailure: String?
@@ -304,6 +305,14 @@ final class BookStore: ObservableObject {
         return code == LedgerBook.baseCurrency ? text : "\(code) \(text)"
     }
 
+    /// Merged contents from iCloud; never limited, since sync is a member feature.
+    func applySync(_ items: SyncItems, ledgerId: String) -> Bool {
+        guard items != book.syncItems(ledgerId: ledgerId) else { return true }
+        let ok = mutate(unlimited: true) { $0.applySync(items, ledgerId: ledgerId) }
+        if ok && !book.ledgers.contains(where: { $0.id == activeLedgerId }) { activeLedgerId = book.ledgers.first?.id ?? "" }
+        return ok
+    }
+
     func backupData() -> Data? { try? JSONEncoder().encode(book) }
 
     /// Replaces the book with a full backup. The old file is kept beside it.
@@ -314,6 +323,7 @@ final class BookStore: ObservableObject {
             try data.write(to: temp)
             guard let restored = try LedgerFile.load(from: temp) else { return false }
             try LedgerFile.save(book, to: fileURL.deletingLastPathComponent().appendingPathComponent("before-restore.json"))
+            cloud.disableAll()
             try LedgerFile.save(restored, to: fileURL)
             book = restored
             activeLedgerId = restored.ledgers.first?.id ?? ""

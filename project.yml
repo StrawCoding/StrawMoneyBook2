@@ -19,11 +19,17 @@ targets:
       path: App/StrawMoneyBook2/Info.plist
       properties:
         CFBundleDisplayName: StrawMB
-        CFBundleShortVersionString: "0.15.0"
+        CFBundleShortVersionString: "0.16.0"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         NSFaceIDUsageDescription: "用 Face ID 解鎖 StrawMB"
         NSLocalNetworkUsageDescription: "連到你區域網路上的備份伺服器"
+        CKSharingSupported: true
+        NSUbiquitousContainers:
+          iCloud.com.strawcoding.strawmoneybook2:
+            NSUbiquitousContainerIsDocumentScopePublic: true
+            NSUbiquitousContainerName: StrawMB
+            NSUbiquitousContainerSupportedFolderLevels: None
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -33,6 +39,12 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+    entitlements:
+      path: App/StrawMoneyBook2/StrawMoneyBook2.entitlements
+      properties:
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.strawcoding.strawmoneybook2]
+        com.apple.developer.icloud-services: [CloudKit, CloudDocuments]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.com.strawcoding.strawmoneybook2]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.strawcoding.strawmoneybook2

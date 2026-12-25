@@ -28,6 +28,7 @@ struct SettingsView: View {
                     NavigationLink("附加項目") { AddonsView() }
                     NavigationLink("自動分類規則") { RulesView() }
                     NavigationLink("備份與匯入") { DataView() }
+                    NavigationLink("帳本同步與共享") { CloudSyncView() }
                 }
                 Section("提醒與安全") {
                     Toggle("每日記帳提醒", isOn: $dailyReminder)

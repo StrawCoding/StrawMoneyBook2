@@ -24,10 +24,11 @@ struct DataView: View {
             Section {
                 Button("匯出完整備份") { share("StrawMB-\(store.today.description).json", store.backupData()) }
                 Button("從完整備份還原") { pick(.restore) }
+                NavigationLink("iCloud") { ICloudBackupView() }
                 NavigationLink("Google Drive") { GoogleDriveView() }
                 NavigationLink("WebDAV／SFTP") { RemoteBackupView() }
             } footer: {
-                Text("匯出時選「儲存到檔案」可存到 iCloud Drive 或 Google Drive（需安裝 Google Drive App）；還原時也能從那裡選檔。")
+                Text("匯出時也可以選「儲存到檔案」自己挑位置。")
             }
             Section("匯出") {
                 Button("匯出目前帳本 CSV") {

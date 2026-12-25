@@ -1,0 +1,98 @@
+import Foundation
+
+/// One ledger flattened into independently syncable items ("kind:id" → JSON).
+public typealias SyncItems = [String: String]
+
+public enum LedgerSync {
+    /// Three-way merge. A side that did not change since `base` yields to the other;
+    /// when both changed, the remote edit wins, and an edit wins over a deletion.
+    public static func merge(base: SyncItems, local: SyncItems, remote: SyncItems) -> SyncItems {
+        var result = SyncItems()
+        for key in Set(base.keys).union(local.keys).union(remote.keys) {
+            let (old, mine, theirs) = (base[key], local[key], remote[key])
+            let value: String?
+            if mine == old { value = theirs }
+            else if theirs == old { value = mine }
+            else { value = theirs ?? mine }
+            result[key] = value
+        }
+        return result
+    }
+}
+
+extension LedgerBook {
+    public func syncItems(ledgerId: String) -> SyncItems {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        var items = SyncItems()
+        func put<T: Encodable>(_ kind: String, _ values: [T], _ id: (T) -> String) {
+            for value in values {
+                guard let data = try? encoder.encode(value) else { continue }
+                items["\(kind):\(id(value))"] = String(decoding: data, as: UTF8.self)
+            }
+        }
+        put("ledger", ledgers.filter { $0.id == ledgerId }, \.id)
+        put("account", accounts.filter { $0.ledgerId == ledgerId }, \.id)
+        put("category", categories.filter { $0.ledgerId == ledgerId }, \.id)
+        put("tx", transactions.filter { $0.ledgerId == ledgerId }, \.id)
+        put("budget", (budgetItems ?? []).filter { $0.ledgerId == ledgerId }, \.id)
+        put("sub", (subscriptions ?? []).filter { $0.ledgerId == ledgerId }, \.id)
+        put("jar", (jars ?? []).filter { $0.ledgerId == ledgerId }, \.id)
+        put("loan", (loans ?? []).filter { $0.ledgerId == ledgerId }, \.id)
+        put("claim", (claims ?? []).filter { $0.ledgerId == ledgerId }, \.id)
+        put("holding", (holdings ?? []).filter { $0.ledgerId == ledgerId }, \.id)
+        put("pool", (budgetPools ?? []).filter { $0.ledgerId == ledgerId }, \.id)
+        put("addon", (addons ?? []).filter { $0.ledgerId == ledgerId }, \.id)
+        put("rule", (autoRules ?? []).filter { $0.ledgerId == ledgerId }, \.id)
+        // Rates the ledger's foreign accounts need on another device.
+        for code in Set(accounts.filter { $0.ledgerId == ledgerId }.map(\.currencyCode)) where code != Self.baseCurrency {
+            if let rate = rates?[code] { items["rate:\(code)"] = String(rate) }
+        }
+        return items
+    }
+
+    /// Replaces the ledger's contents with `items`, keeping the existing order of rows that survive.
+    public mutating func applySync(_ items: SyncItems, ledgerId: String) {
+        let decoder = JSONDecoder()
+        var byKind: [String: [String: String]] = [:]
+        for (key, value) in items {
+            let parts = key.split(separator: ":", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            byKind[String(parts[0]), default: [:]][String(parts[1])] = value
+        }
+        func merged<T: Decodable>(_ kind: String, _ current: [T], _ id: (T) -> String, _ owner: (T) -> String) -> [T] {
+            var incoming = (byKind[kind] ?? [:]).compactMapValues {
+                try? decoder.decode(T.self, from: Data($0.utf8))
+            }
+            var out: [T] = []
+            for value in current {
+                if owner(value) != ledgerId { out.append(value) }
+                else if let next = incoming.removeValue(forKey: id(value)) { out.append(next) }
+            }
+            return out + incoming.sorted { $0.key < $1.key }.map(\.value)
+        }
+        ledgers = merged("ledger", ledgers, \.id, \.id)
+        accounts = merged("account", accounts, \.id, \.ledgerId)
+        categories = merged("category", categories, \.id, \.ledgerId)
+        transactions = merged("tx", transactions, \.id, \.ledgerId)
+        func optional<T: Decodable>(_ kind: String, _ current: [T]?, _ id: (T) -> String, _ owner: (T) -> String) -> [T]? {
+            let next = merged(kind, current ?? [], id, owner)
+            return current == nil && next.isEmpty ? nil : next
+        }
+        budgetItems = optional("budget", budgetItems, \.id, \.ledgerId)
+        subscriptions = optional("sub", subscriptions, \.id, \.ledgerId)
+        jars = optional("jar", jars, \.id, \.ledgerId)
+        loans = optional("loan", loans, \.id, \.ledgerId)
+        claims = optional("claim", claims, \.id, \.ledgerId)
+        holdings = optional("holding", holdings, \.id, \.ledgerId)
+        budgetPools = optional("pool", budgetPools, \.id, \.ledgerId)
+        addons = optional("addon", addons, \.id, \.ledgerId)
+        autoRules = optional("rule", autoRules, \.id, \.ledgerId)
+        for (code, text) in byKind["rate"] ?? [:] {
+            guard let rate = Double(text) else { continue }
+            var all = rates ?? [:]
+            all[code] = rate
+            rates = all
+        }
+    }
+}

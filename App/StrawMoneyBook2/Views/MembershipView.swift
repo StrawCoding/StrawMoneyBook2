@@ -6,7 +6,7 @@ struct MembershipView: View {
     @EnvironmentObject private var membership: Membership
 
     private let comparison: [(String, String)] = [
-        ("多帳本", "最多 1 個"), ("AI 記帳每日次數", "每天 5 次"),
+        ("帳本同步與共同帳本", "不可使用"), ("多帳本", "最多 1 個"), ("AI 記帳每日次數", "每天 5 次"),
         ("帳戶數", "最多 3 個"), ("存錢罐數", "最多 1 個"), ("借貸筆數", "最多 5 筆"),
         ("報銷筆數", "最多 5 筆"), ("訂閱項目", "最多 1 個"),
     ]
@@ -26,7 +26,7 @@ struct MembershipView: View {
                         Text(row.0)
                         Spacer()
                         Text(row.1).font(.caption).foregroundColor(.secondary)
-                        Text("無限制").font(.caption)
+                        Text(row.0.hasPrefix("帳本同步") ? "可使用" : "無限制").font(.caption)
                     }
                 }
             }

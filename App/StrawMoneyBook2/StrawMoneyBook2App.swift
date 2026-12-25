@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct StrawMoneyBook2App: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @ObservedObject private var inbox = ShareInbox.shared
     @StateObject private var store = BookStore()
     @StateObject private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
@@ -29,13 +31,27 @@ struct StrawMoneyBook2App: App {
             }
             .environmentObject(store)
             .environmentObject(store.membership)
+            .environmentObject(store.cloud)
+            .task(id: inbox.metadata) {
+                guard let metadata = inbox.metadata else { return }
+                await store.membership.refresh()
+                await store.cloud.accept(metadata)
+                inbox.metadata = nil
+            }
+            // Push local edits a few seconds after they settle.
+            .onReceive(store.$book.dropFirst().debounce(for: .seconds(5), scheduler: RunLoop.main)) { _ in
+                Task { await store.cloud.sync() }
+            }
             .environment(\.theme, Theme.named(themeID))
             .accentColor(Theme.named(themeID).primary)
             .preferredColorScheme(Theme.named(themeID).dark ? .dark : .light)
             .onChange(of: scenePhase) { phase in
                 if phase == .active {
                     store.refreshToday()
-                    Task { await store.membership.refresh() }
+                    Task {
+                        await store.membership.refresh()
+                        await store.cloud.sync()
+                    }
                     lock.unlock()
                 } else if phase == .background {
                     Reminders.refresh(dues: store.cardDues)

@@ -1,0 +1,88 @@
+import CloudKit
+import SwiftUI
+import UIKit
+
+/// 帳本同步與共享（會員功能，同 SMB）。
+struct CloudSyncView: View {
+    @EnvironmentObject private var store: BookStore
+    @EnvironmentObject private var membership: Membership
+    @EnvironmentObject private var cloud: CloudSync
+    @State private var sharing: SharePayload?
+
+    struct SharePayload: Identifiable {
+        let share: CKShare
+        var id: String { share.recordID.zoneID.zoneName }
+    }
+
+    var body: some View {
+        Form {
+            if !membership.isMember {
+                Section {
+                    Text("帳本同步與共同帳本是會員功能。")
+                    NavigationLink("會員權益") { MembershipView() }
+                }
+            } else {
+                Section {
+                    ForEach(store.book.ledgers) { ledger in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Toggle(isOn: Binding(
+                                get: { cloud.isEnabled(ledger.id) },
+                                set: { on in Task { await cloud.setEnabled(on, ledgerId: ledger.id) } }
+                            )) {
+                                Text(ledger.name)
+                                if cloud.entries[ledger.id]?.shared == true {
+                                    Text("別人分享給你的帳本").font(.caption).foregroundColor(.secondary)
+                                }
+                            }
+                            if cloud.isEnabled(ledger.id) && cloud.entries[ledger.id]?.shared != true {
+                                Button("分享／管理成員") { share(ledger.id, ledger.name) }
+                                    .font(.footnote)
+                                    .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                } footer: {
+                    Text("開啟後用你的 iCloud 在裝置間同步。分享出去的帳本，成員也需要是會員。刪除自己的同步帳本會一併刪除雲端資料；還原備份後同步會自動關閉。")
+                }
+                Section {
+                    Button("立即同步（含找回其他裝置的帳本）") { Task { await cloud.sync(discover: true) } }
+                }
+            }
+            if cloud.busy { ProgressView() }
+            if let message = cloud.message { Text(message) }
+        }
+        .disabled(cloud.busy)
+        .navigationTitle("帳本同步與共享")
+        .sheet(item: $sharing) { CloudSharingSheet(share: $0.share, container: cloud.container) }
+    }
+
+    private func share(_ ledgerId: String, _ name: String) {
+        Task {
+            do { sharing = SharePayload(share: try await cloud.share(ledgerId: ledgerId, title: name)) }
+            catch { cloud.message = "分享失敗：\(error.localizedDescription)" }
+        }
+    }
+}
+
+struct CloudSharingSheet: UIViewControllerRepresentable {
+    let share: CKShare
+    let container: CKContainer
+
+    func makeCoordinator() -> Coordinator { Coordinator(title: share[CKShare.SystemFieldKey.title] as? String ?? "帳本") }
+
+    func makeUIViewController(context: Context) -> UICloudSharingController {
+        let controller = UICloudSharingController(share: share, container: container)
+        controller.availablePermissions = [.allowPrivate, .allowReadWrite]
+        controller.delegate = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UICloudSharingController, context: Context) {}
+
+    final class Coordinator: NSObject, UICloudSharingControllerDelegate {
+        private let title: String
+        init(title: String) { self.title = title }
+        func itemTitle(for controller: UICloudSharingController) -> String? { title }
+        func cloudSharingController(_ controller: UICloudSharingController, failedToSaveShareWithError error: Error) {}
+    }
+}
