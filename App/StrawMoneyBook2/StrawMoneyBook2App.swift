@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct StrawMoneyBook2App: App {
     @StateObject private var store = BookStore()
+    @StateObject private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("theme") private var themeID = Theme.defaultID
 
@@ -11,6 +12,12 @@ struct StrawMoneyBook2App: App {
             Group {
                 if let failure = store.loadFailure {
                     LoadFailureView(message: failure)
+                } else if lock.locked {
+                    VStack(spacing: 16) {
+                        Image(systemName: "lock.fill").font(.largeTitle)
+                        Button("解鎖") { lock.unlock() }
+                    }
+                    .onAppear { if scenePhase == .active { lock.unlock() } }
                 } else {
                     tabs
                 }
@@ -20,7 +27,13 @@ struct StrawMoneyBook2App: App {
             .accentColor(Theme.named(themeID).primary)
             .preferredColorScheme(Theme.named(themeID).dark ? .dark : .light)
             .onChange(of: scenePhase) { phase in
-                if phase == .active { store.refreshToday() }
+                if phase == .active {
+                    store.refreshToday()
+                    lock.unlock()
+                } else if phase == .background {
+                    Reminders.refresh(dues: store.cardDues)
+                    lock.lockIfEnabled()
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
                 .receive(on: RunLoop.main)) { _ in

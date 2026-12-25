@@ -252,6 +252,51 @@ final class BookStore: ObservableObject {
     @discardableResult
     func deleteHolding(id: String) -> Bool { mutate { $0.deleteHolding(id: id) } }
 
+    @discardableResult
+    func addLedger(name: String) -> Bool {
+        var newId = ""
+        let ok = mutate { book in
+            let ledger = try book.addLedger(name: name)
+            newId = ledger.id
+            _ = try book.addAccount(ledgerId: ledger.id, name: "現金")
+            for seed in BookStore.seedCategories {
+                _ = try book.saveCategory(ledgerId: ledger.id, profile: CategoryProfile(
+                    name: seed.0, kind: seed.1, group: BookStore.seedGroup(seed.0, seed.1), icon: seed.2))
+            }
+        }
+        if ok { activeLedgerId = newId }
+        return ok
+    }
+
+    @discardableResult
+    func renameLedger(id: String, name: String) -> Bool {
+        mutate { try $0.renameLedger(id: id, name: name) }
+    }
+
+    @discardableResult
+    func deleteLedger(id: String) -> Bool {
+        let ok = mutate { try $0.deleteLedger(id: id) }
+        if ok && activeLedgerId == id { activeLedgerId = book.ledgers.first?.id ?? "" }
+        return ok
+    }
+
+    func deleteTransactions(_ ids: Set<String>) -> Int? {
+        var skipped = 0
+        return mutate { skipped = $0.deleteTransactions(ids: ids) } ? skipped : nil
+    }
+
+    func recategorize(_ ids: Set<String>, to categoryId: String) -> Int? {
+        var skipped = 0
+        return mutate { skipped = try $0.recategorize(ids: ids, categoryId: categoryId) } ? skipped : nil
+    }
+
+    var cardDues: [(id: String, name: String, due: CivilDate, amount: String)] {
+        book.accounts.filter { $0.accountKind == .credit && !$0.isArchived }.compactMap { account in
+            guard let status = cardStatus(account.id), status.remainingMinor > 0, let due = status.dueDay else { return nil }
+            return (account.id, account.name, due, MoneyFormat.text(status.remainingMinor))
+        }
+    }
+
     func backupData() -> Data? { try? JSONEncoder().encode(book) }
 
     /// Replaces the book with a full backup. The old file is kept beside it.

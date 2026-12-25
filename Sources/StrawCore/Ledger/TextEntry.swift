@@ -1,0 +1,151 @@
+import Foundation
+
+/// One entry understood from free text. The user reviews it before it is saved.
+public struct TextDraft: Equatable, Identifiable {
+    public let id: String
+    public var kind: TransactionKind
+    public var amountMinor: MinorAmount
+    public var dayKey: String
+    public var accountId: String
+    public var peerAccountId: String?
+    public var categoryId: String
+    public var note: String
+}
+
+extension LedgerBook {
+    /// Offline rule parser for text bookkeeping (SMB `ai-bookkeeping.service.js`, without the model).
+    /// Each line or "；"-separated part becomes at most one draft; parts without an amount are dropped.
+    public func parseEntries(_ text: String, ledgerId: String, today: CivilDate) -> [TextDraft] {
+        text.components(separatedBy: CharacterSet(charactersIn: "\n;；。"))
+            .compactMap { parseEntry($0, ledgerId: ledgerId, today: today) }
+    }
+
+    private func parseEntry(_ raw: String, ledgerId: String, today: CivilDate) -> TextDraft? {
+        var text = raw.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return nil }
+        let original = text
+
+        func take(_ pattern: String) -> [String]? {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  let whole = Range(match.range, in: text) else { return nil }
+            let groups = (0..<match.numberOfRanges).map { Range(match.range(at: $0), in: text).map { String(text[$0]) } ?? "" }
+            text.replaceSubrange(whole, with: " ")
+            return groups
+        }
+
+        var day = today
+        if let g = take("(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})"),
+           let d = CivilDate(dayKey: String(format: "%04d-%02d-%02d", Int(g[1]) ?? 0, Int(g[2]) ?? 0, Int(g[3]) ?? 0)) {
+            day = d
+        } else if let g = take("(\\d{1,2})(?:月|/)(\\d{1,2})(?:日|號)?"),
+                  let d = CivilDate(dayKey: String(format: "%04d-%02d-%02d", today.year, Int(g[1]) ?? 0, Int(g[2]) ?? 0)) {
+            day = d
+        } else if take("前天") != nil {
+            day = today.adding(days: -2)
+        } else if take("昨天|昨日|昨晚") != nil {
+            day = today.adding(days: -1)
+        } else {
+            _ = take("今天|今日")
+        }
+
+        // Account names are removed before looking for the amount, so "玉山2號" is not read as money.
+        let active = accounts.filter { $0.ledgerId == ledgerId && !$0.isArchived }
+        var found: [(position: String.Index, account: Account)] = []
+        for account in active.sorted(by: { $0.name.count > $1.name.count }) {
+            if let range = text.range(of: account.name) {
+                found.append((range.lowerBound, account))
+                text.replaceSubrange(range, with: String(repeating: " ", count: account.name.count))
+            }
+        }
+        found.sort { $0.position < $1.position }
+
+        guard let regex = try? NSRegularExpression(pattern: "\\d[\\d,]*(?:\\.\\d+)?(?:\\s*[+*×÷-]\\s*\\d+(?:\\.\\d+)?)*"),
+              let match = regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).last,
+              let range = Range(match.range, in: text),
+              let value = AmountExpression.evaluate(AmountExpression.normalizeSource(
+                  String(text[range]).replacingOccurrences(of: ",", with: ""))),
+              value > 0, let minor = try? MoneyScale.minor(fromMajor: value), minor <= Self.maxAmountMinor
+        else { return nil }
+        text.replaceSubrange(range, with: " ")
+
+        if found.count >= 2 && original.contains("轉") {
+            return TextDraft(id: UUID().uuidString, kind: .transfer, amountMinor: minor, dayKey: day.description,
+                             accountId: found[0].account.id, peerAccountId: found[1].account.id, categoryId: "", note: original)
+        }
+
+        let kind: TransactionKind = ["收入", "薪水", "薪資", "獎金", "零用錢", "收到", "中獎"].contains { original.contains($0) }
+            ? .income : .expense
+        let wanted: CategoryKind = kind == .income ? .income : .expense
+        let usable = categories.filter { $0.ledgerId == ledgerId && $0.kind == wanted && !$0.isArchived }
+        let note = text.replacingOccurrences(of: "元", with: " ").replacingOccurrences(of: "塊", with: " ")
+            .split(separator: " ").joined(separator: " ")
+        let history = transactions.filter { $0.ledgerId == ledgerId && $0.kind == kind }.reversed()
+
+        let keywords: [(String, [String])] = [
+            ("早餐", ["早餐", "蛋餅", "早點"]), ("午餐", ["午餐", "便當", "中餐"]), ("晚餐", ["晚餐", "宵夜"]),
+            ("飲食", ["飲料", "咖啡", "奶茶", "麵", "飯", "吃"]), ("交通", ["公車", "捷運", "火車", "高鐵", "計程車", "加油", "停車"]),
+            ("娛樂", ["電影", "遊戲", "唱歌"]), ("醫療", ["看醫生", "掛號", "藥"]), ("文具", ["筆", "文具"]),
+            ("書本", ["書", "講義"]), ("薪資", ["薪水", "薪資"]), ("零用錢", ["零用錢"]),
+        ]
+        let category = usable.filter { original.contains($0.name) }.max { $0.name.count < $1.name.count }
+            ?? (note.isEmpty ? nil : history.first { $0.note == note }
+                .flatMap { tx in usable.first { $0.id == tx.categoryId } })
+            ?? keywords.first { entry in entry.1.contains { original.contains($0) } && usable.contains { $0.name == entry.0 } }
+                .flatMap { entry in usable.first { $0.name == entry.0 } }
+            ?? usable.first { $0.name == "其他" } ?? usable.first
+        guard let category else { return nil }
+
+        let accountId = found.first?.account.id
+            ?? history.first { tx in tx.categoryId == category.id && active.contains { $0.id == tx.accountId } }?.accountId
+            ?? active.first?.id
+        guard let accountId else { return nil }
+        return TextDraft(id: UUID().uuidString, kind: kind, amountMinor: minor, dayKey: day.description,
+                         accountId: accountId, peerAccountId: nil, categoryId: category.id, note: note)
+    }
+
+    // MARK: - Batch operations
+
+    /// Deletes what may be deleted and returns how many were skipped as managed elsewhere.
+    public mutating func deleteTransactions(ids: Set<String>) -> Int {
+        var skipped = 0
+        for id in ids where (try? deleteTransaction(id: id)) == nil { skipped += 1 }
+        return skipped
+    }
+
+    /// Moves expenses or incomes of the matching kind to `categoryId`; returns how many were skipped.
+    public mutating func recategorize(ids: Set<String>, categoryId: String) throws -> Int {
+        guard let category = categories.first(where: { $0.id == categoryId }) else { throw LedgerBookError.notFound("分類") }
+        let wanted: TransactionKind = category.kind == .income ? .income : .expense
+        var moved = 0
+        for i in transactions.indices where ids.contains(transactions[i].id) {
+            let tx = transactions[i]
+            guard tx.ledgerId == category.ledgerId, tx.kind == wanted, !isManaged(tx.id) else { continue }
+            transactions[i].categoryId = categoryId
+            moved += 1
+        }
+        return ids.count - moved
+    }
+
+    // MARK: - Ledgers
+
+    public mutating func renameLedger(id: String, name: String) throws {
+        guard let i = ledgers.firstIndex(where: { $0.id == id }) else { throw LedgerBookError.notFound("帳本") }
+        ledgers[i].name = try Self.cleanName(name)
+    }
+
+    /// Removes a ledger and everything in it. The last ledger cannot be removed.
+    public mutating func deleteLedger(id: String) throws {
+        guard ledgers.count > 1 else { throw StrawCoreError("至少要保留一個帳本") }
+        ledgers.removeAll { $0.id == id }
+        accounts.removeAll { $0.ledgerId == id }
+        categories.removeAll { $0.ledgerId == id }
+        transactions.removeAll { $0.ledgerId == id }
+        budgetItems?.removeAll { $0.ledgerId == id }
+        subscriptions?.removeAll { $0.ledgerId == id }
+        jars?.removeAll { $0.ledgerId == id }
+        loans?.removeAll { $0.ledgerId == id }
+        claims?.removeAll { $0.ledgerId == id }
+        holdings?.removeAll { $0.ledgerId == id }
+    }
+}

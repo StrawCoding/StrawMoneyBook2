@@ -4,6 +4,11 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var store: BookStore
     @AppStorage("theme") private var themeID = Theme.defaultID
+    @AppStorage(Reminders.dailyKey) private var dailyReminder = false
+    @AppStorage(Reminders.hourKey) private var hour = 21
+    @AppStorage(Reminders.minuteKey) private var minute = 0
+    @AppStorage(Reminders.cardKey) private var cardReminder = false
+    @AppStorage(AppLock.key) private var appLock = false
 
     var body: some View {
         NavigationView {
@@ -14,8 +19,25 @@ struct SettingsView: View {
                     }
                 }
                 Section("記帳") {
+                    NavigationLink("帳本") { LedgersView() }
                     NavigationLink("分類") { CategoriesView() }
                     NavigationLink("備份與匯入") { DataView() }
+                }
+                Section("提醒與安全") {
+                    Toggle("每日記帳提醒", isOn: $dailyReminder)
+                    if dailyReminder {
+                        DatePicker("提醒時間", selection: Binding(
+                            get: { Calendar.current.date(from: DateComponents(hour: hour, minute: minute)) ?? Date() },
+                            set: {
+                                let c = Calendar.current.dateComponents([.hour, .minute], from: $0)
+                                hour = c.hour ?? 21
+                                minute = c.minute ?? 0
+                                Reminders.refresh(dues: store.cardDues)
+                            }
+                        ), displayedComponents: .hourAndMinute)
+                    }
+                    Toggle("信用卡繳款提醒", isOn: $cardReminder)
+                    Toggle("開啟 App 需驗證", isOn: $appLock)
                 }
                 Section {
                     Toggle("依發薪日劃分期間", isOn: Binding(
@@ -35,7 +57,16 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("設定")
+            .onChange(of: dailyReminder) { apply($0) { dailyReminder = false } }
+            .onChange(of: cardReminder) { apply($0) { cardReminder = false } }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private func apply(_ on: Bool, revert: @escaping () -> Void) {
+        guard on else { Reminders.refresh(dues: store.cardDues); return }
+        Reminders.requestPermission { ok in
+            if ok { Reminders.refresh(dues: store.cardDues) } else { revert() }
+        }
     }
 }

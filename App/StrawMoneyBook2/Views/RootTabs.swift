@@ -30,7 +30,8 @@ struct FeaturesView: View {
     @State private var showingLoans = false
     @State private var showingClaims = false
     @State private var showingSecurities = false
-    private let missing = ["AI 記帳", "電子發票"]
+    @State private var showingTextEntry = false
+    private let missing = ["電子發票（需財政部 API 金鑰）", "雲端同步與共享帳本"]
 
     var body: some View {
         NavigationView {
@@ -56,6 +57,8 @@ struct FeaturesView: View {
                         .sheet(isPresented: $showingClaims) { ClaimsView() }
                     Button { showingSecurities = true } label: { Label("證券", systemImage: "chart.line.uptrend.xyaxis") }
                         .sheet(isPresented: $showingSecurities) { SecuritiesView() }
+                    Button { showingTextEntry = true } label: { Label("AI 記帳", systemImage: "text.bubble.fill") }
+                        .sheet(isPresented: $showingTextEntry) { TextEntryView() }
                 }
                 Section("尚未移植") {
                     ForEach(missing, id: \.self) { Text($0).foregroundColor(.secondary) }

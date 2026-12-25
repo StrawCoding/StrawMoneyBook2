@@ -8,6 +8,7 @@ struct AnalysisView: View {
     @State private var mode: HomeFilterMode = .month
     @State private var picked: CivilDate?
     @State private var kind: CategoryKind = .expense
+    @State private var report: DataView.SharedFile?
 
     var body: some View {
         let anchor = picked ?? store.today
@@ -49,6 +50,17 @@ struct AnalysisView: View {
                 }
             }
             .navigationTitle("分析")
+            .toolbar {
+                Button("PDF") {
+                    let title = "\(kind == .expense ? "支出" : "收入")分析 \(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay))"
+                    let lines = [("合計", MoneyFormat.text(result.total))] + result.shares.map {
+                        ("\(store.name(ofCategory: $0.categoryId))（\($0.count) 筆，\(String(format: "%.1f%%", $0.ratio * 100))）",
+                         MoneyFormat.text($0.amountMinor))
+                    }
+                    report = ReportPDF.write(title: title, lines: lines).map { DataView.SharedFile(url: $0) }
+                }
+            }
+            .sheet(item: $report) { ShareSheet(url: $0.url) }
         }
         .navigationViewStyle(.stack)
     }
