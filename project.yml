@@ -15,7 +15,7 @@ targets:
     info:
       path: App/StrawMoneyBook2/Info.plist
       properties:
-        CFBundleDisplayName: StrawMoneyBook2
+        CFBundleDisplayName: StrawMB
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
