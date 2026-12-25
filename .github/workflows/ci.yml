@@ -19,11 +19,23 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Pick an available iPhone simulator
+        run: |
+          # Device names differ between runner images; use the first available iPhone by UDID.
+          UDID="$(xcrun simctl list devices available | grep -E '^\s+iPhone ' | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}')"
+          if [ -z "$UDID" ]; then
+            echo "::error::No available iPhone simulator found"
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          echo "Using simulator $UDID"
+
       - name: Build and run UI smoke tests (simulator, unsigned)
         run: |
           xcodebuild \
             -project StrawMoneyBook2.xcodeproj \
             -scheme StrawMoneyBook2 \
-            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
+            -destination "id=$SIM_UDID" \
             CODE_SIGNING_ALLOWED=NO \
             test
