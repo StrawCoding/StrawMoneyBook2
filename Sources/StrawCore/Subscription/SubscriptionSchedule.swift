@@ -35,8 +35,6 @@ public struct SubscriptionItem: Equatable {
 
 public enum SubscriptionSchedule {
 
-    static let maxSteps = 1200
-
     /// SMB `normalizeSubscriptionChargeDay`: trunc(value) in 1...31, otherwise the fallback's day.
     public static func normalizeChargeDay(_ value: Double?, fallback: CivilDate) -> Int {
         guard let v = value, v.isFinite else { return fallback.day }
@@ -67,7 +65,9 @@ public enum SubscriptionSchedule {
             let total = base.year * 12 + (base.month - 1) + step
             let nextYear = total / 12
             let month = total % 12 + 1
-            let wanted = (chargeDay ?? anchorDay).map(Double.init)
+            // An out-of-range charge day counts as unset, so the anchor still applies.
+            let explicit = chargeDay.flatMap { (1...31).contains($0) ? $0 : nil }
+            let wanted = (explicit ?? anchorDay).map(Double.init)
             let day = clamp(normalizeChargeDay(wanted, fallback: base),
                             toMax: CivilDate.daysIn(year: nextYear, month: month))
             return CivilDate(year: nextYear, month: month, day: day)
@@ -85,12 +85,11 @@ public enum SubscriptionSchedule {
     }
 
     /// First charge date strictly after `today`, stepping from the start date (SMB `resolveSubscriptionNextChargeDate`).
+    /// Every step moves forward by at least one day, so the loop always terminates (SMB caps at 1200).
     public static func nextChargeDate(_ item: SubscriptionItem, today: CivilDate) -> CivilDate {
         var next = item.startDate
-        var guardCount = 0
-        while next <= today && guardCount < maxSteps {
+        while next <= today {
             next = scheduleStep(next, item)
-            guardCount += 1
         }
         return next
     }
@@ -100,11 +99,9 @@ public enum SubscriptionSchedule {
         if item.paused { return [] }
         var dates: [CivilDate] = []
         var next = item.startDate
-        var guardCount = 0
-        while next <= today && guardCount < maxSteps {
+        while next <= today {
             dates.append(next)
             next = scheduleStep(next, item)
-            guardCount += 1
         }
         return dates
     }

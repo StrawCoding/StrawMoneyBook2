@@ -29,7 +29,7 @@ struct AddTransactionView: View {
                 Section("金額") {
                     TextField("例如 120 或 120+35*2", text: $amountText)
                         .keyboardType(.numbersAndPunctuation)
-                    if let value = AmountExpression.evaluate(amountText) {
+                    if let value = parsedAmount {
                         Text("= \(MoneyFormat.text((try? MoneyScale.minor(fromMajor: value)) ?? 0))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -79,8 +79,12 @@ struct AddTransactionView: View {
         .navigationViewStyle(.stack)
     }
 
+    private var parsedAmount: Double? {
+        AmountExpression.evaluate(AmountExpression.normalizeSource(amountText))
+    }
+
     private func save() {
-        guard let major = AmountExpression.evaluate(amountText), major > 0 else {
+        guard let major = parsedAmount, major > 0 else {
             formError = "請輸入大於 0 的金額"
             return
         }
@@ -95,6 +99,11 @@ struct AddTransactionView: View {
             dayKey: DayKeys.key(for: date),
             note: note
         )
-        if ok { dismiss() } else { formError = store.lastError }
+        if ok {
+            dismiss()
+        } else {
+            formError = store.lastError
+            store.clearError()   // shown inline; don't also raise the root alert
+        }
     }
 }

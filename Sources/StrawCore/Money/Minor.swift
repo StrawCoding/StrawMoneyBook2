@@ -1,7 +1,8 @@
 import Foundation
 
 /// Error carrying the exact user-facing message used by SMB v1.7.8 (kept identical for parity).
-public struct StrawCoreError: Error, Equatable, CustomStringConvertible {
+public struct StrawCoreError: Error, Equatable, CustomStringConvertible, LocalizedError {
+    public var errorDescription: String? { message }
     public let message: String
     public init(_ message: String) { self.message = message }
     public var description: String { message }

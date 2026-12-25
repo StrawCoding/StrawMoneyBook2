@@ -70,14 +70,6 @@ struct HomeView: View {
             .sheet(isPresented: $showingAdd) {
                 AddTransactionView()
             }
-            .alert("錯誤", isPresented: Binding(
-                get: { store.lastError != nil },
-                set: { if !$0 { store.clearError() } }
-            )) {
-                Button("好") { store.clearError() }
-            } message: {
-                Text(store.lastError ?? "")
-            }
         }
         .navigationViewStyle(.stack)
     }

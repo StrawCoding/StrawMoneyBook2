@@ -73,19 +73,27 @@ public struct DayRange: Equatable {
     }
 }
 
+/// Sums clamp at the Int64 limits instead of trapping, so bad stored data can never crash-loop the app.
+func saturatingAdd(_ a: MinorAmount, _ b: MinorAmount) -> MinorAmount {
+    let (sum, overflow) = a.addingReportingOverflow(b)
+    return overflow ? (b > 0 ? .max : .min) : sum
+}
+
 public struct PeriodSummary: Equatable {
     public let incomeMinor: MinorAmount
     public let expenseMinor: MinorAmount   // positive magnitude
-    public var netMinor: MinorAmount { incomeMinor - expenseMinor }
+    public var netMinor: MinorAmount { saturatingAdd(incomeMinor, -max(-MinorAmount.max, expenseMinor)) }
 }
 
-public enum LedgerBookError: Error, Equatable, CustomStringConvertible {
+public enum LedgerBookError: Error, Equatable, CustomStringConvertible, LocalizedError {
+    public var errorDescription: String? { description }
     case emptyName
     case notFound(String)
     case wrongLedger(String)
     case kindMismatch(category: CategoryKind, transaction: CategoryKind)
     case invalidDay(String)
     case invalidPayDay(Int)
+    case amountTooLarge
 
     public var description: String {
         switch self {
@@ -94,6 +102,7 @@ public enum LedgerBookError: Error, Equatable, CustomStringConvertible {
         case .wrongLedger(let what): return "\(what) 不屬於此帳本"
         case .kindMismatch(let c, let t): return "分類為\(c.rawValue)，不可用於\(t.rawValue)交易"
         case .invalidDay(let d): return "日期格式錯誤：\(d)"
+        case .amountTooLarge: return "金額超過上限"
         case .invalidPayDay(let d): return "發薪日需介於 1 到 31，目前為 \(d)"
         }
     }
@@ -102,6 +111,8 @@ public enum LedgerBookError: Error, Equatable, CustomStringConvertible {
 /// The whole local data set. Pure value type: UI and storage live outside StrawCore.
 public struct LedgerBook: Codable, Equatable {
     public static let currentVersion = 1
+    /// Largest single amount: 100,000,000,000.00.
+    public static let maxAmountMinor: MinorAmount = 10_000_000_000_000
 
     public var version: Int = LedgerBook.currentVersion
     public private(set) var ledgers: [Ledger] = []
@@ -184,6 +195,7 @@ public struct LedgerBook: Codable, Equatable {
         guard CivilDate(dayKey: dayKey) != nil else { throw LedgerBookError.invalidDay(dayKey) }
 
         let magnitude = try Minor.assertPositive(try MoneyScale.minor(fromMajor: amountMajor).asDouble)
+        guard magnitude <= Self.maxAmountMinor else { throw LedgerBookError.amountTooLarge }
         let signed = try Posting.signedIncomeExpense(
             type: kind.rawValue, amountMinor: Double(magnitude)
         )
@@ -209,20 +221,27 @@ public struct LedgerBook: Codable, Equatable {
         guard let account = accounts.first(where: { $0.id == accountId }) else { return nil }
         return transactions
             .filter { $0.accountId == accountId }
-            .reduce(account.openingMinor) { $0 + $1.amountMinor }
+            .reduce(account.openingMinor) { saturatingAdd($0, $1.amountMinor) }
     }
 
     public func transactions(ledgerId: String, in range: DayRange) -> [Transaction] {
+        // Newest day first; within a day, the most recently added first (array order is insertion order).
         transactions
-            .filter { $0.ledgerId == ledgerId && range.contains($0.dayKey) }
-            .sorted { ($0.dayKey, $0.id) > ($1.dayKey, $1.id) }
+            .enumerated()
+            .filter { $0.element.ledgerId == ledgerId && range.contains($0.element.dayKey) }
+            .sorted { ($0.element.dayKey, $0.offset) > ($1.element.dayKey, $1.offset) }
+            .map(\.element)
     }
 
     public func summary(ledgerId: String, in range: DayRange) -> PeriodSummary {
         var income: MinorAmount = 0
         var expense: MinorAmount = 0
         for tx in transactions where tx.ledgerId == ledgerId && range.contains(tx.dayKey) {
-            if tx.amountMinor >= 0 { income += tx.amountMinor } else { expense += -tx.amountMinor }
+            if tx.amountMinor >= 0 {
+                income = saturatingAdd(income, tx.amountMinor)
+            } else {
+                expense = saturatingAdd(expense, tx.amountMinor == .min ? .max : -tx.amountMinor)
+            }
         }
         return PeriodSummary(incomeMinor: income, expenseMinor: expense)
     }

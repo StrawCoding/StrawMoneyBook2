@@ -9,50 +9,69 @@ final class BookStore: ObservableObject {
     @Published var activeLedgerId: String
     @Published var lastError: String?
 
+    /// Set when an existing file could not be loaded. Nothing is written while this is set.
+    let loadFailure: String?
+    /// Drives the current budget period; refreshed on foreground and at midnight.
+    @Published private(set) var today: CivilDate
+
     private let fileURL: URL
 
     init(fileURL: URL = defaultLedgerFileURL()) {
         self.fileURL = fileURL
-        if let data = try? Data(contentsOf: fileURL),
-           let loaded = try? JSONDecoder().decode(LedgerBook.self, from: data),
-           let first = loaded.ledgers.first {
-            book = loaded
-            activeLedgerId = first.id
-        } else {
-            var fresh = LedgerBook()
-            let ledger = try! fresh.addLedger(name: "個人")
-            _ = try! fresh.addAccount(ledgerId: ledger.id, name: "現金")
-            _ = try! fresh.addCategory(ledgerId: ledger.id, name: "餐飲", kind: .expense)
-            _ = try! fresh.addCategory(ledgerId: ledger.id, name: "交通", kind: .expense)
-            _ = try! fresh.addCategory(ledgerId: ledger.id, name: "薪水", kind: .income)
-            book = fresh
-            activeLedgerId = ledger.id
-            save()
-        }
-    }
-
-
-    private func save() {
+        today = BookStore.civilDate(Date())
         do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(book).write(to: fileURL, options: .atomic)
+            if let loaded = try LedgerFile.load(from: fileURL), let first = loaded.ledgers.first {
+                book = loaded
+                activeLedgerId = first.id
+                loadFailure = nil
+                return
+            }
         } catch {
-            lastError = "儲存失敗：\(error.localizedDescription)"
+            book = LedgerBook()
+            activeLedgerId = ""
+            loadFailure = error.localizedDescription
+            return
         }
+        var fresh = LedgerBook()
+        let ledger = try! fresh.addLedger(name: "個人")
+        _ = try! fresh.addAccount(ledgerId: ledger.id, name: "現金")
+        _ = try! fresh.addCategory(ledgerId: ledger.id, name: "餐飲", kind: .expense)
+        _ = try! fresh.addCategory(ledgerId: ledger.id, name: "交通", kind: .expense)
+        _ = try! fresh.addCategory(ledgerId: ledger.id, name: "薪水", kind: .income)
+        book = fresh
+        activeLedgerId = ledger.id
+        loadFailure = nil
+        do { try LedgerFile.save(fresh, to: fileURL) }
+        catch { lastError = "儲存失敗：\(error.localizedDescription)" }
     }
 
-    /// Runs a mutation on a copy and only commits (and saves) when it succeeds.
+    /// Runs a mutation on a copy and commits it only after it has been saved.
     private func mutate(_ change: (inout LedgerBook) throws -> Void) -> Bool {
+        guard loadFailure == nil else { return false }
         var copy = book
         do {
             try change(&copy)
-            book = copy
-            save()
-            return true
         } catch {
-            lastError = (error as? LedgerBookError)?.description ?? error.localizedDescription
+            lastError = error.localizedDescription
             return false
         }
+        do {
+            try LedgerFile.save(copy, to: fileURL)
+        } catch {
+            lastError = "儲存失敗：\(error.localizedDescription)"
+            return false
+        }
+        book = copy
+        return true
+    }
+
+    func refreshToday() {
+        let now = BookStore.civilDate(Date())
+        if now != today { today = now }
+    }
+
+    private static func civilDate(_ date: Date) -> CivilDate {
+        CivilDate(dayKey: DayKeys.key(for: date)) ?? CivilDate(year: 1970, month: 1, day: 1)
     }
 
     // MARK: - Commands used by views
@@ -91,10 +110,10 @@ final class BookStore: ObservableObject {
 
     func clearError() { lastError = nil }
 
-    /// Budget period containing today. Computed on every call so it rolls over at midnight and month end.
-    func currentPeriod(now: Date = Date()) -> DayRange {
-        let today = CivilDate(dayKey: DayKeys.key(for: now)) ?? CivilDate(year: 1970, month: 1, day: 1)
-        return book.period(ledgerId: activeLedgerId, containing: today) ?? DayKeys.currentMonthRange()
+    /// Budget period containing `today`.
+    func currentPeriod() -> DayRange {
+        book.period(ledgerId: activeLedgerId, containing: today)
+            ?? DayRange(period: PayCycle.calendarMonth(year: today.year, month: today.month))!
     }
 
     var activePayDay: Int? { book.ledgers.first { $0.id == activeLedgerId }?.payDay }
