@@ -17,11 +17,12 @@ targets:
       properties:
         CFBundleDisplayName: StrawMoneyBook2
         CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.strawcoding.strawmoneybook2
+        CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: NO
     dependencies:
       - package: StrawCore
