@@ -1,0 +1,231 @@
+import Foundation
+
+/// Two-decimal currency: 1 major unit = 100 minor units (SMB: `Math.round(major * 100)`).
+public enum MoneyScale {
+    public static func minor(fromMajor major: Double) throws -> MinorAmount {
+        try Minor.normalize(major * 100)
+    }
+}
+
+public enum CategoryKind: String, Codable, Equatable {
+    case expense, income
+}
+
+public struct Ledger: Codable, Equatable, Identifiable {
+    public let id: String
+    public var name: String
+}
+
+public struct Account: Codable, Equatable, Identifiable {
+    public let id: String
+    public let ledgerId: String
+    public var name: String
+    /// Starting balance in minor units (may be negative for a debt account).
+    public var openingMinor: MinorAmount
+}
+
+public struct Category: Codable, Equatable, Identifiable {
+    public let id: String
+    public let ledgerId: String
+    public var name: String
+    public var kind: CategoryKind
+}
+
+public struct Transaction: Codable, Equatable, Identifiable {
+    public let id: String
+    public let ledgerId: String
+    public var accountId: String
+    public var categoryId: String
+    public var kind: CategoryKind
+    /// Signed minor amount as stored: expense < 0, income > 0 (see `Posting`).
+    public var amountMinor: MinorAmount
+    /// Calendar day, "YYYY-MM-DD" in the ledger's wall clock.
+    public var dayKey: String
+    public var note: String
+}
+
+/// Inclusive day range used for summaries.
+public struct DayRange: Equatable {
+    public let start: CivilDate
+    public let end: CivilDate
+
+    public init(start: CivilDate, end: CivilDate) {
+        self.start = start
+        self.end = end
+    }
+
+    public init?(period: BudgetPeriod) {
+        guard let s = CivilDate(dayKey: period.startDate), let e = CivilDate(dayKey: period.endDate) else { return nil }
+        self.init(start: s, end: e)
+    }
+
+    public func contains(_ dayKey: String) -> Bool {
+        guard let d = CivilDate(dayKey: dayKey) else { return false }
+        return d >= start && d <= end
+    }
+}
+
+public struct PeriodSummary: Equatable {
+    public let incomeMinor: MinorAmount
+    public let expenseMinor: MinorAmount   // positive magnitude
+    public var netMinor: MinorAmount { incomeMinor - expenseMinor }
+}
+
+public enum LedgerBookError: Error, Equatable, CustomStringConvertible {
+    case emptyName
+    case notFound(String)
+    case wrongLedger(String)
+    case kindMismatch(category: CategoryKind, transaction: CategoryKind)
+    case invalidDay(String)
+
+    public var description: String {
+        switch self {
+        case .emptyName: return "名稱不可為空"
+        case .notFound(let what): return "找不到\(what)"
+        case .wrongLedger(let what): return "\(what) 不屬於此帳本"
+        case .kindMismatch(let c, let t): return "分類為\(c.rawValue)，不可用於\(t.rawValue)交易"
+        case .invalidDay(let d): return "日期格式錯誤：\(d)"
+        }
+    }
+}
+
+/// The whole local data set. Pure value type: UI and storage live outside StrawCore.
+public struct LedgerBook: Codable, Equatable {
+    public static let currentVersion = 1
+
+    public var version: Int = LedgerBook.currentVersion
+    public private(set) var ledgers: [Ledger] = []
+    public private(set) var accounts: [Account] = []
+    public private(set) var categories: [Category] = []
+    public private(set) var transactions: [Transaction] = []
+
+    public init() {}
+
+    // MARK: - Ledgers, accounts, categories
+
+    @discardableResult
+    public mutating func addLedger(id: String = UUID().uuidString, name: String) throws -> Ledger {
+        let ledger = Ledger(id: id, name: try Self.cleanName(name))
+        ledgers.append(ledger)
+        return ledger
+    }
+
+    @discardableResult
+    public mutating func addAccount(
+        ledgerId: String, name: String, openingMinor: MinorAmount = 0, id: String = UUID().uuidString
+    ) throws -> Account {
+        try requireLedger(ledgerId)
+        let account = Account(id: id, ledgerId: ledgerId, name: try Self.cleanName(name), openingMinor: openingMinor)
+        accounts.append(account)
+        return account
+    }
+
+    @discardableResult
+    public mutating func addCategory(
+        ledgerId: String, name: String, kind: CategoryKind, id: String = UUID().uuidString
+    ) throws -> Category {
+        try requireLedger(ledgerId)
+        let category = Category(id: id, ledgerId: ledgerId, name: try Self.cleanName(name), kind: kind)
+        categories.append(category)
+        return category
+    }
+
+    // MARK: - Transactions
+
+    /// Adds an expense or income. `amountMajor` is the typed value (e.g. 12.5), already evaluated.
+    @discardableResult
+    public mutating func addTransaction(
+        ledgerId: String,
+        accountId: String,
+        categoryId: String,
+        kind: CategoryKind,
+        amountMajor: Double,
+        dayKey: String,
+        note: String = "",
+        id: String = UUID().uuidString
+    ) throws -> Transaction {
+        try requireLedger(ledgerId)
+        _ = try requireAccount(accountId, ledgerId: ledgerId)
+        let category = try requireCategory(categoryId, ledgerId: ledgerId)
+        guard category.kind == kind else {
+            throw LedgerBookError.kindMismatch(category: category.kind, transaction: kind)
+        }
+        guard CivilDate(dayKey: dayKey) != nil else { throw LedgerBookError.invalidDay(dayKey) }
+
+        let magnitude = try Minor.assertPositive(try MoneyScale.minor(fromMajor: amountMajor).asDouble)
+        let signed = try Posting.signedIncomeExpense(
+            type: kind.rawValue, amountMinor: Double(magnitude)
+        )
+        let tx = Transaction(
+            id: id, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId,
+            kind: kind, amountMinor: signed, dayKey: dayKey, note: note
+        )
+        transactions.append(tx)
+        return tx
+    }
+
+    public mutating func deleteTransaction(id: String) throws {
+        guard let index = transactions.firstIndex(where: { $0.id == id }) else {
+            throw LedgerBookError.notFound("交易")
+        }
+        transactions.remove(at: index)
+    }
+
+    // MARK: - Queries
+
+    /// Account balance = opening + all its transactions.
+    public func balance(accountId: String) -> MinorAmount? {
+        guard let account = accounts.first(where: { $0.id == accountId }) else { return nil }
+        return transactions
+            .filter { $0.accountId == accountId }
+            .reduce(account.openingMinor) { $0 + $1.amountMinor }
+    }
+
+    public func transactions(ledgerId: String, in range: DayRange) -> [Transaction] {
+        transactions
+            .filter { $0.ledgerId == ledgerId && range.contains($0.dayKey) }
+            .sorted { ($0.dayKey, $0.id) > ($1.dayKey, $1.id) }
+    }
+
+    public func summary(ledgerId: String, in range: DayRange) -> PeriodSummary {
+        var income: MinorAmount = 0
+        var expense: MinorAmount = 0
+        for tx in transactions where tx.ledgerId == ledgerId && range.contains(tx.dayKey) {
+            if tx.amountMinor >= 0 { income += tx.amountMinor } else { expense += -tx.amountMinor }
+        }
+        return PeriodSummary(incomeMinor: income, expenseMinor: expense)
+    }
+
+    public func accounts(ledgerId: String) -> [Account] { accounts.filter { $0.ledgerId == ledgerId } }
+    public func categories(ledgerId: String, kind: CategoryKind? = nil) -> [Category] {
+        categories.filter { $0.ledgerId == ledgerId && (kind == nil || $0.kind == kind) }
+    }
+
+    // MARK: - Validation helpers
+
+    private func requireLedger(_ id: String) throws {
+        guard ledgers.contains(where: { $0.id == id }) else { throw LedgerBookError.notFound("帳本") }
+    }
+
+    private func requireAccount(_ id: String, ledgerId: String) throws -> Account {
+        guard let account = accounts.first(where: { $0.id == id }) else { throw LedgerBookError.notFound("帳戶") }
+        guard account.ledgerId == ledgerId else { throw LedgerBookError.wrongLedger("帳戶") }
+        return account
+    }
+
+    private func requireCategory(_ id: String, ledgerId: String) throws -> Category {
+        guard let category = categories.first(where: { $0.id == id }) else { throw LedgerBookError.notFound("分類") }
+        guard category.ledgerId == ledgerId else { throw LedgerBookError.wrongLedger("分類") }
+        return category
+    }
+
+    static func cleanName(_ raw: String) throws -> String {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw LedgerBookError.emptyName }
+        return name
+    }
+}
+
+private extension MinorAmount {
+    var asDouble: Double { Double(self) }
+}
