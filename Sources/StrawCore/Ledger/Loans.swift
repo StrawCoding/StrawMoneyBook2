@@ -28,13 +28,15 @@ public struct Loan: Codable, Equatable, Identifiable {
     public var dueDay: String? = nil
     /// Marked complete by hand even though something is still unpaid.
     public var closed: Bool? = nil
+    /// SMB `status = void`: kept for the record, no longer owed. The cash entries stay.
+    public var voided: Bool? = nil
 
     public var presetInterest: MinorAmount { presetInterestMinor ?? 0 }
     public var paidPrincipalMinor: MinorAmount { payments.reduce(0) { saturatingAdd($0, $1.principalMinor) } }
     public var paidInterestMinor: MinorAmount { payments.reduce(0) { saturatingAdd($0, $1.interestMinor) } }
     public var principalRemainingMinor: MinorAmount { max(0, principalMinor - paidPrincipalMinor) }
     public var remainingMinor: MinorAmount {
-        closed == true ? 0 : saturatingAdd(principalRemainingMinor, max(0, presetInterest - paidInterestMinor))
+        closed == true || voided == true ? 0 : saturatingAdd(principalRemainingMinor, max(0, presetInterest - paidInterestMinor))
     }
     public var status: LoanStatus { remainingMinor == 0 ? .settled : payments.isEmpty ? .active : .partial }
     var direction: LoanDirection { isLend ? .lend : .borrow }
@@ -123,6 +125,26 @@ extension LedgerBook {
             try copy.repayLoan(loanId: loan.id, amountMinor: part, dayKey: dayKey, accountId: accountId)
             left -= part
         }
+        self = copy
+    }
+
+    public mutating func setLoanVoided(id: String, voided: Bool) throws {
+        let i = try loanIndex(id)
+        loans![i].voided = voided ? true : nil
+    }
+
+    public mutating func updateLoanPayment(loanId: String, paymentId: String, amountMinor: MinorAmount,
+                                           dayKey: String, accountId: String) throws {
+        let loan = loans![try loanIndex(loanId)]
+        guard loan.voided != true else { throw StrawCoreError("已作廢借貸不可修改還款") }
+        guard loan.payments.contains(where: { $0.id == paymentId }) else { throw LedgerBookError.notFound("還款紀錄") }
+        var copy = self
+        try copy.deleteLoanPayment(loanId: loanId, paymentId: paymentId)
+        let i = try copy.loanIndex(loanId)
+        copy.loans![i].closed = nil
+        try copy.repayLoan(loanId: loanId, amountMinor: amountMinor, dayKey: dayKey, accountId: accountId, id: paymentId)
+        try copy.resplitLoan(at: i)
+        copy.loans![i].closed = loan.closed
         self = copy
     }
 

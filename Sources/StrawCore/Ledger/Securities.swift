@@ -242,6 +242,23 @@ extension LedgerBook {
         }
     }
 
+    /// Replaces a trade and its cash entries; nothing changes if the new values are refused.
+    public mutating func updateTrade(holdingId: String, tradeId: String, _ input: TradeInput, today: CivilDate) throws {
+        var copy = self
+        let i = try copy.holdingIndex(holdingId)
+        try copy.requireNoLinkedSells(copy.holdings![i], tradeId)
+        guard let j = copy.holdings![i].trades.firstIndex(where: { $0.id == tradeId && $0.status != .cancelled }) else {
+            throw LedgerBookError.notFound("證券流水")
+        }
+        copy.removeCash(tradeId: tradeId)
+        copy.holdings![i].trades.remove(at: j)
+        try copy.addTrade(holdingId: holdingId, input, today: today, id: tradeId)
+        // Keep its place among the other trades.
+        let added = copy.holdings![i].trades.removeLast()
+        copy.holdings![i].trades.insert(added, at: j)
+        self = copy
+    }
+
     /// Books the cash: cost as a non-income movement, profit or loss as 投資損益.
     public mutating func confirmTrade(holdingId: String, tradeId: String, day: String) throws {
         let i = try holdingIndex(holdingId)

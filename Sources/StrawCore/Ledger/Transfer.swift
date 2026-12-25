@@ -93,10 +93,12 @@ extension LedgerBook {
                 running[accountId] = saturatingAdd(running[accountId] ?? 0, amount)
                 let category = categoryById[tx.categoryId]
                 let type = [.expense: "支出", .income: "收入", .transfer: "轉帳", .adjust: "調整"][tx.kind] ?? "調整"
-                let row = [type, "\(tx.dayKey) \(tx.time ?? "00:00")", accountNames[accountId] ?? "", ledgerName, "TWD",
+                let currency = accounts.first { $0.id == accountId }?.currencyCode ?? Self.baseCurrency
+                let rate = currency == Self.baseCurrency ? "1" : String(tx.rate ?? self.rate(of: currency) ?? 1)
+                let row = [type, "\(tx.dayKey) \(tx.time ?? "00:00")", accountNames[accountId] ?? "", ledgerName, currency,
                            major(amount), major(running[accountId] ?? 0),
                            category?.group ?? category?.name ?? "", category?.group == nil ? "" : category?.name ?? "",
-                           tx.note, "", "", "", "", "1"]
+                           AddonNote.strip(tx.note), AddonNote.summary(tx.note), "", "", "", rate]
                 lines.append(row.map(SMBCSV.escape).joined(separator: ","))
             }
         }
@@ -272,6 +274,8 @@ extension LedgerBook {
         let categoryGroups = Dictionary(rows("category_groups").map { (text($0, "id"), text($0, "name")) },
                                         uniquingKeysWith: { a, _ in a })
         var categoryIds: [String: String] = [:]
+        /// SMB `both` categories (投資損益) become one category per direction.
+        var incomeTwins: [String: String] = [:]
         for row in sorted("categories") {
             let id = UUID().uuidString
             categoryIds[text(row, "id")] = id
@@ -283,6 +287,14 @@ extension LedgerBook {
                 defaultReimbursable: flag(row, "default_is_reimbursable"),
                 defaultInBudget: flag(row, "default_include_in_budget"),
                 defaultInAnalysis: flag(row, "default_include_in_analysis")))
+            if text(row, "kind") == "both" {
+                let twin = UUID().uuidString
+                incomeTwins[text(row, "id")] = twin
+                append(LedgerCategory(
+                    id: twin, ledgerId: ledgerId, name: text(row, "name"), kind: .income,
+                    icon: SMBIcon.name(text(row, "icon")),
+                    group: categoryGroups[text(row, "group_id")], archived: flag(row, "is_archived")))
+            }
         }
 
         let smb = SMBTables(tables: tables, timeZone: timeZone)
@@ -304,7 +316,8 @@ extension LedgerBook {
                 report.skipped += 1
                 continue
             }
-            let category = categoryIds[text(row, "category_id")] ?? ""
+            let category = (type == "income" ? incomeTwins[text(row, "category_id")] : nil)
+                ?? categoryIds[text(row, "category_id")] ?? ""
             // Entries typed by hand stay income or expense without a category; generated ones become adjustments.
             let byHand = ["", "manual", "import", "recurring"].contains(text(row, "origin_type"))
                 && flag(row, "include_in_analysis") != false && links.transactions[text(row, "id")] == nil

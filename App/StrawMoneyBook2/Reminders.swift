@@ -38,6 +38,8 @@ enum Reminders {
                 let day = card.due.adding(days: -1)
                 add("card-\(card.id)", T("\(card.name) 明天繳款，尚未繳清 \(card.amount)"),
                     DateComponents(year: day.year, month: day.month, day: day.day, hour: 9), repeats: false)
+                add("card-due-\(card.id)", T("\(card.name) 今天繳款，尚未繳清 \(card.amount)"),
+                    DateComponents(year: card.due.year, month: card.due.month, day: card.due.day, hour: 9), repeats: false)
             }
         }
     }

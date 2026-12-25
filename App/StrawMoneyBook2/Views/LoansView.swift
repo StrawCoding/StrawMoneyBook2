@@ -145,6 +145,7 @@ struct LoanDetailView: View {
     @State private var repaying = false
     @State private var editing = false
     @State private var confirming = false
+    @State private var correcting: LoanPayment?
 
     var body: some View {
         if let loan = store.loans.first(where: { $0.id == loanId }) {
@@ -159,20 +160,23 @@ struct LoanDetailView: View {
                     info(T("已還本金 / 利息"),
                          "\(MoneyFormat.text(loan.paidPrincipalMinor)) / \(MoneyFormat.text(loan.paidInterestMinor))")
                     info(T("剩餘"), MoneyFormat.text(loan.remainingMinor))
+                    if loan.voided == true { info(T("狀態"), T("已作廢")) }
                     if !loan.note.isEmpty { info(T("備註"), loan.note) }
                 }
-                Section(loan.isLend ? T("收回紀錄（左滑刪除）") : T("歸還紀錄（左滑刪除）")) {
+                Section(loan.isLend ? T("收回紀錄（點選修改、左滑刪除）") : T("歸還紀錄（點選修改、左滑刪除）")) {
                     if loan.payments.isEmpty { Text(T("無")).foregroundColor(.secondary) }
                     ForEach(loan.payments) { p in
+                        Button { correcting = p } label: {
                         HStack {
                             VStack(alignment: .leading) {
-                                Text(p.dayKey)
+                                Text(p.dayKey).foregroundColor(.primary)
                                 Text(store.name(ofAccount: p.accountId)
                                      + (p.interestMinor > 0 ? T(" · 利息 \(MoneyFormat.text(p.interestMinor))") : ""))
                                     .font(.caption).foregroundColor(.secondary)
                             }
                             Spacer()
-                            Text(MoneyFormat.text(p.amountMinor))
+                            Text(MoneyFormat.text(p.amountMinor)).foregroundColor(.primary)
+                        }
                         }
                     }
                     .onDelete { offsets in
@@ -182,6 +186,9 @@ struct LoanDetailView: View {
                     }
                 }
                 Section {
+                    if loan.voided == true {
+                        Button(T("復原作廢")) { store.run { try $0.setLoanVoided(id: loanId, voided: false) } }
+                    } else {
                     if loan.status != .settled {
                         Button(loan.isLend ? T("收回") : T("歸還")) { repaying = true }
                         Button(T("完成借貸")) { store.run { try $0.setLoanClosed(id: loanId, closed: true) } }
@@ -189,12 +196,15 @@ struct LoanDetailView: View {
                         Button(T("恢復借貸")) { store.run { try $0.setLoanClosed(id: loanId, closed: false) } }
                     }
                     Button(T("變更本金／入帳帳戶／到期日")) { editing = true }
+                        Button(T("作廢借貸")) { store.run { try $0.setLoanVoided(id: loanId, voided: true) } }
+                    }
                     Button(T("刪除借貸"), role: .destructive) { confirming = true }
                 }
             }
             .navigationTitle(T("借貸明細"))
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $repaying) { RepayForm(loan: loan) }
+            .sheet(item: $correcting) { LoanPaymentForm(loanId: loanId, payment: $0) }
             .sheet(isPresented: $editing) { LoanEditForm(loan: loan) }
             .confirmationDialog(T("刪除這筆借貸？相關的金流紀錄會一併刪除。"), isPresented: $confirming,
                                 titleVisibility: .visible) {
@@ -412,6 +422,36 @@ struct LoanEditForm: View {
             amount = editableAmount(loan.principalMinor)
             accountId = loan.accountId
             if let day = loan.dueDay, let date = DayKeys.date(dayKey: day, time: nil) { hasDue = true; due = date }
+        }
+    }
+}
+
+/// 修改一筆收回／歸還紀錄。
+struct LoanPaymentForm: View {
+    let loanId: String
+    let payment: LoanPayment
+
+    @EnvironmentObject private var store: BookStore
+    @State private var amount = ""
+    @State private var accountId = ""
+    @State private var date = Date()
+
+    var body: some View {
+        SheetForm(title: T("修改紀錄"), save: {
+            guard let value = positiveMinor(amount) else { return T("金額格式錯誤") }
+            return store.formResult(store.run {
+                try $0.updateLoanPayment(loanId: loanId, paymentId: payment.id, amountMinor: value,
+                                         dayKey: DayKeys.key(for: date), accountId: accountId)
+            })
+        }) {
+            TextField(T("金額"), text: $amount).keyboardType(.decimalPad)
+            AccountPicker(title: T("帳戶"), selection: $accountId)
+            DatePicker(T("日期"), selection: $date, displayedComponents: .date)
+        }
+        .onAppear {
+            amount = editableAmount(payment.amountMinor)
+            accountId = payment.accountId
+            date = DayKeys.date(dayKey: payment.dayKey, time: nil) ?? Date()
         }
     }
 }

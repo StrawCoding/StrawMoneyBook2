@@ -111,7 +111,7 @@ extension LedgerBook {
         let people = Dictionary(smb.rows("counterparties").map { (smb.text($0, "id"), smb.text($0, "name")) },
                                 uniquingKeysWith: { a, _ in a })
         let payments = Dictionary(grouping: smb.rows("loan_payments"), by: { smb.text($0, "loan_id") })
-        for row in smb.rows("loans") where smb.text(row, "status") != "void" {
+        for row in smb.rows("loans") {
             let old = smb.text(row, "id")
             guard let id = links.loans[old], let principal = smb.int(row, "principal_minor"), principal > 0,
                   let day = smb.day(row, "start_date") else { report.skipped += 1; continue }
@@ -134,6 +134,7 @@ extension LedgerBook {
                             accountId: account, note: smb.text(row, "note"), payments: paid,
                             presetInterestMinor: interest > 0 ? interest : nil, dueDay: smb.day(row, "due_date"))
             if smb.text(row, "status") == "settled", loan.remainingMinor > 0 { loan.closed = true }
+            if smb.text(row, "status") == "void" { loan.voided = true }
             loans = (loans ?? []) + [loan]
             report.loans += 1
         }

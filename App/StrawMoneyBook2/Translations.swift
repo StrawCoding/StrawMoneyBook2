@@ -927,4 +927,13 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 對應買入|Buy to close|対応する買付
 請選擇要平倉的買入交易|Choose the buy to close|決済する買付を選んでください
 列入總資產|Include in total assets|総資産に含める
+作廢借貸|Void loan|貸借を無効にする
+復原作廢|Restore loan|無効を取り消す
+修改紀錄|Edit record|記録を編集
+收回紀錄（點選修改、左滑刪除）|Collections (tap to edit, swipe to delete)|回収記録（タップで編集、スワイプで削除）
+歸還紀錄（點選修改、左滑刪除）|Repayments (tap to edit, swipe to delete)|返済記録（タップで編集、スワイプで削除）
+{0} 今天繳款，尚未繳清 {1}|{0} is due today, {1} unpaid|{0} は今日が支払日です。未払い {1}
+編輯流水|Edit trade|取引を編集
+已作廢借貸不可修改還款|A voided loan cannot be edited|無効な貸借は編集できません
+還款紀錄|Repayment|返済記録
 """#

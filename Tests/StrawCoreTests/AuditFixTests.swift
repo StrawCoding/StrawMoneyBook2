@@ -71,4 +71,34 @@ final class AuditFixTests: XCTestCase {
         try b.saveJar(SavingsJar(id: "jar", ledgerId: "L"), name: "旅行")
         XCTAssertEqual(b.accounts.first { $0.id == "jar" }?.countsInAssets, true)
     }
+
+    func testLoanRepaymentCanBeCorrectedAndLoanVoided() throws {
+        var b = try book()
+        try b.addLoan(id: "loan", ledgerId: "L", counterparty: "A", isLend: true, principalMinor: 100_000,
+                      dayKey: "2027-03-01", accountId: "cash")
+        try b.repayLoan(loanId: "loan", amountMinor: 100_000, dayKey: "2027-03-02", accountId: "cash", id: "p1")
+        try b.updateLoanPayment(loanId: "loan", paymentId: "p1", amountMinor: 40_000, dayKey: "2027-03-03",
+                                accountId: "cash")
+        XCTAssertEqual(b.loans?.first?.remainingMinor, 60_000)
+        XCTAssertEqual(b.balance(accountId: "cash"), -60_000)
+        try b.setLoanVoided(id: "loan", voided: true)
+        XCTAssertEqual(b.loanTotals(ledgerId: "L").receivable, 0)
+        XCTAssertThrowsError(try b.repayLoan(loanId: "loan", amountMinor: 1, dayKey: "2027-03-04", accountId: "cash"))
+        try b.setLoanVoided(id: "loan", voided: false)
+        XCTAssertEqual(b.loanTotals(ledgerId: "L").receivable, 60_000)
+    }
+
+    func testTradeCanBeCorrected() throws {
+        var b = try book()
+        try b.saveHolding(id: "h", ledgerId: "L", symbol: "2330", name: "台積電")
+        var input = TradeInput(quantity: 10, priceMajor: 100, dayKey: "2027-03-01", accountId: "cash")
+        try b.addTrade(holdingId: "h", input, today: today, id: "buy")
+        input.quantity = 5
+        try b.updateTrade(holdingId: "h", tradeId: "buy", input, today: today)
+        XCTAssertEqual(b.balance(accountId: "cash"), -50_000)
+        XCTAssertEqual(b.holdings?.first?.trades.map(\.id), ["buy"])
+        input.quantity = -1
+        XCTAssertThrowsError(try b.updateTrade(holdingId: "h", tradeId: "buy", input, today: today))
+        XCTAssertEqual(b.balance(accountId: "cash"), -50_000)
+    }
 }

@@ -85,6 +85,7 @@ struct HoldingDetailView: View {
     @State private var editing = false
     @State private var trading: Bool?
     @State private var rescheduling: SecurityTrade?
+    @State private var correcting: SecurityTrade?
     @State private var confirming = false
 
     var body: some View {
@@ -119,6 +120,7 @@ struct HoldingDetailView: View {
             .sheet(isPresented: Binding(get: { trading != nil }, set: { if !$0 { trading = nil } })) {
                 TradeForm(holding: holding, isBuy: trading ?? true)
             }
+            .sheet(item: $correcting) { TradeForm(holding: holding, isBuy: $0.isBuy, editing: $0) }
             .sheet(item: $rescheduling) { RescheduleForm(holdingId: holdingId, trade: $0) }
             .confirmationDialog(T("確定刪除此標的與其流水？已入帳交割會一併回滾。"), isPresented: $confirming,
                                 titleVisibility: .visible) {
@@ -152,6 +154,7 @@ struct HoldingDetailView: View {
                 }
                 Spacer()
                 if trade.status != .cancelled {
+                    Button(T("編輯")) { correcting = trade }
                     Button(T("取消交割")) { store.run { try $0.cancelTrade(holdingId: holding.id, tradeId: trade.id) } }
                 }
                 Button(T("刪除"), role: .destructive) {
@@ -229,6 +232,7 @@ struct HoldingForm: View {
 struct TradeForm: View {
     let holding: Holding
     let isBuy: Bool
+    var editing: SecurityTrade? = nil
 
     @EnvironmentObject private var store: BookStore
     @State private var funds = false
@@ -243,19 +247,26 @@ struct TradeForm: View {
     @State private var date = Date()
     @State private var settle = Date()
 
+    /// The holding without the trade being edited, so the lot it closed is offered again.
+    private var others: Holding {
+        var copy = holding
+        copy.trades.removeAll { $0.id == editing?.id }
+        return copy
+    }
+
     private var settlementDefault: Date {
         let day = CivilDate(dayKey: DayKeys.key(for: date)) ?? store.today
         return DayKeys.date(dayKey: LedgerBook.settlementDay(after: day).description, time: nil) ?? date
     }
 
     var body: some View {
-        SheetForm(title: isBuy ? T("買入") : T("賣出／回收"), save: save) {
+        SheetForm(title: editing != nil ? T("編輯流水") : isBuy ? T("買入") : T("賣出／回收"), save: save) {
             Picker(T("紀錄模式"), selection: $funds) {
                 Text(T("完整持倉")).tag(false)
                 Text(T("只記資金")).tag(true)
             }
             .pickerStyle(.segmented)
-            .onChange(of: funds) { _ in lotId = "" }
+            .onChange(of: funds) { value in if value != (editing?.isFunds ?? false) { lotId = "" } }
             if funds {
                 if isBuy {
                     TextField(T("本金"), text: $principal).keyboardType(.decimalPad)
@@ -277,23 +288,47 @@ struct TradeForm: View {
                 Picker(funds ? T("對應買入（可選）") : T("對應買入"), selection: $lotId) {
                     // Funds records may stay unlinked; a position sell must close a buy.
                     Text(funds ? T("不對應（依平均成本）") : T("請選擇")).tag("")
-                    ForEach(holding.openLots(funds: funds), id: \.buy.id) { lot in
+                    ForEach(others.openLots(funds: funds), id: \.buy.id) { lot in
                         Text(T("\(lot.buy.dayKey) · \(funds ? "" : T("剩 \(lot.quantity.formatted()) 股 · "))成本 \(MoneyFormat.text(lot.principalMinor))"))
                             .tag(lot.buy.id)
                     }
                 }
             }
             DatePicker(T("成交日"), selection: $date, displayedComponents: .date)
-                .onChange(of: date) { _ in settle = settlementDefault }
+                .onChange(of: date) { value in
+                    if let trade = editing, DayKeys.key(for: value) == trade.dayKey { return }
+                    settle = settlementDefault
+                }
             DatePicker(T("交割日"), selection: $settle, displayedComponents: .date)
             AccountPicker(title: T("交割帳戶"), selection: $accountId)
             Text(T("交割日到了才扣款或入帳（預設成交後兩個交易日）。")).font(.footnote).foregroundColor(.secondary)
         }
         .onAppear {
-            if accountId.isEmpty {
+            guard accountId.isEmpty else { return }
+            guard let trade = editing else {
                 accountId = holding.settlementAccountId ?? ""
                 settle = settlementDefault
+                return
             }
+            accountId = trade.accountId
+            funds = trade.isFunds ?? false
+            quantity = trade.quantity > 0 ? String(format: "%g", trade.quantity) : ""
+            price = trade.priceMajor > 0 ? String(format: "%.10g", trade.priceMajor) : ""
+            fee = trade.feeMinor > 0 ? editableAmount(trade.feeMinor) : ""
+            lotId = trade.sourceBuyId ?? ""
+            // Keeps the way the fee was counted when the trade was saved.
+            let notional = (try? Minor.normalize(trade.quantity * trade.priceMajor * 100)) ?? 0
+            if trade.feeMinor > 0 && !(trade.isFunds ?? false) {
+                intoCost = trade.isBuy ? trade.principalMinor != notional : trade.proceedsMinor == notional
+            }
+            if trade.isFunds ?? false {
+                principal = trade.principalMinor.map(editableAmount) ?? ""
+                if !trade.isBuy {
+                    gross = editableAmount(trade.proceedsMinor ?? 0)
+                }
+            }
+            date = DayKeys.date(dayKey: trade.dayKey, time: nil) ?? Date()
+            settle = trade.settleDay.flatMap { DayKeys.date(dayKey: $0, time: nil) } ?? date
         }
     }
 
@@ -312,7 +347,11 @@ struct TradeForm: View {
             input.priceMajor = p
         }
         let today = store.today
-        return store.formResult(store.run { try $0.addTrade(holdingId: holding.id, input, today: today) })
+        let tradeId = editing?.id
+        return store.formResult(store.run {
+            if let tradeId { try $0.updateTrade(holdingId: holding.id, tradeId: tradeId, input, today: today) }
+            else { try $0.addTrade(holdingId: holding.id, input, today: today) }
+        })
     }
 }
 
