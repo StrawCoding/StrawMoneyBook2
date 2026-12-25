@@ -46,6 +46,21 @@ extension LedgerBook {
         return items
     }
 
+    /// Money still to come on open claim sheets that nothing else in the total already counts:
+    /// manual items, and imported expenses a partial receipt has taken out of 待報銷.
+    /// Lent loans are receivables already; advances are held for others.
+    public func openClaimExtraMinor(ledgerId: String) -> MinorAmount {
+        let pending = Set(pendingReimbursements(ledgerId: ledgerId).map(\.id))
+        var total: MinorAmount = 0
+        for sheet in claims ?? [] where sheet.ledgerId == ledgerId && sheet.paidDay == nil && sheet.status != "rejected" {
+            for item in claimItems(sheet)
+            where item.source == .manual || (item.source == .reimbursement && !pending.contains(item.id)) {
+                total = saturatingAdd(total, item.remainingMinor)
+            }
+        }
+        return total
+    }
+
     /// How much of a receipt of `amountMinor` could be covered by advances: the imported expenses it reaches.
     public func claimOffsettable(_ sheet: ClaimSheet, receiving amountMinor: MinorAmount) -> MinorAmount {
         var left = amountMinor

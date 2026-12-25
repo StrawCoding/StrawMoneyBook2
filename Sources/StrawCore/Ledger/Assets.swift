@@ -68,7 +68,8 @@ extension Account {
 }
 
 extension LedgerBook {
-    /// SMB `calculateAssetSummary`: total = disposable + receivable - payable + unreimbursed + securities.
+    /// SMB `calculateAssetSummary`: total = disposable + receivable - payable + unreimbursed + securities,
+    /// plus what open claim sheets still expect (added here on request; SMB leaves it out).
     /// As in SMB, liabilities are shown separately and are not subtracted from the total.
     public func assetSummary(ledgerId: String) -> AssetSummary {
         var disposable: MinorAmount = 0
@@ -89,6 +90,7 @@ extension LedgerBook {
         var total = saturatingAdd(disposable, loans.receivable)
         total = saturatingAdd(total, -loans.payable)
         total = saturatingAdd(total, unreimbursedMinor(ledgerId: ledgerId))
+        total = saturatingAdd(total, openClaimExtraMinor(ledgerId: ledgerId))
         total = saturatingAdd(total, includedSecuritiesMinor(ledgerId: ledgerId))
         return AssetSummary(totalMinor: total, disposableMinor: disposable, liabilityMinor: liability)
     }

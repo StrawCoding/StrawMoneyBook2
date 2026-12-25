@@ -91,4 +91,18 @@ final class ClaimSheetTests: XCTestCase {
         XCTAssertEqual(updated.updatedDay, "2026-03-09")
         XCTAssertEqual(book.claimTotal(updated), 50_000)
     }
+
+    func testTotalAssetsIncludeOpenClaimSheets() throws {
+        var (book, _) = try imported()
+        let sheet = try XCTUnwrap(book.claims?.first)
+        let account = try XCTUnwrap(book.accounts.first)
+        // Cash -50,000, the expense still to be reimbursed 50,000, the manual item 20,000; the advance item is not ours.
+        XCTAssertEqual(book.openClaimExtraMinor(ledgerId: sheet.ledgerId), 20_000)
+        let before = book.assetSummary(ledgerId: sheet.ledgerId).totalMinor
+        try book.payClaim(id: sheet.id, accountId: account.id, day: "2026-03-04", amountMinor: 40_000)
+        // 30,000 of the expense and 10,000 of the manual item arrive.
+        XCTAssertEqual(book.openClaimExtraMinor(ledgerId: sheet.ledgerId), 10_000)
+        try book.setClaimStatus(id: sheet.id, to: "draft")
+        XCTAssertEqual(book.assetSummary(ledgerId: sheet.ledgerId).totalMinor, before)
+    }
 }
