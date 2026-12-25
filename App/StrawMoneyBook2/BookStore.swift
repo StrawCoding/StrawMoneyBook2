@@ -92,6 +92,8 @@ final class BookStore: ObservableObject {
         CivilDate(dayKey: DayKeys.key(for: date)) ?? CivilDate(year: 1970, month: 1, day: 1)
     }
 
+    func refreshDue() { runDue() }
+
     /// Records due subscriptions and automatic deposits; saves only when something changed.
     private func runDue() {
         guard loadFailure == nil else { return }

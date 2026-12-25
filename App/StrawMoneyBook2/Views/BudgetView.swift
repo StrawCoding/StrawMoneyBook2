@@ -78,6 +78,7 @@ struct BudgetView: View {
     @State private var addingPool = false
     @State private var editingPool: BudgetPool?
     @State private var movingSurplus = false
+    @State private var autoSaving = false
 
     var body: some View {
         let day = picked ?? store.today
@@ -123,6 +124,10 @@ struct BudgetView: View {
                             }
                         }
                         Button("新增共享額度池") { addingPool = true }
+                        if !overview.rows.isEmpty || !pools.isEmpty {
+                            Button("結餘自動轉帳") { autoSaving = true }
+                                .sheet(isPresented: $autoSaving) { AutoSaveList(periodKey: period.key) }
+                        }
                         if period.range.end < store.today && overview.remainMinor > 0 {
                             Button("結餘存入帳戶") { movingSurplus = true }
                         }
@@ -289,6 +294,90 @@ struct BudgetForm: View {
         } else {
             formError = store.lastError
             store.clearError()
+        }
+    }
+}
+
+/// 結餘自動轉帳: the whole period, each category budget and each pool can move what is left.
+struct AutoSaveList: View {
+    let periodKey: String
+    @EnvironmentObject private var store: BookStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            List {
+                Section {
+                    row("整期結餘", .total, "")
+                    ForEach(store.book.budgetItems(ledgerId: store.activeLedgerId, periodKey: periodKey)) {
+                        row(store.name(ofCategory: $0.categoryId), .item, $0.id)
+                    }
+                    ForEach(store.book.budgetPools(ledgerId: store.activeLedgerId, periodKey: periodKey)) {
+                        row($0.name, .pool, $0.id)
+                    }
+                } footer: {
+                    Text("固定預算在期間結束後轉帳；日均預算每天結算前一天。轉出帳戶餘額不足時，下次開啟 App 再試。")
+                }
+            }
+            .navigationTitle("結餘自動轉帳")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func row(_ title: String, _ scope: BudgetSaveRule.Scope, _ refId: String) -> some View {
+        let draft = BudgetSaveRule(ledgerId: store.activeLedgerId, periodKey: periodKey, scope: scope, refId: refId,
+                                   sourceAccountId: "", targetAccountId: "")
+        let current = store.book.budgetSaveRules?.first { $0.id == draft.id }
+        return NavigationLink(destination: AutoSaveForm(draft: draft, current: current)) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(current.map { "存到 \(store.name(ofAccount: $0.targetAccountId))" } ?? "關閉")
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+}
+
+struct AutoSaveForm: View {
+    let draft: BudgetSaveRule
+    let current: BudgetSaveRule?
+
+    @EnvironmentObject private var store: BookStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var source = ""
+    @State private var target = ""
+    @State private var formError: String?
+
+    var body: some View {
+        Form {
+            AccountPicker(title: "轉出帳戶", selection: $source)
+            AccountPicker(title: "轉入帳戶", selection: $target)
+            Button("啟用") {
+                var rule = draft
+                rule.sourceAccountId = source
+                rule.targetAccountId = target
+                if store.run({ try $0.saveBudgetSaveRule(rule) }) {
+                    store.refreshDue()
+                    dismiss()
+                } else {
+                    formError = store.takeError()
+                }
+            }
+            if current != nil {
+                Button("關閉自動轉帳", role: .destructive) {
+                    store.run { $0.deleteBudgetSaveRule(id: draft.id) }
+                    dismiss()
+                }
+            }
+            if let formError { Text(formError).foregroundColor(.red) }
+        }
+        .navigationTitle("自動轉帳")
+        .onAppear {
+            if source.isEmpty { source = current?.sourceAccountId ?? "" }
+            if target.isEmpty { target = current?.targetAccountId ?? "" }
         }
     }
 }

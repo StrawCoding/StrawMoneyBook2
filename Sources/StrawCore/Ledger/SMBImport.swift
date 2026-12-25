@@ -169,10 +169,21 @@ extension LedgerBook {
         for row in smb.rows("categories") {
             if let id = categoryIds[smb.text(row, "id")] { groupMembers[smb.text(row, "group_id"), default: []].append(id) }
         }
+        func saveRule(_ row: [String: Any], prefix: String, period: String, scope: BudgetSaveRule.Scope, ref: String) {
+            guard smb.int(row, prefix + "enabled") == 1,
+                  let source = accountIds[smb.text(row, prefix + "source_account_id")],
+                  let target = accountIds[smb.text(row, prefix + "target_account_id")] else { return }
+            // History is already in the balances, so only periods from today on are settled.
+            budgetSaveRules = (budgetSaveRules ?? []) + [BudgetSaveRule(
+                ledgerId: ledgerId, periodKey: period, scope: scope, refId: ref,
+                sourceAccountId: source, targetAccountId: target, fromDay: today)]
+        }
         var periods: [String: String] = [:]
         for row in smb.rows("budgets") {
             let key = smb.text(row, "period_key")
-            periods[smb.text(row, "id")] = key.isEmpty ? smb.text(row, "month_key") : key
+            let period = key.isEmpty ? smb.text(row, "month_key") : key
+            periods[smb.text(row, "id")] = period
+            saveRule(row, prefix: "budget_save_total_", period: period, scope: .total, ref: "")
         }
         var containerMembers: [String: [String]] = [:]
         for row in smb.rows("budget_items") {
@@ -191,24 +202,32 @@ extension LedgerBook {
                 .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [NSNumber] }?.map(\.intValue) ?? []
             if isGroup {
                 // One amount shared by the whole group.
-                budgetPools = (budgetPools ?? []) + [BudgetPool(
+                let pool = BudgetPool(
                     ledgerId: ledgerId, periodKey: period,
                     name: categoryGroups[smb.text(row, "category_group_id")] ?? "群組預算",
-                    amountMinor: amount, isDaily: daily, categoryIds: members)]
+                    amountMinor: amount, isDaily: daily, categoryIds: members)
+                budgetPools = (budgetPools ?? []) + [pool]
+                saveRule(row, prefix: "budget_save_", period: period, scope: .pool, ref: pool.id)
             } else {
-                budgetItems = (budgetItems ?? []) + [BudgetItem(
+                let item = BudgetItem(
                     ledgerId: ledgerId, periodKey: period, categoryId: members[0], amountMinor: amount, isDaily: daily,
-                    ruleUnit: DayRuleUnit(rawValue: smb.text(row, "day_rule_unit")), ruleValues: values)]
+                    ruleUnit: DayRuleUnit(rawValue: smb.text(row, "day_rule_unit")), ruleValues: values)
+                budgetItems = (budgetItems ?? []) + [item]
+                saveRule(row, prefix: "budget_save_", period: period, scope: .item, ref: item.id)
             }
             report.budgets += 1
         }
         for row in smb.rows("budget_containers") {
             guard let period = periods[smb.text(row, "budget_id")],
                   let members = containerMembers[smb.text(row, "id")] else { continue }
-            budgetPools = (budgetPools ?? []) + [BudgetPool(
+            let pool = BudgetPool(
                 ledgerId: ledgerId, periodKey: period, name: smb.text(row, "name"),
                 amountMinor: smb.int(row, "amount_minor") ?? 0,
-                isDaily: ["daily", "daily_average"].contains(smb.text(row, "period_mode")), categoryIds: members)]
+                isDaily: ["daily", "daily_average"].contains(smb.text(row, "period_mode")), categoryIds: members)
+            budgetPools = (budgetPools ?? []) + [pool]
+            if smb.text(row, "surplus_mode") != "roll" {
+                saveRule(row, prefix: "budget_save_", period: period, scope: .pool, ref: pool.id)
+            }
             report.budgets += 1
         }
 

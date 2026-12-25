@@ -1,0 +1,153 @@
+import Foundation
+
+// SMB `budget-save.service.js`: move what a budget did not spend from one account to another.
+
+public struct BudgetSaveRule: Codable, Equatable, Identifiable {
+    public enum Scope: String, Codable { case item, pool, total }
+
+    public let id: String
+    public let ledgerId: String
+    public let periodKey: String
+    public let scope: Scope
+    /// Budget item or pool id; empty for the whole period.
+    public let refId: String
+    public var sourceAccountId: String
+    public var targetAccountId: String
+    /// Days or periods already settled, so a deleted transfer is not made again.
+    public var done: [String]
+    /// Imported rules leave earlier periods alone.
+    public var fromDay: String?
+
+    public init(ledgerId: String, periodKey: String, scope: Scope, refId: String = "",
+                sourceAccountId: String, targetAccountId: String, fromDay: String? = nil) {
+        self.id = "\(scope.rawValue):\(scope == .total ? "\(ledgerId):\(periodKey)" : refId)"
+        self.ledgerId = ledgerId
+        self.periodKey = periodKey
+        self.scope = scope
+        self.refId = refId
+        self.sourceAccountId = sourceAccountId
+        self.targetAccountId = targetAccountId
+        self.done = []
+        self.fromDay = fromDay
+    }
+}
+
+extension LedgerBook {
+    /// "2026-03" or "pay:2026-03-05:2026-04-04".
+    static func range(ofPeriodKey key: String) -> DayRange? {
+        let parts = key.split(separator: ":").map(String.init)
+        if parts.count == 3, parts[0] == "pay", let start = CivilDate(dayKey: parts[1]), let end = CivilDate(dayKey: parts[2]) {
+            return DayRange(start: start, end: end)
+        }
+        guard let start = CivilDate(dayKey: key + "-01") else { return nil }
+        return DayRange(start: start, end: CivilDate(year: start.year, month: start.month,
+                                                     day: CivilDate.daysIn(year: start.year, month: start.month)))
+    }
+
+    public mutating func saveBudgetSaveRule(_ rule: BudgetSaveRule) throws {
+        let jarIds = Set((jars ?? []).map(\.id))
+        let own = accounts.filter { $0.ledgerId == rule.ledgerId && $0.currencyCode == Self.baseCurrency }.map(\.id)
+        guard own.contains(rule.sourceAccountId), own.contains(rule.targetAccountId) else {
+            throw StrawCoreError("請選擇新台幣帳戶")
+        }
+        guard rule.sourceAccountId != rule.targetAccountId else { throw StrawCoreError("轉出與轉入帳戶不可相同") }
+        guard !jarIds.contains(rule.sourceAccountId) else { throw StrawCoreError("存錢罐不可作為轉出帳戶") }
+        var list = budgetSaveRules ?? []
+        var rule = rule
+        if let i = list.firstIndex(where: { $0.id == rule.id }) {
+            rule.done = list[i].done
+            list[i] = rule
+        } else {
+            list.append(rule)
+        }
+        budgetSaveRules = list
+    }
+
+    public mutating func deleteBudgetSaveRule(id: String) {
+        budgetSaveRules = (budgetSaveRules ?? []).filter { $0.id != id }
+    }
+
+    private func spentForBudget(ledgerId: String, categories: Set<String>, in range: DayRange) -> MinorAmount {
+        transactions.reduce(0) { total, tx in
+            guard tx.ledgerId == ledgerId, tx.kind == .expense, tx.includeInBudget != false,
+                  categories.contains(tx.categoryId), range.contains(tx.dayKey) else { return total }
+            return saturatingAdd(total, tx.baseMinor == .min ? .max : -tx.baseMinor)
+        }
+    }
+
+    /// What is left to move for each unsettled key of a rule.
+    private func unsettled(_ rule: BudgetSaveRule, today: CivilDate) -> [(key: String, day: CivilDate, amount: MinorAmount)] {
+        guard let range = Self.range(ofPeriodKey: rule.periodKey) else { return [] }
+        let from = rule.fromDay.flatMap { CivilDate(dayKey: $0) }
+        func wanted(_ key: String, _ day: CivilDate) -> Bool {
+            day < today && !rule.done.contains(key) && (from.map { day >= $0 } ?? true)
+        }
+        func left(_ budget: MinorAmount, _ categories: [String], _ span: DayRange) -> MinorAmount {
+            max(0, saturatingAdd(budget, -max(-MinorAmount.max,
+                                              spentForBudget(ledgerId: rule.ledgerId, categories: Set(categories), in: span))))
+        }
+        let items = budgetItems(ledgerId: rule.ledgerId, periodKey: rule.periodKey)
+        let pools = budgetPools(ledgerId: rule.ledgerId, periodKey: rule.periodKey)
+        func poolLeft(_ pool: BudgetPool) -> MinorAmount {
+            left(poolStats(pool, range: range, day: range.end).periodBudgetMinor, pool.categoryIds, range)
+        }
+
+        if rule.scope == .item, let item = items.first(where: { $0.id == rule.refId }), item.isDaily {
+            var out: [(String, CivilDate, MinorAmount)] = []
+            var day = range.start
+            while day <= range.end {
+                if DailyBudget.isActive(rule: item.rule, on: day), wanted(day.description, day) {
+                    out.append((day.description, day,
+                                left(item.amountMinor, [item.categoryId], DayRange(start: day, end: day))))
+                }
+                day = day.adding(days: 1)
+            }
+            return out
+        }
+        guard wanted(rule.periodKey, range.end) else { return [] }
+        let amount: MinorAmount
+        switch rule.scope {
+        case .item:
+            guard let item = items.first(where: { $0.id == rule.refId }) else { return [] }
+            amount = left(item.resolvedMinor(in: range), [item.categoryId], range)
+        case .pool:
+            guard let pool = pools.first(where: { $0.id == rule.refId }) else { return [] }
+            amount = poolLeft(pool)
+        case .total:
+            // Items and pools with their own rule are not counted twice.
+            let ruled = Set((budgetSaveRules ?? []).filter { $0.scope != .total }.map(\.refId))
+            amount = items.filter { !ruled.contains($0.id) }
+                .reduce(pools.filter { !ruled.contains($0.id) }.reduce(0) { saturatingAdd($0, poolLeft($1)) }) {
+                    saturatingAdd($0, left($1.resolvedMinor(in: range), [$1.categoryId], range))
+                }
+        }
+        return [(rule.periodKey, range.end, amount)]
+    }
+
+    /// Makes the transfers that are due. A source account without enough money is retried later.
+    @discardableResult
+    public mutating func runBudgetSave(today: CivilDate) -> Int {
+        var created = 0
+        for index in (budgetSaveRules ?? []).indices {
+            let rule = budgetSaveRules![index]
+            guard let source = accounts.first(where: { $0.id == rule.sourceAccountId }),
+                  accounts.contains(where: { $0.id == rule.targetAccountId }) else { continue }
+            for entry in unsettled(rule, today: today) {
+                if entry.amount > 0 {
+                    if source.accountKind != .credit, (balance(accountId: source.id) ?? 0) < entry.amount { break }
+                    let id = "bsave-\(rule.id)-\(entry.key)"
+                    if !transactions.contains(where: { $0.id == id }) {
+                        guard (try? saveTransaction(
+                            id: id, ledgerId: rule.ledgerId, kind: .transfer, accountId: source.id,
+                            peerAccountId: rule.targetAccountId, amountMajor: Double(entry.amount) / 100,
+                            dayKey: entry.day.description,
+                            extras: TransactionExtras(note: "預算結餘 \(entry.key)"))) != nil else { break }
+                        created += 1
+                    }
+                }
+                budgetSaveRules![index].done.append(entry.key)
+            }
+        }
+        return created
+    }
+}

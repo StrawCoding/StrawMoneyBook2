@@ -184,6 +184,7 @@ extension LedgerBook {
             }
         }
         if jars != nil { jars = all }
+        created += runBudgetSave(today: today)
         return created + settleDueTrades(today: today)
     }
 

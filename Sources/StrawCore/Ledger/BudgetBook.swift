@@ -116,6 +116,21 @@ extension LedgerBook {
                               amountMinor: $0.amountMinor, isDaily: $0.isDaily,
                               ruleUnit: $0.ruleUnit, ruleValues: $0.ruleValues) }
         budgetItems = (budgetItems ?? []) + copies
+        // Automatic saving follows the copied budgets.
+        let sources = budgetItems(ledgerId: ledgerId, periodKey: source)
+        for rule in (budgetSaveRules ?? []) where rule.ledgerId == ledgerId && rule.periodKey == source {
+            var ref = ""
+            if rule.scope == .item {
+                guard let category = sources.first(where: { $0.id == rule.refId })?.categoryId,
+                      let copy = copies.first(where: { $0.categoryId == category }) else { continue }
+                ref = copy.id
+            } else if rule.scope == .pool {
+                continue
+            }
+            try? saveBudgetSaveRule(BudgetSaveRule(ledgerId: ledgerId, periodKey: target, scope: rule.scope, refId: ref,
+                                                   sourceAccountId: rule.sourceAccountId,
+                                                   targetAccountId: rule.targetAccountId))
+        }
         var taken = Set(budgetItems(ledgerId: ledgerId, periodKey: target).map(\.categoryId)
             + budgetPools(ledgerId: ledgerId, periodKey: target).flatMap(\.categoryIds))
         var pools: [BudgetPool] = []
