@@ -1,0 +1,100 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import StrawCore
+
+/// 備份與匯入匯出（SMB 設定的資料管理）。
+struct DataView: View {
+    @EnvironmentObject private var store: BookStore
+    @State private var picking: Source?
+    @State private var shared: SharedFile?
+    @State private var restoring: Data?
+    @State private var message: String?
+
+    enum Source { case restore, smb, csv }
+
+    struct SharedFile: Identifiable {
+        let url: URL
+        var id: String { url.path }
+    }
+
+    var body: some View {
+        Form {
+            Section("備份") {
+                Button("匯出完整備份") { share("StrawMB-\(store.today.description).json", store.backupData()) }
+                Button("從完整備份還原") { picking = .restore }
+            }
+            Section("匯出") {
+                Button("匯出目前帳本 CSV") {
+                    share("\(store.book.ledgers.first { $0.id == store.activeLedgerId }?.name ?? "ledger")-\(store.today.description).csv",
+                          Data(("\u{feff}" + store.book.exportCSV(ledgerId: store.activeLedgerId)).utf8))
+                }
+            }
+            Section {
+                Button("匯入 SMB 的 JSON 備份") { picking = .smb }
+                Button("匯入 CSV 到目前帳本") { picking = .csv }
+            } header: {
+                Text("匯入")
+            } footer: {
+                Text("SMB 備份會新增成另一個帳本，只搬帳戶、分類與交易。CSV 使用 SMB 匯出的欄位；重複匯入同一個檔案會產生重複交易。")
+            }
+        }
+        .navigationTitle("備份與匯入")
+        .fileImporter(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }),
+                      allowedContentTypes: [.json, .commaSeparatedText, .plainText]) { result in
+            let source = picking
+            picking = nil
+            read(result, source)
+        }
+        .sheet(item: $shared) { ShareSheet(url: $0.url) }
+        .confirmationDialog("還原會取代目前所有資料", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
+                            titleVisibility: .visible) {
+            Button("取代並還原", role: .destructive) {
+                if let data = restoring { message = store.restore(data) ? "已還原" : store.takeError() }
+            }
+        }
+        .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("好", role: .cancel) {}
+        }
+    }
+
+    private func share(_ name: String, _ data: Data?) {
+        let safe = name.replacingOccurrences(of: "/", with: "_")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(safe)
+        do {
+            guard let data else { message = "匯出失敗"; return }
+            try data.write(to: url, options: .atomic)
+            shared = SharedFile(url: url)
+        } catch {
+            message = "匯出失敗：\(error.localizedDescription)"
+        }
+    }
+
+    private func read(_ result: Result<URL, Error>, _ source: Source?) {
+        do {
+            let url = try result.get()
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            let data = try Data(contentsOf: url)
+            switch source {
+            case .restore: restoring = data
+            case .smb: message = store.importSMB(data).map { "已匯入：\($0.summary)" } ?? store.takeError()
+            case .csv:
+                guard let text = String(data: data, encoding: .utf8) else { message = "CSV 需為 UTF-8 編碼"; return }
+                message = store.importCSV(text).map { "已匯入：\($0.summary)" } ?? store.takeError()
+            case nil: break
+            }
+        } catch {
+            message = "讀取失敗：\(error.localizedDescription)"
+        }
+    }
+}
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}

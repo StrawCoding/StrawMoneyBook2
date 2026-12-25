@@ -167,10 +167,10 @@ public struct LedgerBook: Codable, Equatable {
     public static let maxAmountMinor: MinorAmount = 10_000_000_000_000
 
     public var version: Int = LedgerBook.currentVersion
-    public private(set) var ledgers: [Ledger] = []
-    public private(set) var accounts: [Account] = []
-    public private(set) var categories: [LedgerCategory] = []
-    public private(set) var transactions: [Transaction] = []
+    public internal(set) var ledgers: [Ledger] = []
+    public internal(set) var accounts: [Account] = []
+    public internal(set) var categories: [LedgerCategory] = []
+    public internal(set) var transactions: [Transaction] = []
     /// Optional so files written by older builds still load. Changed only through `BudgetBook.swift`.
     public internal(set) var budgetItems: [BudgetItem]? = nil
     public internal(set) var subscriptions: [Subscription]? = nil
@@ -180,6 +180,8 @@ public struct LedgerBook: Codable, Equatable {
     public internal(set) var holdings: [Holding]? = nil
 
     mutating func append(_ transaction: Transaction) { transactions.append(transaction) }
+    mutating func append(_ account: Account) { accounts.append(account) }
+    mutating func append(_ category: LedgerCategory) { categories.append(category) }
     mutating func removeTransaction(id: String) { transactions.removeAll { $0.id == id } }
 
     public init() {}
@@ -400,7 +402,7 @@ public struct LedgerBook: Codable, Equatable {
     }
 
     private func requireUnmanaged(_ id: String) throws {
-        if isManaged(id) { throw StrawCoreError("這筆交易由借貸、請款單或證券管理，請到該功能內修改") }
+        if isManaged(id) { throw StrawCoreError("這筆交易由借貸、請款單、證券或匯入調整管理，不能在這裡修改") }
     }
 
     public mutating func deleteTransaction(id: String) throws {

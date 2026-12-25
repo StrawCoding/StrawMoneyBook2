@@ -1,0 +1,320 @@
+import Foundation
+
+public struct ImportReport: Equatable {
+    public var ledgers = 0
+    public var accounts = 0
+    public var transactions = 0
+    public var skipped = 0
+
+    public var summary: String {
+        "帳本 \(ledgers)、帳戶 \(accounts)、交易 \(transactions)" + (skipped > 0 ? "，略過 \(skipped)" : "")
+    }
+}
+
+/// SMB CSV export columns (`export.service.js` CSV_HEADERS).
+public enum SMBCSV {
+    public static let headers = ["類型", "記帳時間", "交易帳戶", "交易帳本", "貨幣符號", "交易金額", "當期帳戶餘額",
+                                 "一級分類", "二級分類", "備註", "附加項目", "退款&轉銷", "收回", "歸還", "匯率"]
+
+    static func escape(_ value: String) -> String {
+        var v = value
+        // Keep spreadsheet programs from running a note as a formula.
+        if let first = v.first, "=+@\t\r".contains(first) { v = "'" + v }
+        return v.contains(where: { ",\"\n\r".contains($0) }) ? "\"" + v.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : v
+    }
+
+    /// Splits CSV text into rows, honouring quotes and line breaks inside quotes.
+    public static func parse(_ text: String) -> [[String]] {
+        var rows: [[String]] = []
+        var row: [String] = []
+        var field = ""
+        var quoted = false
+        var chars = Substring(text.replacingOccurrences(of: "\u{feff}", with: "").replacingOccurrences(of: "\r\n", with: "\n"))
+        while let c = chars.popFirst() {
+            if quoted {
+                if c == "\"" {
+                    if chars.first == "\"" { field.append("\""); chars.removeFirst() } else { quoted = false }
+                } else {
+                    field.append(c)
+                }
+            } else if c == "\"" {
+                quoted = true
+            } else if c == "," {
+                row.append(field); field = ""
+            } else if c == "\n" || c == "\r" {
+                row.append(field); field = ""
+                if row != [""] { rows.append(row) }
+                row = []
+            } else {
+                field.append(c)
+            }
+        }
+        row.append(field)
+        if row != [""] { rows.append(row) }
+        return rows
+    }
+}
+
+extension LedgerBook {
+
+    // MARK: CSV
+
+    public func exportCSV(ledgerId: String) -> String {
+        let ledgerName = ledgers.first { $0.id == ledgerId }?.name ?? ""
+        let accountNames = Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        let categoryById = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var running = Dictionary(accounts.map { ($0.id, $0.openingMinor) }, uniquingKeysWith: { a, _ in a })
+        var lines = [SMBCSV.headers.joined(separator: ",")]
+        let ordered = transactions.filter { $0.ledgerId == ledgerId }
+            .sorted { ($0.dayKey, $0.time ?? "") < ($1.dayKey, $1.time ?? "") }
+        func major(_ minor: MinorAmount) -> String {
+            let m = minor.magnitude
+            return (minor < 0 ? "-" : "") + "\(m / 100)" + (m % 100 == 0 ? "" : String(format: ".%02d", Int(m % 100)))
+        }
+        for tx in ordered {
+            // A transfer is written as SMB's two legs: out (negative) then in (positive).
+            var legs: [(String, MinorAmount)] = [(tx.accountId, tx.amountMinor)]
+            if tx.kind == .transfer, let peer = tx.peerAccountId {
+                legs = [(tx.accountId, -tx.amountMinor), (peer, tx.amountMinor)]
+            }
+            for (accountId, amount) in legs {
+                running[accountId] = saturatingAdd(running[accountId] ?? 0, amount)
+                let category = categoryById[tx.categoryId]
+                let type = [.expense: "支出", .income: "收入", .transfer: "轉帳", .adjust: "調整"][tx.kind] ?? "調整"
+                let row = [type, "\(tx.dayKey) \(tx.time ?? "00:00")", accountNames[accountId] ?? "", ledgerName, "TWD",
+                           major(amount), major(running[accountId] ?? 0),
+                           category?.group ?? category?.name ?? "", category?.group == nil ? "" : category?.name ?? "",
+                           tx.note, "", "", "", "", "1"]
+                lines.append(row.map(SMBCSV.escape).joined(separator: ","))
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Imports SMB-format CSV into one ledger. Missing accounts and categories are created by name.
+    public mutating func importCSV(_ text: String, ledgerId: String) throws -> ImportReport {
+        guard ledgers.contains(where: { $0.id == ledgerId }) else { throw LedgerBookError.notFound("帳本") }
+        let rows = SMBCSV.parse(text)
+        guard rows.count >= 2 else { throw StrawCoreError("CSV 至少需要標題與一筆資料") }
+        let header = rows[0].map { $0.trimmingCharacters(in: .whitespaces) }
+        for required in ["類型", "記帳時間", "交易帳戶", "交易金額"] where !header.contains(required) {
+            throw StrawCoreError("CSV 缺少欄位：\(required)")
+        }
+        var report = ImportReport()
+        var pendingOut: (account: String, amount: MinorAmount, day: String, time: String?, note: String)?
+        func value(_ row: [String], _ name: String) -> String {
+            guard let i = header.firstIndex(of: name), i < row.count else { return "" }
+            return row[i].trimmingCharacters(in: .whitespaces)
+        }
+        func account(_ name: String) throws -> String {
+            if let found = accounts.first(where: { $0.ledgerId == ledgerId && $0.name == name }) { return found.id }
+            report.accounts += 1
+            return try addAccount(ledgerId: ledgerId, name: name).id
+        }
+        for row in rows.dropFirst() {
+            let type = value(row, "類型")
+            let (day, time) = Self.localDayTime(value(row, "記帳時間"))
+            let accountName = value(row, "交易帳戶")
+            guard let major = Double(value(row, "交易金額").replacingOccurrences(of: ",", with: "")),
+                  let minor = try? Minor.normalize(major * 100), minor != 0, minor.magnitude <= UInt64(Self.maxAmountMinor),
+                  let dayKey = day, !accountName.isEmpty, ["支出", "收入", "轉帳", "調整"].contains(type) else {
+                report.skipped += 1
+                continue
+            }
+            let accountId = try account(accountName)
+            let note = value(row, "備註")
+            var categoryId = ""
+            if type == "支出" || type == "收入" {
+                let primary = value(row, "一級分類"), secondary = value(row, "二級分類")
+                let name = secondary.isEmpty ? (primary.isEmpty ? "其他" : primary) : secondary
+                let kind: CategoryKind = type == "收入" ? .income : .expense
+                if let found = categories.first(where: { $0.ledgerId == ledgerId && $0.name == name && $0.kind == kind }) {
+                    categoryId = found.id
+                } else {
+                    let added = try addCategory(ledgerId: ledgerId, name: name, kind: kind)
+                    categoryId = added.id
+                    if !secondary.isEmpty, let i = categories.firstIndex(where: { $0.id == added.id }) {
+                        categories[i].group = primary
+                    }
+                }
+            }
+            if type == "轉帳" {
+                if minor < 0 {
+                    if pendingOut != nil { report.skipped += 1 }
+                    pendingOut = (accountId, -minor, dayKey, time, note)
+                } else if let out = pendingOut, out.account != accountId {
+                    append(Transaction(id: UUID().uuidString, ledgerId: ledgerId, accountId: out.account, categoryId: "",
+                                       kind: .transfer, amountMinor: minor, dayKey: out.day, note: out.note,
+                                       time: out.time, peerAccountId: accountId))
+                    if out.amount != minor {   // fee or rounding stays on the source account
+                        append(Transaction(id: UUID().uuidString, ledgerId: ledgerId, accountId: out.account,
+                                           categoryId: "", kind: .adjust, amountMinor: minor - out.amount,
+                                           dayKey: out.day, note: "轉帳手續費"))
+                    }
+                    pendingOut = nil
+                    report.transactions += 1
+                } else {
+                    report.skipped += 1
+                }
+                continue
+            }
+            let kind: TransactionKind = type == "支出" ? .expense : type == "收入" ? .income : .adjust
+            append(Transaction(id: UUID().uuidString, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId,
+                               kind: kind, amountMinor: minor, dayKey: dayKey, note: note, time: time))
+            report.transactions += 1
+        }
+        if pendingOut != nil { report.skipped += 1 }
+        return report
+    }
+
+    /// "yyyy-MM-dd HH:mm..." is taken literally; ISO timestamps with a zone are converted to local time.
+    static func localDayTime(_ raw: String, timeZone: TimeZone = .current) -> (String?, String?) {
+        let text = raw.replacingOccurrences(of: "/", with: "-")
+        if text.hasSuffix("Z") || text.dropFirst(19).contains(where: { $0 == "+" || $0 == "-" }) {
+            let parser = ISO8601DateFormatter()
+            parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            var date = parser.date(from: text)
+            if date == nil {
+                parser.formatOptions = [.withInternetDateTime]
+                date = parser.date(from: text)
+            }
+            if let date {
+                var calendar = Calendar(identifier: .gregorian)
+                calendar.timeZone = timeZone
+                let c = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+                return (CivilDate(year: c.year!, month: c.month!, day: c.day!).description,
+                        String(format: "%02d:%02d", c.hour!, c.minute!))
+            }
+        }
+        let day = String(text.prefix(10))
+        guard CivilDate(dayKey: day) != nil else { return (nil, nil) }
+        let rest = text.dropFirst(11).prefix(5)
+        return (day, rest.count == 5 && rest.contains(":") ? String(rest) : nil)
+    }
+
+    // MARK: SMB JSON backup
+
+    /// Adds every ledger of an SMB JSON backup as a new ledger. Accounts, categories and transactions only.
+    public mutating func importSMBBackup(_ data: Data, timeZone: TimeZone = .current) throws -> ImportReport {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            throw StrawCoreError("不是有效的 JSON 檔")
+        }
+        let payloads = (root["ledgers"] as? [[String: Any]]) ?? [root]
+        var copy = self
+        var report = ImportReport()
+        for payload in payloads {
+            guard let tables = payload["tables"] as? [String: Any],
+                  let ledgerRow = (tables["ledgers"] as? [[String: Any]])?.first else {
+                throw StrawCoreError("這不是 StrawMoneyBook 的 JSON 備份")
+            }
+            try copy.importSMBLedger(ledgerRow, tables: tables, timeZone: timeZone, report: &report)
+        }
+        self = copy
+        return report
+    }
+
+    private mutating func importSMBLedger(_ ledgerRow: [String: Any], tables: [String: Any], timeZone: TimeZone,
+                                          report: inout ImportReport) throws {
+        func rows(_ name: String) -> [[String: Any]] {
+            ((tables[name] as? [[String: Any]]) ?? []).filter { !($0["deleted_at"] is String) }
+        }
+        func text(_ row: [String: Any], _ key: String) -> String { row[key] as? String ?? "" }
+        func int(_ row: [String: Any], _ key: String) -> Int64? { (row[key] as? NSNumber)?.int64Value }
+        func flag(_ row: [String: Any], _ key: String) -> Bool? { int(row, key).map { $0 != 0 } }
+
+        let ledgerId = UUID().uuidString
+        let name = text(ledgerRow, "name")
+        _ = try addLedger(id: ledgerId, name: name.isEmpty ? "SMB 匯入" : name)
+        report.ledgers += 1
+
+        let accountGroups = Dictionary(rows("account_groups").map { (text($0, "id"), text($0, "name")) },
+                                       uniquingKeysWith: { a, _ in a })
+        var accountIds: [String: String] = [:]
+        for row in rows("accounts") {
+            let id = UUID().uuidString
+            accountIds[text(row, "id")] = id
+            append(Account(
+                id: id, ledgerId: ledgerId, name: text(row, "name"), openingMinor: int(row, "opening_balance_minor") ?? 0,
+                kind: text(row, "account_kind") == "credit" ? .credit : .cash,
+                group: accountGroups[text(row, "group_id")],
+                includeInAssets: flag(row, "include_in_assets"),
+                includeInGroupStatistics: flag(row, "include_in_group_statistics"),
+                creditLimitMinor: int(row, "credit_limit_minor").flatMap { $0 > 0 ? $0 : nil },
+                closeDay: int(row, "statement_close_day").map(Int.init),
+                dueDay: int(row, "payment_due_day").map(Int.init),
+                archived: flag(row, "is_archived")))
+            report.accounts += 1
+        }
+
+        let categoryGroups = Dictionary(rows("category_groups").map { (text($0, "id"), text($0, "name")) },
+                                        uniquingKeysWith: { a, _ in a })
+        var categoryIds: [String: String] = [:]
+        for row in rows("categories") {
+            let id = UUID().uuidString
+            categoryIds[text(row, "id")] = id
+            append(LedgerCategory(
+                id: id, ledgerId: ledgerId, name: text(row, "name"),
+                kind: text(row, "kind") == "income" ? .income : .expense,
+                group: categoryGroups[text(row, "group_id")], archived: flag(row, "is_archived"),
+                defaultReimbursable: flag(row, "default_is_reimbursable"),
+                defaultInBudget: flag(row, "default_include_in_budget"),
+                defaultInAnalysis: flag(row, "default_include_in_analysis")))
+        }
+
+        // SMB stores a transfer as two legs sharing transfer_group_id.
+        var legs: [String: [[String: Any]]] = [:]
+        for row in rows("transactions") {
+            let type = text(row, "type")
+            if type == "transfer" {
+                let group = text(row, "transfer_group_id")
+                legs[group.isEmpty ? text(row, "id") : group, default: []].append(row)
+                continue
+            }
+            let (day, time) = Self.localDayTime(text(row, "occurred_at"), timeZone: timeZone)
+            guard let accountId = accountIds[text(row, "account_id")], let amount = int(row, "amount_minor"),
+                  let dayKey = day else {
+                report.skipped += 1
+                continue
+            }
+            let category = categoryIds[text(row, "category_id")] ?? ""
+            let kind: TransactionKind = type == "expense" && !category.isEmpty ? .expense
+                : type == "income" && !category.isEmpty ? .income : .adjust
+            append(Transaction(
+                id: UUID().uuidString, ledgerId: ledgerId, accountId: accountId, categoryId: kind == .adjust ? "" : category,
+                kind: kind, amountMinor: amount, dayKey: dayKey, note: text(row, "note"), time: time,
+                includeInBudget: flag(row, "include_in_budget"), includeInAnalysis: flag(row, "include_in_analysis"),
+                isReimbursable: flag(row, "is_reimbursable")))
+            report.transactions += 1
+        }
+        for group in legs.values {
+            let out = group.first { (int($0, "amount_minor") ?? 0) < 0 }
+            let into = group.first { (int($0, "amount_minor") ?? 0) > 0 }
+            if group.count == 2, let out, let into,
+               let from = accountIds[text(out, "account_id")], let to = accountIds[text(into, "account_id")],
+               let sent = int(out, "amount_minor"), let received = int(into, "amount_minor"),
+               case (let day?, let time) = Self.localDayTime(text(out, "occurred_at"), timeZone: timeZone) {
+                append(Transaction(id: UUID().uuidString, ledgerId: ledgerId, accountId: from, categoryId: "",
+                                   kind: .transfer, amountMinor: received, dayKey: day, note: text(out, "note"),
+                                   time: time, peerAccountId: to))
+                if received + sent != 0 {
+                    append(Transaction(id: UUID().uuidString, ledgerId: ledgerId, accountId: from, categoryId: "",
+                                       kind: .adjust, amountMinor: received + sent, dayKey: day, note: "轉帳手續費"))
+                }
+                report.transactions += 1
+                continue
+            }
+            // Unpaired legs keep their balance effect.
+            for row in group {
+                let (day, time) = Self.localDayTime(text(row, "occurred_at"), timeZone: timeZone)
+                guard let accountId = accountIds[text(row, "account_id")], let amount = int(row, "amount_minor"),
+                      let dayKey = day else {
+                    report.skipped += 1
+                    continue
+                }
+                append(Transaction(id: UUID().uuidString, ledgerId: ledgerId, accountId: accountId, categoryId: "",
+                                   kind: .adjust, amountMinor: amount, dayKey: dayKey, note: text(row, "note"), time: time))
+                report.transactions += 1
+            }
+        }
+    }
+}

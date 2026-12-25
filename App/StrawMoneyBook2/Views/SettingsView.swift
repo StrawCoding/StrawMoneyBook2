@@ -15,6 +15,7 @@ struct SettingsView: View {
                 }
                 Section("記帳") {
                     NavigationLink("分類") { CategoriesView() }
+                    NavigationLink("備份與匯入") { DataView() }
                 }
                 Section {
                     Toggle("依發薪日劃分期間", isOn: Binding(

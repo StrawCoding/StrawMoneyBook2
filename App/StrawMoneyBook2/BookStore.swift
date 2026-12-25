@@ -252,6 +252,43 @@ final class BookStore: ObservableObject {
     @discardableResult
     func deleteHolding(id: String) -> Bool { mutate { $0.deleteHolding(id: id) } }
 
+    func backupData() -> Data? { try? JSONEncoder().encode(book) }
+
+    /// Replaces the book with a full backup. The old file is kept beside it.
+    func restore(_ data: Data) -> Bool {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("restore-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        do {
+            try data.write(to: temp)
+            guard let restored = try LedgerFile.load(from: temp) else { return false }
+            try LedgerFile.save(book, to: fileURL.deletingLastPathComponent().appendingPathComponent("before-restore.json"))
+            try LedgerFile.save(restored, to: fileURL)
+            book = restored
+            activeLedgerId = restored.ledgers.first?.id ?? ""
+            runDue()
+            return true
+        } catch {
+            lastError = "還原失敗：\(error.localizedDescription)"
+            return false
+        }
+    }
+
+    func importSMB(_ data: Data) -> ImportReport? {
+        var report: ImportReport?
+        return mutate { report = try $0.importSMBBackup(data) } ? report : nil
+    }
+
+    func importCSV(_ text: String) -> ImportReport? {
+        var report: ImportReport?
+        let ledgerId = activeLedgerId
+        return mutate { report = try $0.importCSV(text, ledgerId: ledgerId) } ? report : nil
+    }
+
+    func takeError() -> String {
+        defer { clearError() }
+        return lastError ?? "操作失敗"
+    }
+
     // MARK: - Queries used by views
 
     var loans: [Loan] { (book.loans ?? []).filter { $0.ledgerId == activeLedgerId } }
