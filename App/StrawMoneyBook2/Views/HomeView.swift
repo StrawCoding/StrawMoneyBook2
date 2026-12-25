@@ -201,7 +201,7 @@ struct HomeView: View {
                     .font(.caption).foregroundColor(theme.muted).lineLimit(1)
             }
             Spacer()
-            Text(MoneyFormat.text(tx.amountMinor, signed: !isTransfer))
+            Text(store.money(tx.amountMinor, accountId: tx.accountId, signed: !isTransfer))
                 .foregroundColor(isTransfer ? theme.muted : (tx.amountMinor < 0 ? theme.danger : theme.ok))
                 .monospacedDigit()
         }

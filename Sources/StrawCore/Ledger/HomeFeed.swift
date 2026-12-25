@@ -77,8 +77,9 @@ public enum HomeFeed {
             var income: MinorAmount = 0
             var expense: MinorAmount = 0
             for tx in items where tx.kind.isFlow {
-                if tx.amountMinor >= 0 { income = saturatingAdd(income, tx.amountMinor) }
-                else { expense = saturatingAdd(expense, tx.amountMinor == .min ? .max : -tx.amountMinor) }
+                let amount = tx.baseMinor
+                if amount >= 0 { income = saturatingAdd(income, amount) }
+                else { expense = saturatingAdd(expense, amount == .min ? .max : -amount) }
             }
             return HomeDayGroup(dayKey: day, items: items, incomeMinor: income, expenseMinor: expense)
         }

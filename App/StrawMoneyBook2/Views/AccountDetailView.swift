@@ -135,6 +135,9 @@ struct AccountForm: View {
             Form {
                 Section {
                     TextField("帳戶名稱", text: $profile.name)
+                    Picker("幣別", selection: $profile.currency) {
+                        ForEach(currencyCodes, id: \.self) { Text($0).tag($0) }
+                    }
                     Picker("帳戶類型", selection: $profile.kind) {
                         Text("現金帳戶").tag(AccountKind.cash)
                         Text("信用帳戶").tag(AccountKind.credit)

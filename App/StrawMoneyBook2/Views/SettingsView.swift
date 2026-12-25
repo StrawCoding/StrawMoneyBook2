@@ -21,6 +21,9 @@ struct SettingsView: View {
                 Section("記帳") {
                     NavigationLink("帳本") { LedgersView() }
                     NavigationLink("分類") { CategoriesView() }
+                    NavigationLink("匯率") { RatesView() }
+                    NavigationLink("附加項目") { AddonsView() }
+                    NavigationLink("自動分類規則") { RulesView() }
                     NavigationLink("備份與匯入") { DataView() }
                 }
                 Section("提醒與安全") {

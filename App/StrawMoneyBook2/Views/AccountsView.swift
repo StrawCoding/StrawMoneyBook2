@@ -26,7 +26,7 @@ struct AccountsView: View {
         return order.map { name in
             let list = members[name]!
             let total = list.filter { $0.countsInGroup }.reduce(MinorAmount(0)) { sum, account in
-                let (value, overflow) = sum.addingReportingOverflow(store.balance(of: account))
+                let (value, overflow) = sum.addingReportingOverflow(store.baseBalance(of: account))
                 return overflow ? sum : value
             }
             return Group(id: name, accounts: list, totalMinor: total)
@@ -162,7 +162,7 @@ struct AccountsView: View {
                 .foregroundColor(theme.primary).frame(width: 28)
             Text(account.name).foregroundColor(theme.text)
             Spacer()
-            Text(MoneyFormat.text(store.balance(of: account))).foregroundColor(theme.text).monospacedDigit()
+            Text(store.money(store.balance(of: account), accountId: account.id)).foregroundColor(theme.text).monospacedDigit()
         }
         .opacity(account.countsInAssets && !account.isArchived ? 1 : 0.55)
         .contentShape(Rectangle())

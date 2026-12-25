@@ -65,6 +65,8 @@ public struct Account: Codable, Equatable, Identifiable {
     public var closeDay: Int? = nil
     public var dueDay: Int? = nil
     public var archived: Bool? = nil
+    /// ISO currency code; nil means TWD.
+    public var currency: String? = nil
 }
 
 public struct LedgerCategory: Codable, Equatable, Identifiable {
@@ -100,6 +102,10 @@ public struct Transaction: Codable, Equatable, Identifiable {
     public var includeInBudget: Bool? = nil
     public var includeInAnalysis: Bool? = nil
     public var isReimbursable: Bool? = nil
+    /// TWD per unit of the account's currency when recorded; nil for TWD.
+    public var rate: Double? = nil
+    /// Amount received by a transfer between currencies.
+    public var peerAmountMinor: MinorAmount? = nil
 }
 
 /// Inclusive day range used for summaries.
@@ -162,7 +168,7 @@ public enum LedgerBookError: Error, Equatable, CustomStringConvertible, Localize
 
 /// The whole local data set. Pure value type: UI and storage live outside StrawCore.
 public struct LedgerBook: Codable, Equatable {
-    public static let currentVersion = 5
+    public static let currentVersion = 6
     /// Largest single amount: 100,000,000,000.00.
     public static let maxAmountMinor: MinorAmount = 10_000_000_000_000
 
@@ -178,6 +184,10 @@ public struct LedgerBook: Codable, Equatable {
     public internal(set) var loans: [Loan]? = nil
     public internal(set) var claims: [ClaimSheet]? = nil
     public internal(set) var holdings: [Holding]? = nil
+    public internal(set) var budgetPools: [BudgetPool]? = nil
+    public internal(set) var addons: [AddonTemplate]? = nil
+    public internal(set) var autoRules: [AutoRule]? = nil
+    public internal(set) var rates: [String: Double]? = nil
 
     mutating func append(_ transaction: Transaction) { transactions.append(transaction) }
     mutating func append(_ account: Account) { accounts.append(account) }
@@ -229,6 +239,13 @@ public struct LedgerBook: Codable, Equatable {
         account.creditLimitMinor = credit ? profile.creditLimitMinor : nil
         account.closeDay = credit ? profile.closeDay : nil
         account.dueDay = credit ? profile.dueDay : nil
+        let code = profile.currency.uppercased()
+        guard code.count == 3 else { throw StrawCoreError("幣別格式錯誤") }
+        account.currency = code == Self.baseCurrency ? nil : code
+        if let old = accounts.first(where: { $0.id == id }), old.currencyCode != code,
+           transactions.contains(where: { $0.accountId == id || $0.peerAccountId == id }) {
+            throw StrawCoreError("已有交易的帳戶不能改幣別")
+        }
         if let index = accounts.firstIndex(where: { $0.id == id }) {
             guard accounts[index].ledgerId == ledgerId else { throw LedgerBookError.wrongLedger("帳戶") }
             account.archived = accounts[index].archived
@@ -388,11 +405,32 @@ public struct LedgerBook: Codable, Equatable {
         let stored = kind == .transfer
             ? magnitude
             : try Posting.signedIncomeExpense(type: kind.rawValue, amountMinor: Double(magnitude))
-        return Transaction(
+        var result = Transaction(
             id: id, ledgerId: ledgerId, accountId: accountId, categoryId: usedCategory,
             kind: kind, amountMinor: stored, dayKey: dayKey, note: extras.note, time: extras.time,
             peerAccountId: peer, includeInBudget: extras.includeInBudget,
             includeInAnalysis: extras.includeInAnalysis, isReimbursable: kind == .expense && extras.isReimbursable)
+        try applyRates(&result)
+        return result
+    }
+
+    private func applyRates(_ tx: inout Transaction) throws {
+        func currency(_ id: String) -> String { accounts.first { $0.id == id }?.currencyCode ?? Self.baseCurrency }
+        func required(_ code: String) throws -> Double {
+            guard let value = rate(of: code) else { throw StrawCoreError("請先到設定填寫 \(code) 匯率") }
+            return value
+        }
+        let source = currency(tx.accountId)
+        let old = transactions.first { $0.id == tx.id && $0.accountId == tx.accountId }
+        if source != Self.baseCurrency { tx.rate = try old?.rate ?? required(source) }
+        if tx.kind == .transfer, let peer = tx.peerAccountId, currency(peer) != source {
+            if let old, old.peerAccountId == peer, old.amountMinor == tx.amountMinor {
+                tx.peerAmountMinor = old.peerAmountMinor
+            } else {
+                tx.peerAmountMinor = try Minor.normalize(
+                    Double(tx.amountMinor) * (tx.rate ?? 1) / required(currency(peer)))
+            }
+        }
     }
 
     /// Entries created by loans, claims or securities (or listed on a claim sheet) change only there.
@@ -421,7 +459,7 @@ public struct LedgerBook: Codable, Equatable {
         return transactions.reduce(account.openingMinor) { total, tx in
             if tx.kind == .transfer {
                 if tx.accountId == accountId { return saturatingAdd(total, -max(-MinorAmount.max, tx.amountMinor)) }
-                if tx.peerAccountId == accountId { return saturatingAdd(total, tx.amountMinor) }
+                if tx.peerAccountId == accountId { return saturatingAdd(total, tx.peerAmountMinor ?? tx.amountMinor) }
                 return total
             }
             return tx.accountId == accountId ? saturatingAdd(total, tx.amountMinor) : total
@@ -441,10 +479,11 @@ public struct LedgerBook: Codable, Equatable {
         var income: MinorAmount = 0
         var expense: MinorAmount = 0
         for tx in transactions where tx.ledgerId == ledgerId && tx.kind.isFlow && range.contains(tx.dayKey) {
-            if tx.amountMinor >= 0 {
-                income = saturatingAdd(income, tx.amountMinor)
+            let amount = tx.baseMinor
+            if amount >= 0 {
+                income = saturatingAdd(income, amount)
             } else {
-                expense = saturatingAdd(expense, tx.amountMinor == .min ? .max : -tx.amountMinor)
+                expense = saturatingAdd(expense, amount == .min ? .max : -amount)
             }
         }
         return PeriodSummary(incomeMinor: income, expenseMinor: expense)

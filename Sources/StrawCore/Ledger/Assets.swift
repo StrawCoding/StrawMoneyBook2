@@ -17,10 +17,12 @@ public struct AccountProfile: Equatable {
     public var creditLimitMinor: MinorAmount?
     public var closeDay: Int?
     public var dueDay: Int?
+    public var currency: String
 
     public init(name: String, kind: AccountKind = .cash, group: String = "", openingMinor: MinorAmount = 0,
                 includeInAssets: Bool = true, includeInGroupStatistics: Bool = true,
-                creditLimitMinor: MinorAmount? = nil, closeDay: Int? = nil, dueDay: Int? = nil) {
+                creditLimitMinor: MinorAmount? = nil, closeDay: Int? = nil, dueDay: Int? = nil,
+                currency: String = "TWD") {
         self.name = name
         self.kind = kind
         self.group = group
@@ -30,6 +32,7 @@ public struct AccountProfile: Equatable {
         self.creditLimitMinor = creditLimitMinor
         self.closeDay = closeDay
         self.dueDay = dueDay
+        self.currency = currency
     }
 }
 
@@ -57,7 +60,8 @@ extension Account {
         AccountProfile(name: name, kind: accountKind, group: group ?? "",
                        openingMinor: accountKind == .credit ? -openingMinor : openingMinor,
                        includeInAssets: countsInAssets, includeInGroupStatistics: countsInGroup,
-                       creditLimitMinor: creditLimitMinor, closeDay: closeDay, dueDay: dueDay)
+                       creditLimitMinor: creditLimitMinor, closeDay: closeDay, dueDay: dueDay,
+                       currency: currencyCode)
     }
 }
 
@@ -68,7 +72,7 @@ extension LedgerBook {
         var disposable: MinorAmount = 0
         var liability: MinorAmount = 0
         for account in accounts(ledgerId: ledgerId) where account.countsInAssets && !account.isArchived {
-            let value = balance(accountId: account.id) ?? 0
+            let value = toBase(balance(accountId: account.id) ?? 0, accountId: account.id)
             let magnitude = value == .min ? .max : abs(value)
             if account.accountKind == .credit || value < 0 {
                 liability = saturatingAdd(liability, magnitude)
@@ -98,6 +102,7 @@ extension LedgerBook {
             let tx = item.element
             var change = tx.amountMinor
             if tx.kind == .transfer && tx.accountId == accountId { change = -max(-MinorAmount.max, tx.amountMinor) }
+            if tx.kind == .transfer && tx.peerAccountId == accountId { change = tx.peerAmountMinor ?? tx.amountMinor }
             running = saturatingAdd(running, change)
             return AccountHistoryRow(transaction: tx, changeMinor: change, balanceAfterMinor: running)
         }

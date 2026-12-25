@@ -91,6 +91,9 @@ extension LedgerBook {
         guard accounts.contains(where: { $0.id == accountId && $0.ledgerId == ledgerId }) else {
             throw LedgerBookError.notFound("帳戶")
         }
+        guard accounts.first(where: { $0.id == accountId })?.currencyCode == Self.baseCurrency else {
+            throw StrawCoreError("借貸、請款與證券目前僅支援新台幣帳戶")
+        }
         guard CivilDate(dayKey: dayKey) != nil else { throw LedgerBookError.invalidDay(dayKey) }
         removeTransaction(id: id)
         guard signedMinor != 0 else { return }
@@ -167,13 +170,13 @@ extension LedgerBook {
     public func claimTotal(_ sheet: ClaimSheet) -> MinorAmount {
         let ids = Set(sheet.transactionIds)
         return transactions.filter { ids.contains($0.id) }
-            .reduce(0) { saturatingAdd($0, $1.amountMinor == .min ? .max : abs($1.amountMinor)) }
+            .reduce(0) { saturatingAdd($0, $1.baseMinor == .min ? .max : abs($1.baseMinor)) }
     }
 
     /// Money still owed to the user: unpaid reimbursable expenses, claimed or not.
     public func unreimbursedMinor(ledgerId: String) -> MinorAmount {
         let unclaimed = unclaimedExpenses(ledgerId: ledgerId)
-            .reduce(MinorAmount(0)) { saturatingAdd($0, abs($1.amountMinor)) }
+            .reduce(MinorAmount(0)) { saturatingAdd($0, abs($1.baseMinor)) }
         return (claims ?? []).filter { $0.ledgerId == ledgerId && $0.paidDay == nil }
             .reduce(unclaimed) { saturatingAdd($0, claimTotal($1)) }
     }

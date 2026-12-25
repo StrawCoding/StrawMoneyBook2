@@ -88,17 +88,30 @@ extension LedgerBook {
             ("娛樂", ["電影", "遊戲", "唱歌"]), ("醫療", ["看醫生", "掛號", "藥"]), ("文具", ["筆", "文具"]),
             ("書本", ["書", "講義"]), ("薪資", ["薪水", "薪資"]), ("零用錢", ["零用錢"]),
         ]
-        let category = usable.filter { original.contains($0.name) }.max { $0.name.count < $1.name.count }
-            ?? (note.isEmpty ? nil : history.first { $0.note == note }
-                .flatMap { tx in usable.first { $0.id == tx.categoryId } })
-            ?? keywords.first { entry in entry.1.contains { original.contains($0) } && usable.contains { $0.name == entry.0 } }
-                .flatMap { entry in usable.first { $0.name == entry.0 } }
-            ?? usable.first { $0.name == "其他" } ?? usable.first
+        let rule = matchingRule(original, ledgerId: ledgerId)
+        var category = usable.first { $0.id == rule?.categoryId }
+        if category == nil {
+            category = usable.filter { original.contains($0.name) }.max { $0.name.count < $1.name.count }
+        }
+        if category == nil && !note.isEmpty {
+            if let past = history.first(where: { $0.note == note }) {
+                category = usable.first { $0.id == past.categoryId }
+            }
+        }
+        if category == nil {
+            for (name, words) in keywords where category == nil && words.contains(where: { original.contains($0) }) {
+                category = usable.first { $0.name == name }
+            }
+        }
+        if category == nil { category = usable.first { $0.name == "其他" } ?? usable.first }
         guard let category else { return nil }
 
-        let accountId = found.first?.account.id
-            ?? history.first { tx in tx.categoryId == category.id && active.contains { $0.id == tx.accountId } }?.accountId
-            ?? active.first?.id
+        var accountId: String? = found.first?.account.id ?? active.first { $0.id == rule?.accountId }?.id
+        if accountId == nil {
+            let activeIds = Set(active.map(\.id))
+            accountId = history.first { $0.categoryId == category.id && activeIds.contains($0.accountId) }?.accountId
+                ?? active.first?.id
+        }
         guard let accountId else { return nil }
         return TextDraft(id: UUID().uuidString, kind: kind, amountMinor: minor, dayKey: day.description,
                          accountId: accountId, peerAccountId: nil, categoryId: category.id, note: note)
@@ -147,5 +160,8 @@ extension LedgerBook {
         loans?.removeAll { $0.ledgerId == id }
         claims?.removeAll { $0.ledgerId == id }
         holdings?.removeAll { $0.ledgerId == id }
+        budgetPools?.removeAll { $0.ledgerId == id }
+        addons?.removeAll { $0.ledgerId == id }
+        autoRules?.removeAll { $0.ledgerId == id }
     }
 }

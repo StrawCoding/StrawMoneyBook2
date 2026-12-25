@@ -297,6 +297,42 @@ final class BookStore: ObservableObject {
         }
     }
 
+    @discardableResult
+    func setRate(currency: String, rate: Double) -> Bool { mutate { try $0.setRate(currency: currency, rate: rate) } }
+    @discardableResult
+    func saveBudgetPool(_ pool: BudgetPool) -> Bool { mutate { try $0.saveBudgetPool(pool) } }
+    @discardableResult
+    func deleteBudgetPool(id: String) -> Bool { mutate { $0.deleteBudgetPool(id: id) } }
+    @discardableResult
+    func saveAddon(name: String, amount: MinorAmount) -> Bool {
+        let ledgerId = activeLedgerId
+        return mutate { try $0.saveAddon(ledgerId: ledgerId, name: name, amountMinor: amount) }
+    }
+    @discardableResult
+    func deleteAddon(id: String) -> Bool { mutate { $0.deleteAddon(id: id) } }
+    @discardableResult
+    func saveRule(keyword: String, categoryId: String, accountId: String?) -> Bool {
+        let ledgerId = activeLedgerId
+        return mutate { try $0.saveRule(ledgerId: ledgerId, keyword: keyword, categoryId: categoryId, accountId: accountId) }
+    }
+    @discardableResult
+    func deleteRule(id: String) -> Bool { mutate { $0.deleteRule(id: id) } }
+
+    var addons: [AddonTemplate] { (book.addons ?? []).filter { $0.ledgerId == activeLedgerId } }
+    var rules: [AutoRule] { (book.autoRules ?? []).filter { $0.ledgerId == activeLedgerId } }
+    /// Balance converted to TWD at the current rate, for totals.
+    func baseBalance(of account: Account) -> MinorAmount {
+        let value = balance(of: account)
+        guard let rate = book.rate(of: account.currencyCode), rate != 1 else { return value }
+        return (try? Minor.normalize(Double(value) * rate)) ?? value
+    }
+    /// "USD 10.00" for foreign accounts, plain for TWD.
+    func money(_ minor: MinorAmount, accountId: String, signed: Bool = false) -> String {
+        let code = book.accounts.first { $0.id == accountId }?.currencyCode ?? LedgerBook.baseCurrency
+        let text = MoneyFormat.text(minor, signed: signed)
+        return code == LedgerBook.baseCurrency ? text : "\(code) \(text)"
+    }
+
     func backupData() -> Data? { try? JSONEncoder().encode(book) }
 
     /// Replaces the book with a full backup. The old file is kept beside it.

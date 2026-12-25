@@ -13,9 +13,12 @@ struct BudgetSummaryCard: View {
     var body: some View {
         let overview = store.budgetOverview(containing: day)
         let today = store.todayBudget
-        let budget = daily ? today.plannedMinor : overview.budgetMinor
-        let spent = daily ? today.spentOnDayMinor : overview.spentMinor
-        let remain = daily ? today.remainMinor : overview.remainMinor
+        let period = store.budgetPeriod(containing: store.today)
+        let pools = store.book.budgetPools(ledgerId: store.activeLedgerId, periodKey: period.key)
+            .map { store.book.poolStats($0, range: period.range, day: store.today) }
+        let budget = daily ? pools.reduce(today.plannedMinor) { $0 + $1.todayAllowanceMinor } : overview.budgetMinor
+        let spent = daily ? pools.reduce(today.spentOnDayMinor) { $0 + $1.spentOnDayMinor } : overview.spentMinor
+        let remain = daily ? pools.reduce(today.remainMinor) { $0 + $1.todayRemainMinor } : overview.remainMinor
         let ratio = budget > 0 ? Double(spent) / Double(budget) : 0
 
         Card {
@@ -72,6 +75,9 @@ struct BudgetView: View {
     @State private var picked: CivilDate?
     @State private var adding = false
     @State private var editing: BudgetItem?
+    @State private var addingPool = false
+    @State private var editingPool: BudgetPool?
+    @State private var movingSurplus = false
 
     var body: some View {
         let day = picked ?? store.today
@@ -110,13 +116,23 @@ struct BudgetView: View {
                         ForEach(overview.rows) { row in
                             Button { editing = row.item } label: { itemCard(row) }
                         }
-                        if overview.rows.isEmpty {
+                        let pools = store.book.budgetPools(ledgerId: store.activeLedgerId, periodKey: period.key)
+                        ForEach(pools) { pool in
+                            Button { editingPool = pool } label: {
+                                poolCard(pool, store.book.poolStats(pool, range: period.range, day: store.today))
+                            }
+                        }
+                        Button("新增共享額度池") { addingPool = true }
+                        if period.range.end < store.today && overview.remainMinor > 0 {
+                            Button("結餘存入帳戶") { movingSurplus = true }
+                        }
+                        if overview.rows.isEmpty && pools.isEmpty {
                             Text("這一期還沒有預算").foregroundColor(theme.muted)
                         }
-                        if !store.book.budgetItems(ledgerId: store.activeLedgerId, periodKey: previous.key).isEmpty {
+                        if !store.book.budgetItems(ledgerId: store.activeLedgerId, periodKey: previous.key).isEmpty
+                            || !store.book.budgetPools(ledgerId: store.activeLedgerId, periodKey: previous.key).isEmpty {
                             Button("沿用上期預算") { store.copyBudget(from: previous.key, to: period.key) }
                         }
-                        Text("共享額度池尚未移植").font(.caption).foregroundColor(theme.muted)
                     }
                     .padding(16)
                 }
@@ -131,8 +147,32 @@ struct BudgetView: View {
             }
             .sheet(isPresented: $adding) { BudgetForm(periodKey: period.key, item: nil) }
             .sheet(item: $editing) { BudgetForm(periodKey: $0.periodKey, item: $0) }
+            .sheet(isPresented: $addingPool) { PoolForm(periodKey: period.key, pool: nil) }
+            .sheet(item: $editingPool) { PoolForm(periodKey: $0.periodKey, pool: $0) }
+            .sheet(isPresented: $movingSurplus) { SurplusForm(remaining: overview.remainMinor) }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private func poolCard(_ pool: BudgetPool, _ stats: PoolStats) -> some View {
+        Card {
+            VStack(spacing: 6) {
+                HStack {
+                    Label(pool.name, systemImage: "square.stack.3d.up.fill").foregroundColor(theme.text)
+                    Spacer()
+                    Text("剩 \(MoneyFormat.text(stats.periodRemainMinor))")
+                        .foregroundColor(stats.isPeriodOver ? theme.danger : theme.text).monospacedDigit()
+                }
+                BudgetBar(ratio: stats.periodBudgetMinor > 0
+                          ? Double(stats.spentPeriodMinor) / Double(stats.periodBudgetMinor) : 0)
+                HStack {
+                    Text("今日可用 \(MoneyFormat.text(stats.todayRemainMinor))")
+                    Spacer()
+                    Text("預算 \(MoneyFormat.text(stats.periodBudgetMinor))")
+                }
+                .font(.caption).foregroundColor(theme.muted)
+            }
+        }
     }
 
     private func step(_ icon: String, _ label: String, _ target: CivilDate) -> some View {

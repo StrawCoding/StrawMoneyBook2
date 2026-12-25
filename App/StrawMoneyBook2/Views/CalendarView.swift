@@ -121,7 +121,7 @@ struct TransactionCard: View {
                         .font(.caption).foregroundColor(theme.muted).lineLimit(1)
                 }
                 Spacer()
-                Text(MoneyFormat.text(tx.amountMinor, signed: !transfer))
+                Text(store.money(tx.amountMinor, accountId: tx.accountId, signed: !transfer))
                     .foregroundColor(transfer ? theme.muted : (tx.amountMinor < 0 ? theme.danger : theme.ok))
                     .monospacedDigit()
             }

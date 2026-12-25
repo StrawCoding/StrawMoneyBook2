@@ -61,6 +61,15 @@ struct EntryView: View {
                 }
             }
             .onAppear(perform: load)
+            .onChange(of: extras.note) { note in
+                // Auto-fill only for new entries that have no category yet.
+                guard editing == nil, categoryId.isEmpty,
+                      let rule = store.book.matchingRule(note, ledgerId: store.activeLedgerId),
+                      store.categories(kind: kind == .income ? .income : .expense).contains(where: { $0.id == rule.categoryId })
+                else { return }
+                categoryId = rule.categoryId
+                if let account = rule.accountId, store.activeAccounts.contains(where: { $0.id == account }) { accountId = account }
+            }
             .onChange(of: categoryId) { id in
                 // New entries take the category's defaults; edits keep what was saved.
                 guard editing == nil, let profile = store.book.categories.first(where: { $0.id == id })?.profile else { return }
@@ -190,6 +199,13 @@ struct EntryView: View {
         NavigationView {
             Form {
                 Section("備註") { TextField("備註", text: $extras.note) }
+                if kind != .transfer && !store.addons.isEmpty {
+                    Section("附加項目（點一下加入金額）") {
+                        ForEach(store.addons) { addon in
+                            Button("\(addon.name) +\(MoneyFormat.text(addon.amountMinor))") { add(addon) }
+                        }
+                    }
+                }
                 Section {
                     if kind == .expense { Toggle("報銷", isOn: $extras.isReimbursable) }
                     Toggle("紀錄預算", isOn: $extras.includeInBudget)
@@ -201,6 +217,13 @@ struct EntryView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { showingExtra = false } } }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private func add(_ addon: AddonTemplate) {
+        let base = value ?? 0
+        expression = plain(base + Double(addon.amountMinor) / 100)
+        let line = "附加項目：\(addon.name) \(MoneyFormat.text(addon.amountMinor))"
+        extras.note = extras.note.isEmpty ? line : extras.note + "\n" + line
     }
 
     private func press(_ key: String) {

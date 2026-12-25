@@ -92,6 +92,9 @@ extension LedgerBook {
             throw StrawCoreError("請選擇日均的日期")
         }
         var list = budgetItems ?? []
+        guard !budgetPools(ledgerId: item.ledgerId, periodKey: item.periodKey)
+            .contains(where: { $0.categoryIds.contains(item.categoryId) })
+        else { throw StrawCoreError("這個分類已在共享額度池") }
         guard !list.contains(where: { $0.id != item.id && $0.ledgerId == item.ledgerId
             && $0.periodKey == item.periodKey && $0.categoryId == item.categoryId })
         else { throw StrawCoreError("這個分類本期已經有預算") }
@@ -113,7 +116,16 @@ extension LedgerBook {
                               amountMinor: $0.amountMinor, isDaily: $0.isDaily,
                               ruleUnit: $0.ruleUnit, ruleValues: $0.ruleValues) }
         budgetItems = (budgetItems ?? []) + copies
-        return copies.count
+        var taken = Set(budgetItems(ledgerId: ledgerId, periodKey: target).map(\.categoryId)
+            + budgetPools(ledgerId: ledgerId, periodKey: target).flatMap(\.categoryIds))
+        var pools: [BudgetPool] = []
+        for pool in budgetPools(ledgerId: ledgerId, periodKey: source) where taken.isDisjoint(with: pool.categoryIds) {
+            taken.formUnion(pool.categoryIds)
+            pools.append(BudgetPool(ledgerId: ledgerId, periodKey: target, name: pool.name, amountMinor: pool.amountMinor,
+                                    isDaily: pool.isDaily, categoryIds: pool.categoryIds))
+        }
+        if !pools.isEmpty { budgetPools = (budgetPools ?? []) + pools }
+        return copies.count + pools.count
     }
 
     /// Spent = expenses flagged for the budget, as positive amounts, per category.
@@ -121,7 +133,7 @@ extension LedgerBook {
         var spent: [String: MinorAmount] = [:]
         for tx in transactions where tx.ledgerId == ledgerId && tx.kind == .expense
             && tx.includeInBudget != false && range.contains(tx.dayKey) {
-            spent[tx.categoryId] = saturatingAdd(spent[tx.categoryId] ?? 0, tx.amountMinor == .min ? .max : -tx.amountMinor)
+            spent[tx.categoryId] = saturatingAdd(spent[tx.categoryId] ?? 0, tx.baseMinor == .min ? .max : -tx.baseMinor)
         }
         return spent
     }
@@ -131,10 +143,14 @@ extension LedgerBook {
         let rows = budgetItems(ledgerId: ledgerId, periodKey: periodKey).map {
             BudgetRow(item: $0, budgetMinor: $0.resolvedMinor(in: range), spentMinor: spent[$0.categoryId] ?? 0)
         }
+        let pools = budgetPools(ledgerId: ledgerId, periodKey: periodKey)
+            .map { poolStats($0, range: range, day: range.start) }
         return BudgetOverview(
             rows: rows,
-            budgetMinor: rows.reduce(0) { saturatingAdd($0, $1.budgetMinor) },
-            spentMinor: rows.reduce(0) { saturatingAdd($0, $1.spentMinor) })
+            budgetMinor: pools.reduce(rows.reduce(0) { saturatingAdd($0, $1.budgetMinor) }) {
+                saturatingAdd($0, $1.periodBudgetMinor) },
+            spentMinor: pools.reduce(rows.reduce(0) { saturatingAdd($0, $1.spentMinor) }) {
+                saturatingAdd($0, $1.spentPeriodMinor) })
     }
 
     /// "當日可用": daily-average items active on `day` (SMB `resolveHomeDailyBudgetMetricsForDay`).
@@ -164,7 +180,7 @@ extension LedgerBook {
         var total: MinorAmount = 0
         for tx in transactions where tx.ledgerId == ledgerId && tx.kind == wanted
             && tx.includeInAnalysis != false && range.contains(tx.dayKey) {
-            let magnitude = tx.amountMinor == .min ? .max : abs(tx.amountMinor)
+            let magnitude = tx.baseMinor == .min ? .max : abs(tx.baseMinor)
             let old = sums[tx.categoryId] ?? (0, 0)
             sums[tx.categoryId] = (saturatingAdd(old.0, magnitude), old.1 + 1)
             total = saturatingAdd(total, magnitude)
