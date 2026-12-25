@@ -10,6 +10,8 @@ on:
 jobs:
   upload:
     runs-on: macos-15
+    permissions:
+      contents: write
     env:
       # 必要的 GitHub Secrets（見下方說明）
       DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
@@ -86,11 +88,35 @@ jobs:
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export"
 
+      - name: Name IPA and read version
+        run: |
+          VERSION="$(grep -m1 -A0 'CFBundleShortVersionString' project.yml | sed -E 's/.*"([^"]+)".*/\1/')"
+          BUILD="${{ github.run_number }}"
+          IPA_SRC="$RUNNER_TEMP/export/StrawMoneyBook2.ipa"
+          IPA_OUT="$RUNNER_TEMP/StrawMoneyBook2-${VERSION}-signed.ipa"
+          cp "$IPA_SRC" "$IPA_OUT"
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "APP_BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "IPA_OUT=$IPA_OUT" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release with signed IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ios-v${APP_VERSION}-b${APP_BUILD}"
+          # Notes = newest "## " section of RELEASE_NOTES.md
+          awk '/^## /{ if (n++) exit } n' RELEASE_NOTES.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" "$IPA_OUT" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "StrawMoneyBook2 ${APP_VERSION} (build ${APP_BUILD})" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+
       - name: Upload to App Store Connect (TestFlight)
         run: |
           mkdir -p "$HOME/.appstoreconnect/private_keys"
           echo "$ASC_KEY_P8_BASE64" | base64 --decode > "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
-          xcrun altool --upload-app -f "$RUNNER_TEMP/export/StrawMoneyBook2.ipa" -t ios \
+          xcrun altool --upload-app -f "$IPA_OUT" -t ios \
             --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
 
       - name: Clean up signing material
