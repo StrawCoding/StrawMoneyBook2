@@ -5,9 +5,21 @@ public struct ImportReport: Equatable {
     public var accounts = 0
     public var transactions = 0
     public var skipped = 0
+    public var loans = 0
+    public var holdings = 0
+    public var budgets = 0
+    public var jars = 0
+    public var subscriptions = 0
+    public var claims = 0
+    public var droppedClaimLines = 0
 
     public var summary: String {
-        "帳本 \(ledgers)、帳戶 \(accounts)、交易 \(transactions)" + (skipped > 0 ? "，略過 \(skipped)" : "")
+        let extras = [("借貸", loans), ("證券", holdings), ("預算", budgets), ("存錢筒", jars),
+                      ("訂閱", subscriptions), ("請款單", claims)]
+            .filter { $0.1 > 0 }.map { "、\($0.0) \($0.1)" }.joined()
+        return "帳本 \(ledgers)、帳戶 \(accounts)、交易 \(transactions)" + extras
+            + (skipped > 0 ? "，略過 \(skipped)" : "")
+            + (droppedClaimLines > 0 ? "，請款單中 \(droppedClaimLines) 筆手動或代收明細未匯入" : "")
     }
 }
 
@@ -263,6 +275,10 @@ extension LedgerBook {
                 defaultInAnalysis: flag(row, "default_include_in_analysis")))
         }
 
+        let smb = SMBTables(tables: tables, timeZone: timeZone)
+        let links = SMBLinks(smb)
+        var transactionIds: [String: String] = [:]
+
         // SMB stores a transfer as two legs sharing transfer_group_id.
         var legs: [String: [[String: Any]]] = [:]
         for row in rows("transactions") {
@@ -281,8 +297,10 @@ extension LedgerBook {
             let category = categoryIds[text(row, "category_id")] ?? ""
             let kind: TransactionKind = type == "expense" && !category.isEmpty ? .expense
                 : type == "income" && !category.isEmpty ? .income : .adjust
+            let newId = links.transactions[text(row, "id")] ?? UUID().uuidString
+            transactionIds[text(row, "id")] = newId
             append(Transaction(
-                id: UUID().uuidString, ledgerId: ledgerId, accountId: accountId, categoryId: kind == .adjust ? "" : category,
+                id: newId, ledgerId: ledgerId, accountId: accountId, categoryId: kind == .adjust ? "" : category,
                 kind: kind, amountMinor: amount, dayKey: dayKey, note: text(row, "note"), time: time,
                 includeInBudget: flag(row, "include_in_budget"), includeInAnalysis: flag(row, "include_in_analysis"),
                 isReimbursable: flag(row, "is_reimbursable")))
@@ -318,5 +336,9 @@ extension LedgerBook {
                 report.transactions += 1
             }
         }
+
+        importSMBExtras(smb, links: links, ledgerRow: ledgerRow, ledgerId: ledgerId, accounts: accountIds,
+                        categories: categoryIds, categoryGroups: categoryGroups, transactionIds: transactionIds,
+                        report: &report)
     }
 }

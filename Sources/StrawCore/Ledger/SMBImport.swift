@@ -1,0 +1,293 @@
+import Foundation
+
+// The parts of an SMB JSON backup beyond accounts, categories and transactions.
+// The cash rows are already imported as transactions, so records here never post money again.
+
+/// Rows of one SMB ledger.
+struct SMBTables {
+    let tables: [String: Any]
+    let timeZone: TimeZone
+
+    func rows(_ name: String) -> [[String: Any]] {
+        ((tables[name] as? [[String: Any]]) ?? []).filter { !($0["deleted_at"] is String) }
+    }
+    func text(_ row: [String: Any], _ key: String) -> String { row[key] as? String ?? "" }
+    func int(_ row: [String: Any], _ key: String) -> Int64? { (row[key] as? NSNumber)?.int64Value }
+    func number(_ row: [String: Any], _ key: String) -> Double? { (row[key] as? NSNumber)?.doubleValue }
+
+    /// Date-only values are kept as written; timestamps become local days.
+    func day(_ row: [String: Any], _ key: String) -> String? {
+        let value = text(row, key)
+        if value.count == 10, CivilDate(dayKey: value) != nil { return value }
+        return LedgerBook.localDayTime(value, timeZone: timeZone).0
+    }
+
+    func setting(_ key: String) -> Any? {
+        guard let row = rows("app_settings").first(where: { text($0, "key") == key }),
+              let data = text(row, "value_json").data(using: .utf8) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
+    }
+}
+
+/// New ids for SMB rows, chosen before the transactions are imported so that each
+/// cash row gets the id that editing or deleting its record expects.
+struct SMBLinks {
+    var loans: [String: String] = [:]
+    var loanPayments: [String: String] = [:]
+    var trades: [String: String] = [:]
+    var claims: [String: String] = [:]
+    var claimPayments: [String: String] = [:]
+    /// SMB transaction id → id to use here.
+    var transactions: [String: String] = [:]
+
+    init(_ smb: SMBTables) {
+        for row in smb.rows("loans") { loans[smb.text(row, "id")] = UUID().uuidString }
+        var paymentTransactions = Set<String>()
+        for row in smb.rows("loan_payments") {
+            let id = UUID().uuidString
+            loanPayments[smb.text(row, "id")] = id
+            for (column, prefix) in [("generated_tx_id", "pay-"), ("generated_interest_tx_id", "int-")] {
+                let old = smb.text(row, column)
+                guard !old.isEmpty else { continue }
+                transactions[old] = prefix + id
+                paymentTransactions.insert(old)
+            }
+        }
+        for row in smb.rows("transactions") {
+            guard smb.text(row, "origin_type") == "loan_payment",
+                  let loan = loans[smb.text(row, "external_ref_id")],
+                  !paymentTransactions.contains(smb.text(row, "id")),
+                  !transactions.values.contains("loan-\(loan)") else { continue }
+            transactions[smb.text(row, "id")] = "loan-\(loan)"
+        }
+        for row in smb.rows("security_transactions") {
+            let id = UUID().uuidString
+            trades[smb.text(row, "id")] = id
+            for (column, prefix) in [("cash_principal_tx_id", "trade-"), ("cash_pnl_tx_id", "pnl-")] {
+                let old = smb.text(row, column)
+                if !old.isEmpty { transactions[old] = prefix + id }
+            }
+        }
+        for row in smb.rows("reimbursements") { claims[smb.text(row, "id")] = UUID().uuidString }
+        for row in smb.rows("reimbursement_payments") {
+            guard let claim = claims[smb.text(row, "reimbursement_id")] else { continue }
+            let id = UUID().uuidString
+            claimPayments[smb.text(row, "id")] = id
+            let old = smb.text(row, "generated_tx_id")
+            if !old.isEmpty { transactions[old] = "claim-\(claim)-\(id)" }
+        }
+        for row in smb.rows("reimbursements") {
+            let old = smb.text(row, "paid_tx_id")
+            if !old.isEmpty, transactions[old] == nil, let claim = claims[smb.text(row, "id")] {
+                transactions[old] = "claim-\(claim)"
+            }
+        }
+    }
+}
+
+extension LedgerBook {
+    mutating func importSMBExtras(_ smb: SMBTables, links: SMBLinks, ledgerRow: [String: Any], ledgerId: String,
+                                  accounts accountIds: [String: String], categories categoryIds: [String: String],
+                                  categoryGroups: [String: String], transactionIds: [String: String],
+                                  report: inout ImportReport) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = smb.timeZone
+        let now = calendar.dateComponents([.year, .month, .day], from: Date())
+        let today = String(format: "%04d-%02d-%02d", now.year ?? 1970, now.month ?? 1, now.day ?? 1)
+
+        if smb.text(ledgerRow, "budget_period_mode") == "pay_cycle", let day = smb.int(ledgerRow, "budget_pay_day") {
+            try? setPayDay(Int(day), ledgerId: ledgerId)
+        }
+
+        // Loans
+        let people = Dictionary(smb.rows("counterparties").map { (smb.text($0, "id"), smb.text($0, "name")) },
+                                uniquingKeysWith: { a, _ in a })
+        let payments = Dictionary(grouping: smb.rows("loan_payments"), by: { smb.text($0, "loan_id") })
+        for row in smb.rows("loans") where smb.text(row, "status") != "void" {
+            let old = smb.text(row, "id")
+            guard let id = links.loans[old], let principal = smb.int(row, "principal_minor"), principal > 0,
+                  let day = smb.day(row, "start_date") else { report.skipped += 1; continue }
+            let paid: [LoanPayment] = (payments[old] ?? []).compactMap { p in
+                guard let paymentId = links.loanPayments[smb.text(p, "id")], let paidDay = smb.day(p, "paid_at") else { return nil }
+                let interest = abs(smb.int(p, "interest_component_minor") ?? 0)
+                let principalPart = smb.int(p, "principal_component_minor").map { abs($0) }
+                    ?? max(0, abs(smb.int(p, "amount_minor") ?? 0) - interest)
+                return LoanPayment(id: paymentId, dayKey: paidDay, accountId: accountIds[smb.text(p, "account_id")] ?? "",
+                                   principalMinor: principalPart, interestMinor: interest)
+            }.sorted { $0.dayKey < $1.dayKey }
+            // The booking account is the one on the imported opening row.
+            let account = transactions.first { $0.id == "loan-\(id)" }?.accountId ?? paid.first?.accountId
+                ?? accounts.first { $0.ledgerId == ledgerId }?.id ?? ""
+            let rule = (smb.text(row, "interest_rule_json").data(using: .utf8))
+                .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            let interest = (rule?["presetInterestMinor"] as? NSNumber)?.int64Value ?? 0
+            var loan = Loan(id: id, ledgerId: ledgerId, counterparty: people[smb.text(row, "counterparty_id")] ?? "未命名",
+                            isLend: smb.text(row, "direction") == "lend", principalMinor: principal, dayKey: day,
+                            accountId: account, note: smb.text(row, "note"), payments: paid,
+                            presetInterestMinor: interest > 0 ? interest : nil, dueDay: smb.day(row, "due_date"))
+            if smb.text(row, "status") == "settled", loan.remainingMinor > 0 { loan.closed = true }
+            loans = (loans ?? []) + [loan]
+            report.loans += 1
+        }
+
+        // Securities
+        let trades = Dictionary(grouping: smb.rows("security_transactions"), by: { smb.text($0, "security_id") })
+        for row in smb.rows("securities") {
+            let settlement = accountIds[smb.text(row, "settlement_account_id")]
+            let list: [SecurityTrade] = (trades[smb.text(row, "id")] ?? []).compactMap { t in
+                guard let id = links.trades[smb.text(t, "id")], let day = smb.day(t, "occurred_at") else { return nil }
+                return SecurityTrade(
+                    id: id, dayKey: day, isBuy: smb.text(t, "type") == "buy", quantity: smb.number(t, "quantity") ?? 0,
+                    priceMajor: (smb.number(t, "price_minor") ?? 0) / 100, feeMinor: smb.int(t, "fee_minor") ?? 0,
+                    accountId: accountIds[smb.text(t, "cash_account_id")] ?? settlement ?? "",
+                    isFunds: smb.text(t, "record_mode") == "funds",
+                    principalMinor: smb.int(t, "principal_minor"), proceedsMinor: smb.int(t, "proceeds_minor"),
+                    settleDay: smb.day(t, "settle_at"),
+                    statusRaw: TradeStatus(rawValue: smb.text(t, "settlement_status"))?.rawValue,
+                    sourceBuyId: links.trades[smb.text(t, "source_buy_tx_id")])
+            }.sorted { $0.dayKey < $1.dayKey }
+            let price = smb.number(row, "manual_price_minor").flatMap { $0 > 0 ? $0 / 100 : nil }
+            var holding = Holding(id: UUID().uuidString, ledgerId: ledgerId, symbol: smb.text(row, "symbol"),
+                                  name: smb.text(row, "name"), priceMajor: price,
+                                  priceDay: smb.day(row, "manual_price_at"), trades: list)
+            holding.assetClass = smb.text(row, "asset_class").isEmpty ? nil : smb.text(row, "asset_class")
+            holding.includeInAssets = smb.int(row, "include_in_assets").map { $0 != 0 }
+            holding.settlementAccountId = settlement
+            holdings = (holdings ?? []) + [holding]
+            report.holdings += 1
+        }
+
+        // Budgets
+        var groupMembers: [String: [String]] = [:]
+        for row in smb.rows("categories") {
+            if let id = categoryIds[smb.text(row, "id")] { groupMembers[smb.text(row, "group_id"), default: []].append(id) }
+        }
+        var periods: [String: String] = [:]
+        for row in smb.rows("budgets") {
+            let key = smb.text(row, "period_key")
+            periods[smb.text(row, "id")] = key.isEmpty ? smb.text(row, "month_key") : key
+        }
+        var containerMembers: [String: [String]] = [:]
+        for row in smb.rows("budget_items") {
+            guard let period = periods[smb.text(row, "budget_id")], let amount = smb.int(row, "amount_minor") else { continue }
+            let isGroup = smb.text(row, "scope_type") == "group"
+            let members = isGroup ? (groupMembers[smb.text(row, "category_group_id")] ?? [])
+                : [categoryIds[smb.text(row, "category_id")]].compactMap { $0 }
+            guard !members.isEmpty else { report.skipped += 1; continue }
+            let container = smb.text(row, "budget_container_id")
+            if !container.isEmpty {
+                containerMembers[container, default: []] += members
+                continue
+            }
+            let daily = smb.text(row, "amount_mode") == "daily_average"
+            let values = smb.text(row, "day_rule_values_json").data(using: .utf8)
+                .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [NSNumber] }?.map(\.intValue) ?? []
+            if isGroup {
+                // One amount shared by the whole group.
+                budgetPools = (budgetPools ?? []) + [BudgetPool(
+                    ledgerId: ledgerId, periodKey: period,
+                    name: categoryGroups[smb.text(row, "category_group_id")] ?? "群組預算",
+                    amountMinor: amount, isDaily: daily, categoryIds: members)]
+            } else {
+                budgetItems = (budgetItems ?? []) + [BudgetItem(
+                    ledgerId: ledgerId, periodKey: period, categoryId: members[0], amountMinor: amount, isDaily: daily,
+                    ruleUnit: DayRuleUnit(rawValue: smb.text(row, "day_rule_unit")), ruleValues: values)]
+            }
+            report.budgets += 1
+        }
+        for row in smb.rows("budget_containers") {
+            guard let period = periods[smb.text(row, "budget_id")],
+                  let members = containerMembers[smb.text(row, "id")] else { continue }
+            budgetPools = (budgetPools ?? []) + [BudgetPool(
+                ledgerId: ledgerId, periodKey: period, name: smb.text(row, "name"),
+                amountMinor: smb.int(row, "amount_minor") ?? 0,
+                isDaily: ["daily", "daily_average"].contains(smb.text(row, "period_mode")), categoryIds: members)]
+            report.budgets += 1
+        }
+
+        // Savings jars. Past auto-saves are already in the transactions.
+        for row in smb.rows("savings_jars") {
+            guard let accountId = accountIds[smb.text(row, "account_id")] else { continue }
+            let source = accountIds[smb.text(row, "auto_save_source_account_id")]
+            let amount = smb.int(row, "auto_save_amount_minor").flatMap { $0 > 0 ? $0 : nil }
+            var rule: Recurrence?
+            if source != nil, amount != nil, let start = smb.day(row, "auto_save_start_date") {
+                rule = Recurrence(startDay: start, intervalValue: Int(smb.int(row, "auto_save_interval_value") ?? 1),
+                                  unit: smb.text(row, "auto_save_interval_unit").isEmpty ? "month"
+                                      : smb.text(row, "auto_save_interval_unit"),
+                                  chargeDay: smb.int(row, "auto_save_charge_day").map(Int.init),
+                                  paused: smb.int(row, "auto_save_paused") == 1, doneThrough: today)
+            }
+            jars = (jars ?? []) + [SavingsJar(
+                id: accountId, ledgerId: ledgerId,
+                targetMinor: smb.int(row, "target_amount_minor").flatMap { $0 > 0 ? $0 : nil },
+                autoSourceAccountId: rule == nil ? nil : source, autoAmountMinor: rule == nil ? nil : amount, autoRule: rule)]
+            report.jars += 1
+        }
+
+        // Subscriptions
+        let stored = smb.setting("subscription_tracker.items")
+        for item in (stored as? [[String: Any]]) ?? [] {
+            let name = smb.text(item, "name")
+            guard !name.isEmpty, let account = accountIds[smb.text(item, "accountId")],
+                  let start = smb.day(item, "startDate") else { report.skipped += 1; continue }
+            let rule = Recurrence(startDay: start, intervalValue: Int(smb.int(item, "intervalValue") ?? 1),
+                                  unit: smb.text(item, "intervalUnit").isEmpty ? "month" : smb.text(item, "intervalUnit"),
+                                  chargeDay: smb.int(item, "chargeDay").map(Int.init),
+                                  paused: (item["paused"] as? NSNumber)?.boolValue ?? false, doneThrough: today)
+            subscriptions = (subscriptions ?? []) + [Subscription(
+                ledgerId: ledgerId, name: name, amountMinor: smb.int(item, "amountMinor") ?? 0, accountId: account,
+                categoryId: categoryIds[smb.text(item, "categoryId")] ?? "", note: smb.text(item, "note"), rule: rule)]
+            report.subscriptions += 1
+        }
+
+        // Add-on names and auto-fill rules
+        for item in (smb.setting("transaction.addon_templates") as? [[String: Any]]) ?? [] {
+            let name = smb.text(item, "label")
+            guard !name.isEmpty, !(addons ?? []).contains(where: { $0.ledgerId == ledgerId && $0.name == name })
+            else { continue }
+            addons = (addons ?? []) + [AddonTemplate(
+                id: UUID().uuidString, ledgerId: ledgerId, name: name, amountMinor: 0,
+                isMinus: smb.text(item, "defaultDirection") == "minus")]
+        }
+        for item in (smb.setting("ai_bookkeeping.auto_fill_rules") as? [[String: Any]]) ?? [] {
+            let keyword = smb.text(item, "keyword")
+            guard !keyword.isEmpty, let category = categoryIds[smb.text(item, "categoryId")] else { continue }
+            autoRules = (autoRules ?? []) + [AutoRule(
+                id: UUID().uuidString, ledgerId: ledgerId, keyword: keyword, categoryId: category,
+                accountId: accountIds[smb.text(item, "accountId")])]
+        }
+
+        // Claim sheets
+        let items = Dictionary(grouping: smb.rows("reimbursement_items"), by: { smb.text($0, "reimbursement_id") })
+        let claimPayments = Dictionary(grouping: smb.rows("reimbursement_payments"), by: { smb.text($0, "reimbursement_id") })
+        for row in smb.rows("reimbursements") {
+            let old = smb.text(row, "id")
+            guard let id = links.claims[old] else { continue }
+            var ids: [String] = []
+            for item in items[old] ?? [] {
+                // Manual lines and advances have no transaction and no place here yet.
+                if let tx = transactionIds[smb.text(item, "transaction_id")] { ids.append(tx) }
+                else { report.droppedClaimLines += 1 }
+            }
+            let paid: [ClaimPayment] = (claimPayments[old] ?? []).compactMap { p in
+                guard let paymentId = links.claimPayments[smb.text(p, "id")], let day = smb.day(p, "paid_at") else { return nil }
+                return ClaimPayment(id: paymentId, dayKey: day, accountId: accountIds[smb.text(p, "account_id")] ?? "",
+                                    amountMinor: abs(smb.int(p, "amount_minor") ?? 0))
+            }
+            var sheet = ClaimSheet(id: id, ledgerId: ledgerId, title: smb.text(row, "title"),
+                                   createdDay: smb.day(row, "created_at") ?? today, transactionIds: ids)
+            sheet.payments = paid.isEmpty ? nil : paid
+            let status = smb.text(row, "status")
+            if status == "paid" {
+                sheet.paidDay = smb.day(row, "paid_at") ?? paid.last?.dayKey ?? sheet.createdDay
+                sheet.paidAccountId = paid.last?.accountId
+                    ?? transactions.first { $0.id == "claim-\(id)" }?.accountId
+            } else {
+                sheet.status = status
+            }
+            claims = (claims ?? []) + [sheet]
+            report.claims += 1
+        }
+    }
+}
