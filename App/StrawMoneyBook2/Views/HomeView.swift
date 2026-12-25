@@ -5,7 +5,7 @@ import StrawCore
 struct HomeView: View {
     @EnvironmentObject private var store: BookStore
     @State private var showingAdd = false
-    private let range = DayKeys.currentMonthRange()
+    private var range: DayRange { store.currentPeriod() }
 
     var body: some View {
         NavigationView {
@@ -21,7 +21,7 @@ struct HomeView: View {
                     }
                     .padding(.vertical, 4)
                 } header: {
-                    Text(DayKeys.periodTitle())
+                    Text(DayKeys.title(for: range, payCycle: store.activePayDay != nil))
                 }
 
                 Section("交易") {

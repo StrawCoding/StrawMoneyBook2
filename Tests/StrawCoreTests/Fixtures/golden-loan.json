@@ -1,0 +1,262 @@
+[
+ {
+  "fn": "toLoanOpenPrincipalMinor",
+  "direction": "lend",
+  "amountMinor": 1,
+  "expected": {
+   "ok": -1
+  }
+ },
+ {
+  "fn": "toLoanOpenPrincipalMinor",
+  "direction": "lend",
+  "amountMinor": 100,
+  "expected": {
+   "ok": -100
+  }
+ },
+ {
+  "fn": "toLoanOpenPrincipalMinor",
+  "direction": "lend",
+  "amountMinor": 99999,
+  "expected": {
+   "ok": -99999
+  }
+ },
+ {
+  "fn": "toLoanOpenPrincipalMinor",
+  "direction": "lend",
+  "amountMinor": 0,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "toLoanOpenPrincipalMinor",
+  "direction": "lend",
+  "amountMinor": -5,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "toLoanOpenPrincipalMinor",
+  "direction": "lend",
+  "amountMinor": 1.5,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "toLoanRepaymentPrincipalMinor",
+  "direction": "lend",
+  "amountMinor": 30,
+  "expected": {
+   "ok": 30
+  }
+ },
+ {
+  "fn": "toLoanRepaymentInterestMinor",
+  "direction": "lend",
+  "amountMinor": 30,
+  "expected": {
+   "ok": 30
+  }
+ },
+ {
+  "fn": "toLoanRepaymentPrincipalMinor",
+  "direction": "lend",
+  "amountMinor": -30,
+  "expected": {
+   "ok": 30
+  }
+ },
+ {
+  "fn": "toLoanRepaymentInterestMinor",
+  "direction": "lend",
+  "amountMinor": -30,
+  "expected": {
+   "ok": 30
+  }
+ },
+ {
+  "fn": "toLoanRepaymentPrincipalMinor",
+  "direction": "lend",
+  "amountMinor": 2.5,
+  "expected": {
+   "ok": 3
+  }
+ },
+ {
+  "fn": "toLoanRepaymentInterestMinor",
+  "direction": "lend",
+  "amountMinor": 2.5,
+  "expected": {
+   "ok": 3
+  }
+ },
+ {
+  "fn": "toLoanRepaymentPrincipalMinor",
+  "direction": "lend",
+  "amountMinor": -2.5,
+  "expected": {
+   "ok": 2
+  }
+ },
+ {
+  "fn": "toLoanRepaymentInterestMinor",
+  "direction": "lend",
+  "amountMinor": -2.5,
+  "expected": {
+   "ok": 2
+  }
+ },
+ {
+  "fn": "toLoanOpenPrincipalMinor",
+  "direction": "borrow",
+  "amountMinor": 1,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "toLoanOpenPrincipalMinor",
+  "direction": "borrow",
+  "amountMinor": 100,
+  "expected": {
+   "ok": 100
+  }
+ },
+ {
+  "fn": "toLoanOpenPrincipalMinor",
+  "direction": "borrow",
+  "amountMinor": 99999,
+  "expected": {
+   "ok": 99999
+  }
+ },
+ {
+  "fn": "toLoanOpenPrincipalMinor",
+  "direction": "borrow",
+  "amountMinor": 0,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "toLoanOpenPrincipalMinor",
+  "direction": "borrow",
+  "amountMinor": -5,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "toLoanOpenPrincipalMinor",
+  "direction": "borrow",
+  "amountMinor": 1.5,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "toLoanRepaymentPrincipalMinor",
+  "direction": "borrow",
+  "amountMinor": 30,
+  "expected": {
+   "ok": -30
+  }
+ },
+ {
+  "fn": "toLoanRepaymentInterestMinor",
+  "direction": "borrow",
+  "amountMinor": 30,
+  "expected": {
+   "ok": -30
+  }
+ },
+ {
+  "fn": "toLoanRepaymentPrincipalMinor",
+  "direction": "borrow",
+  "amountMinor": -30,
+  "expected": {
+   "ok": -30
+  }
+ },
+ {
+  "fn": "toLoanRepaymentInterestMinor",
+  "direction": "borrow",
+  "amountMinor": -30,
+  "expected": {
+   "ok": -30
+  }
+ },
+ {
+  "fn": "toLoanRepaymentPrincipalMinor",
+  "direction": "borrow",
+  "amountMinor": 2.5,
+  "expected": {
+   "ok": -3
+  }
+ },
+ {
+  "fn": "toLoanRepaymentInterestMinor",
+  "direction": "borrow",
+  "amountMinor": 2.5,
+  "expected": {
+   "ok": -3
+  }
+ },
+ {
+  "fn": "toLoanRepaymentPrincipalMinor",
+  "direction": "borrow",
+  "amountMinor": -2.5,
+  "expected": {
+   "ok": -2
+  }
+ },
+ {
+  "fn": "toLoanRepaymentInterestMinor",
+  "direction": "borrow",
+  "amountMinor": -2.5,
+  "expected": {
+   "ok": -2
+  }
+ },
+ {
+  "fn": "shouldBlockLoanOverpayment",
+  "input": {
+   "presetInterestMinor": 0,
+   "nextPaidMinor": 500,
+   "targetTotalMinor": 400
+  },
+  "expected": false
+ },
+ {
+  "fn": "shouldBlockLoanOverpayment",
+  "input": {
+   "presetInterestMinor": 100,
+   "nextPaidMinor": 500,
+   "targetTotalMinor": 400
+  },
+  "expected": true
+ },
+ {
+  "fn": "shouldBlockLoanOverpayment",
+  "input": {
+   "presetInterestMinor": 100,
+   "nextPaidMinor": 400,
+   "targetTotalMinor": 400
+  },
+  "expected": false
+ },
+ {
+  "fn": "shouldBlockLoanOverpayment",
+  "input": {
+   "presetInterestMinor": 100,
+   "nextPaidMinor": 401,
+   "targetTotalMinor": 400
+  },
+  "expected": true
+ }
+]

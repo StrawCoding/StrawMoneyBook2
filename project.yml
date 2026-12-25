@@ -1,5 +1,4 @@
 # XcodeGen spec. Generate the Xcode project on a Mac: `brew install xcodegen && xcodegen generate`.
-# Not yet built or verified (created on Linux; no Xcode available here).
 name: StrawMoneyBook2
 options:
   bundleIdPrefix: com.strawcoding
@@ -27,3 +26,20 @@ targets:
     dependencies:
       - package: StrawCore
         product: StrawCore
+  StrawMoneyBook2UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: StrawMoneyBook2
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  StrawMoneyBook2:
+    build:
+      targets:
+        StrawMoneyBook2: all
+    test:
+      targets:
+        - StrawMoneyBook2UITests

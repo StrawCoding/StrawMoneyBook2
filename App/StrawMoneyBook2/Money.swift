@@ -30,8 +30,11 @@ enum DayKeys {
         return DayRange(period: period)!
     }
 
-    static func periodTitle() -> String {
-        let r = currentMonthRange()
-        return "\(r.start.year) 年 \(r.start.month) 月"
+    /// Calendar months read "2027 年 2 月"; pay cycles show their exact span.
+    static func title(for range: DayRange, payCycle: Bool) -> String {
+        if payCycle {
+            return "\(range.start.description) ~ \(range.end.description)"
+        }
+        return "\(range.start.year) 年 \(range.start.month) 月"
     }
 }

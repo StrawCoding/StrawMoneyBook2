@@ -11,7 +11,8 @@ StrawMoneyBook 的 iOS 原生重做版。與平台無關的記帳規則抽成 `S
 |---|---|
 | `Sources/StrawCore` | 純邏輯：金額、四則運算式、過帳符號、曆月／發薪週期、信用卡期間、日均預算、帳本資料模型 |
 | `Tests/StrawCoreTests` | 單元測試與黃金測試（`Fixtures/` 由 SMB 實際程式輸出） |
-| `App/StrawMoneyBook2` | SwiftUI App：首頁、帳戶、分類、新增交易 |
+| `App/StrawMoneyBook2` | SwiftUI App：首頁、帳戶、分類、新增交易、設定（發薪日） |
+| `UITests` | XCUITest 冒煙測試 |
 | `tools/export-golden.mjs` | 從 SMB 的 JavaScript 產生黃金資料 |
 | `docs/PLAN.md` | 計畫與進度 |
 
@@ -47,7 +48,7 @@ open StrawMoneyBook2.xcodeproj
 
 ## 尚未包含
 
-共同日池（`budget-pool-daily.js`）、借貸還款分配、報銷、存錢罐、訂閱、有價證券、分析報表、同步與備份。
+有價證券、報銷與請款、存錢罐、借貸還款分配、分析報表與 PDF、同步與備份、電子發票、銀行同步。真機驗證。
 
 ## 授權
 

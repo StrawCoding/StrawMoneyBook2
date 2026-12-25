@@ -19,11 +19,11 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build iOS app (simulator, unsigned)
+      - name: Build and run UI smoke tests (simulator, unsigned)
         run: |
           xcodebuild \
             -project StrawMoneyBook2.xcodeproj \
             -scheme StrawMoneyBook2 \
-            -destination 'generic/platform=iOS Simulator' \
+            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
             CODE_SIGNING_ALLOWED=NO \
-            build
+            test

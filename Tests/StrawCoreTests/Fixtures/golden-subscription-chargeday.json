@@ -1,0 +1,52 @@
+[
+ {
+  "input": null,
+  "fallback": "2027-02-10",
+  "expected": 10
+ },
+ {
+  "input": null,
+  "fallback": "2027-02-10",
+  "expected": 10
+ },
+ {
+  "input": 0,
+  "fallback": "2027-02-10",
+  "expected": 10
+ },
+ {
+  "input": 1,
+  "fallback": "2027-02-10",
+  "expected": 1
+ },
+ {
+  "input": 15,
+  "fallback": "2027-02-10",
+  "expected": 15
+ },
+ {
+  "input": 31,
+  "fallback": "2027-02-10",
+  "expected": 31
+ },
+ {
+  "input": 32,
+  "fallback": "2027-02-10",
+  "expected": 10
+ },
+ {
+  "input": -3,
+  "fallback": "2027-02-10",
+  "expected": 10
+ },
+ {
+  "input": "abc",
+  "fallback": "2027-02-10",
+  "expected": 10
+ },
+ {
+  "input": 7.9,
+  "fallback": "2027-02-10",
+  "expected": 7
+ }
+]

@@ -1,0 +1,1602 @@
+[
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-02-01",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-02-01",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8486
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-02-02",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-02-02",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8475
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-02-15",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-02-15",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8172
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-02-28",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-02-28",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-02-01",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-02-01",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8486
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-02-02",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-02-02",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8475
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-02-15",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-02-15",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8172
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-02-28",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-02-28",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-02-01",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 26800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-02-01",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 25843
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-02-02",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 26800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-02-02",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 25808
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-02-15",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 26800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-02-15",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 24886
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-02-28",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 26800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-02-28",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-02-01",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 28000
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-02-01",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 28000
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-02-02",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 27000
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-02-02",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 27000
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-02-15",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 14000
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-02-15",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 14000
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-02-28",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 1000
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-02-28",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 1000
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-02-01",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-02-01",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8486
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-02-02",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-02-02",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8475
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-02-15",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-02-15",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8172
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-02-28",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-02-28",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2028-02-01",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 29,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2028-02-01",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 29,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8497
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2028-02-02",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2028-02-02",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8486
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2028-02-15",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 15,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2028-02-15",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 15,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8214
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2028-02-29",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2028-02-29",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-save",
+  "dayKey": "2028-02-01",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 29,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-save",
+  "dayKey": "2028-02-01",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 29,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8497
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-save",
+  "dayKey": "2028-02-02",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-save",
+  "dayKey": "2028-02-02",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8486
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-save",
+  "dayKey": "2028-02-15",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 15,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-save",
+  "dayKey": "2028-02-15",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 15,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8214
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-save",
+  "dayKey": "2028-02-29",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "monthly-save",
+  "dayKey": "2028-02-29",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-roll",
+  "dayKey": "2028-02-01",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 29,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 27800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-roll",
+  "dayKey": "2028-02-01",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 29,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 26842
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-roll",
+  "dayKey": "2028-02-02",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 27800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-roll",
+  "dayKey": "2028-02-02",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 26808
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-roll",
+  "dayKey": "2028-02-15",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 15,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 27800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-roll",
+  "dayKey": "2028-02-15",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 15,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 25947
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-roll",
+  "dayKey": "2028-02-29",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 27800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-roll",
+  "dayKey": "2028-02-29",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-save",
+  "dayKey": "2028-02-01",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 29,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 29000
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-save",
+  "dayKey": "2028-02-01",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 29,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 29000
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-save",
+  "dayKey": "2028-02-02",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 28000
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-save",
+  "dayKey": "2028-02-02",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 28000
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-save",
+  "dayKey": "2028-02-15",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 15,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 15000
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-save",
+  "dayKey": "2028-02-15",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 15,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 15000
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-save",
+  "dayKey": "2028-02-29",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 1000
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "daily-save",
+  "dayKey": "2028-02-29",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 1000
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2028-02-01",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 29,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2028-02-01",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 29,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8497
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2028-02-02",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2028-02-02",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8486
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2028-02-15",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 15,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2028-02-15",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 15,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8214
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2028-02-29",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "cal-2028-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2028-02-29",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-02-25",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-02-25",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8486
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-02-26",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-02-26",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8475
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-03-11",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-03-11",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8172
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-03-24",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-03-24",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-02-25",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-02-25",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8486
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-02-26",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-02-26",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8475
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-03-11",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-03-11",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8172
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-03-24",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "monthly-save",
+  "dayKey": "2027-03-24",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-02-25",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 26800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-02-25",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 25843
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-02-26",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 26800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-02-26",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 25808
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-03-11",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 26800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-03-11",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 24886
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-03-24",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 26800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-roll",
+  "dayKey": "2027-03-24",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-02-25",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 28000
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-02-25",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 28000
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-02-26",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 27000
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-02-26",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 27000
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-03-11",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 14000
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-03-11",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 14000
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-03-24",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 1000
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "daily-save",
+  "dayKey": "2027-03-24",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 1000
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-02-25",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-02-25",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 28,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8486
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-02-26",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-02-26",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 27,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8475
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-03-11",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-03-11",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 14,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8172
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-03-24",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-02",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-03-24",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-12-25",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 31,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-12-25",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 31,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8517
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-12-26",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 30,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-roll",
+  "dayKey": "2027-12-26",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 30,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8507
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-roll",
+  "dayKey": "2028-01-09",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 16,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-roll",
+  "dayKey": "2028-01-09",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 16,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8250
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-roll",
+  "dayKey": "2028-01-24",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-roll",
+  "dayKey": "2028-01-24",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-save",
+  "dayKey": "2027-12-25",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 31,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-save",
+  "dayKey": "2027-12-25",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 31,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8517
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-save",
+  "dayKey": "2027-12-26",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 30,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-save",
+  "dayKey": "2027-12-26",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 30,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8507
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-save",
+  "dayKey": "2028-01-09",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 16,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-save",
+  "dayKey": "2028-01-09",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 16,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8250
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-save",
+  "dayKey": "2028-01-24",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "monthly-save",
+  "dayKey": "2028-01-24",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-roll",
+  "dayKey": "2027-12-25",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 31,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 29800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-roll",
+  "dayKey": "2027-12-25",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 31,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 28839
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-roll",
+  "dayKey": "2027-12-26",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 30,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 29800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-roll",
+  "dayKey": "2027-12-26",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 30,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 28807
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-roll",
+  "dayKey": "2028-01-09",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 16,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 29800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-roll",
+  "dayKey": "2028-01-09",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 16,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 27938
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-roll",
+  "dayKey": "2028-01-24",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 29800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-roll",
+  "dayKey": "2028-01-24",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-save",
+  "dayKey": "2027-12-25",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 31,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 31000
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-save",
+  "dayKey": "2027-12-25",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 31,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 31000
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-save",
+  "dayKey": "2027-12-26",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 30,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 30000
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-save",
+  "dayKey": "2027-12-26",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 30,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 30000
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-save",
+  "dayKey": "2028-01-09",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 16,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 16000
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-save",
+  "dayKey": "2028-01-09",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 16,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 16000
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-save",
+  "dayKey": "2028-01-24",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 1000
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "daily-save",
+  "dayKey": "2028-01-24",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 1000
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-12-25",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 31,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-12-25",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 31,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8517
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-12-26",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 30,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2027-12-26",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 30,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8507
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2028-01-09",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 16,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2028-01-09",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 16,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8250
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2028-01-24",
+  "includeReferenceDay": true,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 8800
+ },
+ {
+  "plabel": "pay-2027-12",
+  "clabel": "legacy-save-flag",
+  "dayKey": "2028-01-24",
+  "includeReferenceDay": false,
+  "remainingDaysInclusive": 1,
+  "spentPeriodMinor": 1500,
+  "spentOnDayMinor": 300,
+  "reservedMinor": 0
+ }
+]

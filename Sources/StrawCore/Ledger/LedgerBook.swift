@@ -14,6 +14,14 @@ public enum CategoryKind: String, Codable, Equatable {
 public struct Ledger: Codable, Equatable, Identifiable {
     public let id: String
     public var name: String
+    /// nil = calendar-month budget period; 1...31 = pay-cycle period starting on that day.
+    public var payDay: Int?
+
+    public init(id: String, name: String, payDay: Int? = nil) {
+        self.id = id
+        self.name = name
+        self.payDay = payDay
+    }
 }
 
 public struct Account: Codable, Equatable, Identifiable {
@@ -77,6 +85,7 @@ public enum LedgerBookError: Error, Equatable, CustomStringConvertible {
     case wrongLedger(String)
     case kindMismatch(category: CategoryKind, transaction: CategoryKind)
     case invalidDay(String)
+    case invalidPayDay(Int)
 
     public var description: String {
         switch self {
@@ -85,6 +94,7 @@ public enum LedgerBookError: Error, Equatable, CustomStringConvertible {
         case .wrongLedger(let what): return "\(what) 不屬於此帳本"
         case .kindMismatch(let c, let t): return "分類為\(c.rawValue)，不可用於\(t.rawValue)交易"
         case .invalidDay(let d): return "日期格式錯誤：\(d)"
+        case .invalidPayDay(let d): return "發薪日需介於 1 到 31，目前為 \(d)"
         }
     }
 }
@@ -128,6 +138,27 @@ public struct LedgerBook: Codable, Equatable {
         let category = LedgerCategory(id: id, ledgerId: ledgerId, name: try Self.cleanName(name), kind: kind)
         categories.append(category)
         return category
+    }
+
+    /// Sets the budget period mode for a ledger. Pass nil for calendar months.
+    public mutating func setPayDay(_ payDay: Int?, ledgerId: String) throws {
+        guard let index = ledgers.firstIndex(where: { $0.id == ledgerId }) else {
+            throw LedgerBookError.notFound("帳本")
+        }
+        if let day = payDay, !(1...31).contains(day) {
+            throw LedgerBookError.invalidPayDay(day)
+        }
+        ledgers[index].payDay = payDay
+    }
+
+    /// Budget period containing `today` for this ledger (calendar month, or pay cycle when set).
+    public func period(ledgerId: String, containing today: CivilDate) -> DayRange? {
+        guard let ledger = ledgers.first(where: { $0.id == ledgerId }) else { return nil }
+        if let payDay = ledger.payDay {
+            let period = PayCycle.period(containing: today, payDay: payDay)
+            return DayRange(start: CivilDate(dayKey: period.startDate)!, end: CivilDate(dayKey: period.endDate)!)
+        }
+        return DayRange(period: PayCycle.calendarMonth(year: today.year, month: today.month))
     }
 
     // MARK: - Transactions

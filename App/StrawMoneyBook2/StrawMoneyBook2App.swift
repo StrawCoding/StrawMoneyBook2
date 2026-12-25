@@ -13,6 +13,8 @@ struct StrawMoneyBook2App: App {
                     .tabItem { Label("帳戶", systemImage: "creditcard") }
                 CategoriesView()
                     .tabItem { Label("分類", systemImage: "tag") }
+                SettingsView()
+                    .tabItem { Label("設定", systemImage: "gearshape") }
             }
             .environmentObject(store)
         }

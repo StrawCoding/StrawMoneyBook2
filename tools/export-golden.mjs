@@ -203,3 +203,130 @@ for (const dayKey of ['2027-03-01', '2027-03-02', '2027-03-06', '2027-03-15', '2
     remainMinor: r.remainMinor, standaloneDailyBudgetMinor: r.standaloneDailyBudgetMinor })
 }
 write('golden-daily-metrics.json', daily_metric_cases)
+
+// ---------------------------------------------------------------------------
+// Batch 3: shared daily pool (monthly / daily containers) and loan posting signs.
+// ---------------------------------------------------------------------------
+const pool = await load('services/budget-pool-daily.js')
+const loanPolicy = await load('domain/posting/loan-posting-policy.js')
+const budgetPeriod = await load('services/budget-period.js')
+
+const periods = [
+  { label: 'cal-2027-02', period: budgetPeriod.resolveCalendarBudgetPeriod('2027-02') },
+  { label: 'cal-2028-02', period: budgetPeriod.resolveCalendarBudgetPeriod('2028-02') },
+  { label: 'pay-2027-02', period: budgetPeriod.resolvePayCycleBudgetPeriod('2027-03-01', 25) },
+  { label: 'pay-2027-12', period: budgetPeriod.resolvePayCycleBudgetPeriod('2027-12-31', 25) },
+]
+const containersForPool = [
+  { label: 'monthly-roll', container: { amount_minor: 10000, period_mode: 'monthly', surplus_mode: 'roll' } },
+  { label: 'monthly-save', container: { amount_minor: 10000, period_mode: 'monthly', surplus_mode: 'save' } },
+  { label: 'daily-roll', container: { amount_minor: 1000, period_mode: 'daily', surplus_mode: 'roll' } },
+  { label: 'daily-save', container: { amount_minor: 1000, period_mode: 'daily', surplus_mode: 'save' } },
+  { label: 'legacy-save-flag', container: { amount_minor: 10000, period_mode: 'monthly', budget_save_enabled: 1 } },
+]
+const pool_stats_cases = []
+const pool_reserved_cases = []
+for (const { label: plabel, period } of periods) {
+  const days = listDays(period.startDate, period.endDate)
+  const sampleDays = [days[0], days[1], days[Math.floor(days.length / 2)], days[days.length - 1]]
+  for (const { label: clabel, container } of containersForPool) {
+    for (const dayKey of sampleDays) {
+      for (const [spentPeriodMinor, spentOnDayMinor] of [[0, 0], [1500, 0], [1500, 300], [90000, 50], [500, 900]]) {
+        const s = pool.resolvePoolStatsForDate({ container, period, spentPeriodMinor, spentOnDayMinor, dayKey })
+        pool_stats_cases.push({ plabel, clabel, dayKey, spentPeriodMinor, spentOnDayMinor,
+          periodBudgetMinor: s.periodBudgetMinor, spentBeforeMinor: s.spentBeforeMinor,
+          remainingDays: s.remainingDays, todayAllowanceMinor: s.todayAllowanceMinor,
+          todayRemainMinor: s.todayRemainMinor, periodRemainMinor: s.periodRemainMinor,
+          isOver: s.isOver, isPeriodOver: s.isPeriodOver, surplusMode: s.surplusMode })
+      }
+    }
+    for (const dayKey of sampleDays) {
+      const remainingDaysInclusive = pool.resolvePoolRemainingDays(period, dayKey)
+      for (const includeReferenceDay of [true, false]) {
+        pool_reserved_cases.push({ plabel, clabel, dayKey, includeReferenceDay, remainingDaysInclusive,
+          spentPeriodMinor: 1500, spentOnDayMinor: 300,
+          reservedMinor: pool.resolvePoolReservedMinor({ container, period, spentPeriodMinor: 1500,
+            spentOnDayMinor: 300, remainingDaysInclusive, includeReferenceDay }) })
+      }
+    }
+  }
+}
+write('golden-pool-stats.json', pool_stats_cases)
+write('golden-pool-reserved.json', pool_reserved_cases)
+
+const loan_cases = []
+for (const direction of ['lend', 'borrow']) {
+  for (const p of [1, 100, 99999]) {
+    loan_cases.push({ fn: 'toLoanOpenPrincipalMinor', direction, amountMinor: p,
+      expected: run(() => loanPolicy.toLoanOpenPrincipalMinor(direction, p)) })
+  }
+  for (const p of [0, -5, 1.5]) {
+    loan_cases.push({ fn: 'toLoanOpenPrincipalMinor', direction, amountMinor: p,
+      expected: run(() => loanPolicy.toLoanOpenPrincipalMinor(direction, p)) })
+  }
+  for (const v of [30, -30, 2.5, -2.5]) {
+    loan_cases.push({ fn: 'toLoanRepaymentPrincipalMinor', direction, amountMinor: v,
+      expected: run(() => loanPolicy.toLoanRepaymentPrincipalMinor(direction, v)) })
+    loan_cases.push({ fn: 'toLoanRepaymentInterestMinor', direction, amountMinor: v,
+      expected: run(() => loanPolicy.toLoanRepaymentInterestMinor(direction, v)) })
+  }
+}
+for (const [presetInterestMinor, nextPaidMinor, targetTotalMinor] of [[0, 500, 400], [100, 500, 400], [100, 400, 400], [100, 401, 400]]) {
+  loan_cases.push({ fn: 'shouldBlockLoanOverpayment', input: { presetInterestMinor, nextPaidMinor, targetTotalMinor },
+    expected: loanPolicy.shouldBlockLoanOverpayment({ presetInterestMinor, nextPaidMinor, targetTotalMinor }) })
+}
+write('golden-loan.json', loan_cases)
+
+function listDays(start, end) {
+  const out = []
+  const s = new Date(start + 'T00:00:00Z')
+  const e = new Date(end + 'T00:00:00Z')
+  for (let d = s; d <= e; d = new Date(d.getTime() + 86400000)) out.push(d.toISOString().slice(0, 10))
+  return out
+}
+
+// ---------------------------------------------------------------------------
+// Batch 3b: subscription schedule (chained interval steps, next/list charge dates).
+// ---------------------------------------------------------------------------
+const sub = await load('utils/subscription-schedule.js')
+
+const chain_cases = []
+for (const base of ['2027-01-31', '2027-02-28', '2028-02-29', '2027-03-15', '2027-08-31']) {
+  for (const unit of ['month', 'year', 'day']) {
+    for (const value of [1, 2]) {
+      for (const chargeDay of [undefined, 31, 15]) {
+        const steps = []
+        let cur = base
+        for (let i = 0; i < 8; i++) {
+          cur = sub.addSubscriptionInterval(cur, value, unit, { chargeDay })
+          steps.push(cur)
+        }
+        chain_cases.push({ base, unit, value, chargeDay: chargeDay ?? null, steps })
+      }
+    }
+  }
+}
+write('golden-subscription-chain.json', chain_cases)
+
+const schedule_cases = []
+for (const startDate of ['2027-01-31', '2027-03-15']) {
+  for (const chargeDay of [undefined, 31]) {
+    for (const now of ['2027-02-27', '2027-02-28', '2027-06-30', '2028-03-01']) {
+      const item = { startDate, intervalValue: 1, intervalUnit: 'month', chargeDay, paused: false }
+      schedule_cases.push({
+        startDate, chargeDay: chargeDay ?? null, now,
+        next: sub.resolveSubscriptionNextChargeDate(item, now, { timeZone: 'Asia/Taipei' }),
+        list: sub.listSubscriptionChargeDatesThrough(item, now, { timeZone: 'Asia/Taipei' }),
+      })
+    }
+  }
+}
+schedule_cases.push({ startDate: '2027-01-01', chargeDay: null, now: '2027-12-01', paused: true,
+  list: sub.listSubscriptionChargeDatesThrough({ startDate: '2027-01-01', intervalValue: 1, intervalUnit: 'month', paused: true }, '2027-12-01', { timeZone: 'Asia/Taipei' }) })
+write('golden-subscription-schedule.json', schedule_cases)
+
+const chargeDayCases = []
+for (const v of [undefined, null, 0, 1, 15, 31, 32, -3, 'abc', 7.9]) {
+  chargeDayCases.push({ input: v ?? null, fallback: '2027-02-10', expected: sub.normalizeSubscriptionChargeDay(v, '2027-02-10') })
+}
+write('golden-subscription-chargeday.json', chargeDayCases)

@@ -84,7 +84,20 @@ final class BookStore: ObservableObject {
         mutate { try $0.deleteTransaction(id: id) }
     }
 
+    func setPayDay(_ day: Int?) -> Bool {
+        let ledgerId = activeLedgerId
+        return mutate { try $0.setPayDay(day, ledgerId: ledgerId) }
+    }
+
     func clearError() { lastError = nil }
+
+    /// Budget period containing today. Computed on every call so it rolls over at midnight and month end.
+    func currentPeriod(now: Date = Date()) -> DayRange {
+        let today = CivilDate(dayKey: DayKeys.key(for: now)) ?? CivilDate(year: 1970, month: 1, day: 1)
+        return book.period(ledgerId: activeLedgerId, containing: today) ?? DayKeys.currentMonthRange()
+    }
+
+    var activePayDay: Int? { book.ledgers.first { $0.id == activeLedgerId }?.payDay }
 
     // MARK: - Queries used by views
 
