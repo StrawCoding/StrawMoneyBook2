@@ -5,7 +5,9 @@ import StrawCore
 /// 備份與匯入匯出（SMB 設定的資料管理）。
 struct DataView: View {
     @EnvironmentObject private var store: BookStore
+    /// Kept apart from `showingPicker`: SwiftUI clears that one before delivering the file.
     @State private var picking: Source?
+    @State private var showingPicker = false
     @State private var shared: SharedFile?
     @State private var restoring: Data?
     @State private var message: String?
@@ -19,9 +21,12 @@ struct DataView: View {
 
     var body: some View {
         Form {
-            Section("備份") {
+            Section {
                 Button("匯出完整備份") { share("StrawMB-\(store.today.description).json", store.backupData()) }
-                Button("從完整備份還原") { picking = .restore }
+                Button("從完整備份還原") { pick(.restore) }
+                NavigationLink("WebDAV／SFTP") { RemoteBackupView() }
+            } footer: {
+                Text("匯出時選「儲存到檔案」可存到 iCloud Drive 或 Google Drive（需安裝 Google Drive App）；還原時也能從那裡選檔。")
             }
             Section("匯出") {
                 Button("匯出目前帳本 CSV") {
@@ -30,8 +35,8 @@ struct DataView: View {
                 }
             }
             Section {
-                Button("匯入 SMB 的 JSON 備份") { picking = .smb }
-                Button("匯入 CSV 到目前帳本") { picking = .csv }
+                Button("匯入 SMB 的 JSON 備份") { pick(.smb) }
+                Button("匯入 CSV 到目前帳本") { pick(.csv) }
             } header: {
                 Text("匯入")
             } footer: {
@@ -39,11 +44,9 @@ struct DataView: View {
             }
         }
         .navigationTitle("備份與匯入")
-        .fileImporter(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }),
+        .fileImporter(isPresented: $showingPicker,
                       allowedContentTypes: [.json, .commaSeparatedText, .plainText]) { result in
-            let source = picking
-            picking = nil
-            read(result, source)
+            read(result, picking)
         }
         .sheet(item: $shared) { ShareSheet(url: $0.url) }
         .confirmationDialog("還原會取代目前所有資料", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
@@ -55,6 +58,11 @@ struct DataView: View {
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("好", role: .cancel) {}
         }
+    }
+
+    private func pick(_ source: Source) {
+        picking = source
+        showingPicker = true
     }
 
     private func share(_ name: String, _ data: Data?) {

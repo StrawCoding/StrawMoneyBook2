@@ -8,6 +8,7 @@ final class BookStore: ObservableObject {
     @Published private(set) var book: LedgerBook
     @Published var activeLedgerId: String
     @Published var lastError: String?
+    let membership = Membership()
 
     /// Set when an existing file could not be loaded. Nothing is written while this is set.
     let loadFailure: String?
@@ -33,25 +34,41 @@ final class BookStore: ObservableObject {
             loadFailure = error.localizedDescription
             return
         }
-        var fresh = LedgerBook()
-        let ledger = try! fresh.addLedger(name: "個人")
-        _ = try! fresh.addAccount(ledgerId: ledger.id, name: "現金")
-        fresh.seedDefaults(ledgerId: ledger.id)
-        book = fresh
-        activeLedgerId = ledger.id
+        // First launch: nothing is written until the welcome steps finish.
+        book = LedgerBook()
+        activeLedgerId = ""
         loadFailure = nil
-        do { try LedgerFile.save(fresh, to: fileURL) }
-        catch { lastError = "儲存失敗：\(error.localizedDescription)" }
+    }
+
+    var needsSetup: Bool { book.ledgers.isEmpty }
+
+    /// The first ledger and account, with SMB's default categories and add-on items.
+    func completeSetup(ledger name: String, group: String, account: String, currency: String) -> Bool {
+        var newId = ""
+        let ok = mutate { book in
+            let ledger = try book.addLedger(name: name)
+            newId = ledger.id
+            var profile = AccountProfile(name: account, group: group.isEmpty ? "現金" : group)
+            profile.currency = currency
+            _ = try book.saveAccount(id: UUID().uuidString, ledgerId: ledger.id, profile: profile)
+            book.seedDefaults(ledgerId: ledger.id)
+        }
+        if ok { activeLedgerId = newId }
+        return ok
     }
 
     /// Runs a mutation on a copy and commits it only after it has been saved.
-    private func mutate(_ change: (inout LedgerBook) throws -> Void) -> Bool {
+    private func mutate(unlimited: Bool = false, _ change: (inout LedgerBook) throws -> Void) -> Bool {
         guard loadFailure == nil else { return false }
         var copy = book
         do {
             try change(&copy)
         } catch {
             lastError = error.localizedDescription
+            return false
+        }
+        if !unlimited && !membership.isMember, let feature = book.exceededLimit(by: copy) {
+            lastError = feature.limitMessage + "。可到「設定 → 會員權益」升級。"
             return false
         }
         do {
@@ -310,13 +327,15 @@ final class BookStore: ObservableObject {
 
     func importSMB(_ data: Data) -> ImportReport? {
         var report: ImportReport?
-        return mutate { report = try $0.importSMBBackup(data) } ? report : nil
+        guard mutate(unlimited: true, { report = try $0.importSMBBackup(data) }) else { return nil }
+        if activeLedgerId.isEmpty { activeLedgerId = book.ledgers.first?.id ?? "" }
+        return report
     }
 
     func importCSV(_ text: String) -> ImportReport? {
         var report: ImportReport?
         let ledgerId = activeLedgerId
-        return mutate { report = try $0.importCSV(text, ledgerId: ledgerId) } ? report : nil
+        return mutate(unlimited: true) { report = try $0.importCSV(text, ledgerId: ledgerId) } ? report : nil
     }
 
     func takeError() -> String {

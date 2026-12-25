@@ -4,6 +4,12 @@ final class SmokeTests: XCTestCase {
     func testTabsAndQuickAdd() {
         let app = XCUIApplication()
         app.launch()
+        // A fresh install goes through the welcome steps and the intro first.
+        if app.buttons["下一步"].waitForExistence(timeout: 10) {
+            app.buttons["下一步"].tap()
+            app.buttons["開始使用"].tap()
+            app.buttons["先開始使用"].tap()
+        }
         for tab in ["首頁", "分析", "資產", "功能", "設定"] {
             XCTAssertTrue(app.tabBars.buttons[tab].waitForExistence(timeout: 10), tab)
         }

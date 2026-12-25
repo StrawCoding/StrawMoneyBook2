@@ -15,6 +15,10 @@ struct TextEntryView: View {
                 Section {
                     TextEditor(text: $text).frame(minHeight: 110)
                     Button("辨識") {
+                        guard store.membership.useAI(today: store.today.description) else {
+                            message = MembershipFeature.aiBookkeeping.limitMessage + "。可到「設定 → 會員權益」升級。"
+                            return
+                        }
                         drafts = store.book.parseEntries(text, ledgerId: store.activeLedgerId, today: store.today)
                         message = drafts.isEmpty ? "沒有辨識到金額" : nil
                     }

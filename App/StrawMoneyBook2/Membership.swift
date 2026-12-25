@@ -1,0 +1,105 @@
+import Foundation
+import StoreKit
+import UIKit
+import StrawCore
+
+/// App Store membership (StoreKit 2). Entitlements are signed by Apple and checked on device.
+@MainActor
+final class Membership: ObservableObject {
+    static let monthlyId = "com.strawcoding.strawmoneybook2.monthly"
+    static let lifetimeId = "com.strawcoding.strawmoneybook2.lifetime"
+
+    enum Plan { case monthly, lifetime }
+
+    /// Cached so limits are right before StoreKit answers.
+    @Published private(set) var isMember = UserDefaults.standard.bool(forKey: "membership.member")
+    @Published private(set) var plan: Plan?
+    @Published private(set) var products: [Product] = []
+    @Published private(set) var trialEligible = false
+    @Published var message: String?
+    @Published private(set) var busy = false
+    private var updates: Task<Void, Never>?
+
+    init() {
+        updates = Task { [weak self] in
+            for await result in StoreKit.Transaction.updates {
+                if case .verified(let transaction) = result { await transaction.finish() }
+                await self?.refresh()
+            }
+        }
+        Task { await refresh(); await loadProducts() }
+    }
+
+    deinit { updates?.cancel() }
+
+    var monthly: Product? { products.first { $0.id == Self.monthlyId } }
+    var lifetime: Product? { products.first { $0.id == Self.lifetimeId } }
+
+    func refresh() async {
+        var found: Plan?
+        for await result in StoreKit.Transaction.currentEntitlements {
+            guard case .verified(let transaction) = result, transaction.revocationDate == nil else { continue }
+            if transaction.productID == Self.lifetimeId { found = .lifetime }
+            if transaction.productID == Self.monthlyId && found == nil { found = .monthly }
+        }
+        plan = found
+        isMember = found != nil
+        UserDefaults.standard.set(isMember, forKey: "membership.member")
+    }
+
+    func loadProducts() async {
+        do {
+            products = try await Product.products(for: [Self.monthlyId, Self.lifetimeId])
+            trialEligible = await monthly?.subscription?.isEligibleForIntroOffer ?? false
+        } catch {
+            message = "目前無法連線 App Store，請稍後再試"
+        }
+    }
+
+    func buy(_ product: Product) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            switch try await product.purchase() {
+            case .success(let result):
+                guard case .verified(let transaction) = result else { message = "訂閱失敗"; return }
+                await transaction.finish()
+                await refresh()
+                message = product.id == Self.lifetimeId ? "已開通永久會員" : "已開通 1 個月會員"
+            case .userCancelled: message = "你已取消購買"
+            case .pending: message = "購買等待核准中"
+            @unknown default: message = "訂閱失敗"
+            }
+        } catch {
+            message = "訂閱失敗：\(error.localizedDescription)"
+        }
+    }
+
+    func restore() async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await AppStore.sync()
+            await refresh()
+            message = isMember ? "已完成恢復購買" : "找不到可恢復的購買"
+        } catch {
+            message = "恢復購買失敗"
+        }
+    }
+
+    func redeemCode() { SKPaymentQueue.default().presentCodeRedemptionSheet() }
+
+    /// Counts one AI bookkeeping use; false when the free quota for today is gone.
+    func useAI(today: String) -> Bool {
+        if isMember { return true }
+        let defaults = UserDefaults.standard
+        let used = defaults.string(forKey: "ai.day") == today ? defaults.integer(forKey: "ai.used") : 0
+        guard used < MembershipFeature.aiBookkeeping.freeLimit else {
+            return false
+        }
+        defaults.set(today, forKey: "ai.day")
+        defaults.set(used + 1, forKey: "ai.used")
+        return true
+    }
+}

@@ -18,6 +18,9 @@ struct SettingsView: View {
                         ForEach(Theme.all) { Text($0.name).tag($0.id) }
                     }
                 }
+                Section("會員") {
+                    NavigationLink("會員權益") { MembershipView() }
+                }
                 Section("記帳") {
                     NavigationLink("帳本") { LedgersView() }
                     NavigationLink("分類") { CategoriesView() }

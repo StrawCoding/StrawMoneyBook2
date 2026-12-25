@@ -6,6 +6,7 @@ struct StrawMoneyBook2App: App {
     @StateObject private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("theme") private var themeID = Theme.defaultID
+    @AppStorage("intro.pending") private var introPending = false
 
     var body: some Scene {
         WindowGroup {
@@ -18,17 +19,23 @@ struct StrawMoneyBook2App: App {
                         Button("解鎖") { lock.unlock() }
                     }
                     .onAppear { if scenePhase == .active { lock.unlock() } }
+                } else if store.needsSetup {
+                    WelcomeView { introPending = true }
+                } else if introPending {
+                    IntroView { introPending = false }
                 } else {
                     tabs
                 }
             }
             .environmentObject(store)
+            .environmentObject(store.membership)
             .environment(\.theme, Theme.named(themeID))
             .accentColor(Theme.named(themeID).primary)
             .preferredColorScheme(Theme.named(themeID).dark ? .dark : .light)
             .onChange(of: scenePhase) { phase in
                 if phase == .active {
                     store.refreshToday()
+                    Task { await store.membership.refresh() }
                     lock.unlock()
                 } else if phase == .background {
                     Reminders.refresh(dues: store.cardDues)
