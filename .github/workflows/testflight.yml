@@ -6,7 +6,7 @@ on:
 
 jobs:
   upload:
-    runs-on: macos-15
+    runs-on: macos-26
     permissions:
       contents: write
     env:
@@ -111,6 +111,13 @@ jobs:
           echo "APP_BUILD=$BUILD" >> "$GITHUB_ENV"
           echo "IPA_OUT=$IPA_OUT" >> "$GITHUB_ENV"
 
+      - name: Upload to App Store Connect (TestFlight)
+        run: |
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          echo "$ASC_KEY_P8_BASE64" | base64 --decode > "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
+          xcrun altool --upload-app -f "$IPA_OUT" -t ios \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
       - name: Create GitHub Release with signed IPA
         env:
           GH_TOKEN: ${{ github.token }}
@@ -123,13 +130,6 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "StrawMoneyBook2 ${APP_VERSION}" \
             --notes-file "$RUNNER_TEMP/notes.md"
-
-      - name: Upload to App Store Connect (TestFlight)
-        run: |
-          mkdir -p "$HOME/.appstoreconnect/private_keys"
-          echo "$ASC_KEY_P8_BASE64" | base64 --decode > "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
-          xcrun altool --upload-app -f "$IPA_OUT" -t ios \
-            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
 
       - name: Clean up signing material
         if: always()
