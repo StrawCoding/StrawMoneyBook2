@@ -13,6 +13,8 @@ struct ClaimsView: View {
     @State private var addingAdvance = false
     @State private var paying: ClaimSheet?
     @State private var deleting: ClaimSheet?
+    @State private var editing: ClaimSheet?
+    @State private var report: DataView.SharedFile?
 
     var body: some View {
         let open = store.book.unclaimedExpenses(ledgerId: store.activeLedgerId)
@@ -92,6 +94,10 @@ struct ClaimsView: View {
                                         Button(step.1) { store.run { try $0.setClaimStatus(id: sheet.id, to: step.0) } }
                                     }
                                 }
+                                if ["draft", "rejected"].contains(sheet.status ?? "draft") && store.book.claimPaid(sheet) == 0 {
+                                    Button("編輯") { editing = sheet }
+                                }
+                                Button("PDF") { export(sheet) }
                                 Spacer()
                                 Button("刪除", role: .destructive) { deleting = sheet }
                             }
@@ -104,6 +110,8 @@ struct ClaimsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
             .sheet(item: $paying) { PayClaimForm(sheet: $0) }
+            .sheet(item: $editing) { ClaimEditForm(sheet: $0) }
+            .sheet(item: $report) { ShareSheet(url: $0.url) }
             .confirmationDialog("刪除請款單？支出會回到待請款，收款紀錄一併刪除。",
                                 isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible) {
@@ -111,6 +119,15 @@ struct ClaimsView: View {
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private func export(_ sheet: ClaimSheet) {
+        let ids = Set(sheet.transactionIds)
+        let expenses = store.book.transactions.filter { ids.contains($0.id) }.sorted { $0.dayKey < $1.dayKey }
+        let lines = expenses.map { ("\($0.dayKey) \(store.title(of: $0)) \($0.note)", MoneyFormat.text(abs($0.baseMinor))) }
+            + (sheet.lines ?? []).map { ($0.title, MoneyFormat.text($0.amountMinor)) }
+            + [("合計", MoneyFormat.text(store.book.claimTotal(sheet)))]
+        report = ReportPDF.write(title: sheet.title, lines: lines).map { DataView.SharedFile(url: $0) }
     }
 
     private func statusText(_ sheet: ClaimSheet) -> String {
@@ -199,6 +216,72 @@ struct AdvanceForm: View {
             AccountPicker(title: "入帳帳戶", selection: $accountId)
             DatePicker("日期", selection: $date, displayedComponents: .date)
             TextField("備註", text: $note)
+        }
+    }
+}
+
+struct ClaimEditForm: View {
+    let sheet: ClaimSheet
+
+    @EnvironmentObject private var store: BookStore
+    @State private var title = ""
+    @State private var picked: Set<String> = []
+    @State private var lines: [ClaimLine] = []
+    @State private var lineTitle = ""
+    @State private var lineAmount = ""
+    @State private var loaded = false
+
+    var body: some View {
+        let mine = Set(sheet.transactionIds)
+        let choices = store.book.transactions.filter { mine.contains($0.id) }
+            + store.book.unclaimedExpenses(ledgerId: sheet.ledgerId)
+        SheetForm(title: "編輯請款單", save: {
+            store.formResult(store.run {
+                try $0.updateClaim(id: sheet.id, title: title, transactionIds: Array(picked), lines: lines)
+            })
+        }) {
+            TextField("名稱", text: $title)
+                .onAppear {
+                    guard !loaded else { return }
+                    loaded = true
+                    title = sheet.title
+                    picked = mine
+                    lines = sheet.lines ?? []
+                }
+            ForEach(choices) { tx in
+                Button {
+                    if picked.contains(tx.id) { picked.remove(tx.id) } else { picked.insert(tx.id) }
+                } label: {
+                    HStack {
+                        Image(systemName: picked.contains(tx.id) ? "checkmark.circle.fill" : "circle")
+                        Text("\(tx.dayKey) \(store.title(of: tx))").foregroundColor(.primary)
+                        Spacer()
+                        Text(MoneyFormat.text(tx.amountMinor)).foregroundColor(.primary)
+                    }
+                }
+            }
+            ForEach(lines) { line in
+                HStack {
+                    Text(line.title)
+                    Spacer()
+                    Text(MoneyFormat.text(line.amountMinor))
+                    Button { lines.removeAll { $0.id == line.id } } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("移除明細")
+                }
+            }
+            HStack {
+                TextField("項目", text: $lineTitle)
+                TextField("金額", text: $lineAmount).keyboardType(.decimalPad).frame(width: 90)
+                Button("加入") {
+                    guard let value = positiveMinor(lineAmount) else { return }
+                    lines.append(ClaimLine(title: lineTitle, amountMinor: value))
+                    lineTitle = ""
+                    lineAmount = ""
+                }
+                .buttonStyle(.borderless)
+                .disabled(lineTitle.isEmpty || positiveMinor(lineAmount) == nil)
+            }
         }
     }
 }

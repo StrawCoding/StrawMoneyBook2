@@ -211,6 +211,7 @@ struct AccountManagementView: View {
     @EnvironmentObject private var store: BookStore
     @Environment(\.dismiss) private var dismiss
     @State private var adding = false
+    @State private var renaming: String?
 
     var body: some View {
         NavigationView {
@@ -224,6 +225,12 @@ struct AccountManagementView: View {
                                 ids.move(fromOffsets: from, toOffset: to)
                                 store.run { $0.reorderAccounts(ids) }
                             }
+                    }
+                }
+                let names = Array(Set(store.activeAccounts.compactMap(\.group))).sorted()
+                if !names.isEmpty {
+                    Section("群組名稱（點一下改名）") {
+                        ForEach(names, id: \.self) { name in Button(name) { renaming = name } }
                     }
                 }
                 if !store.archivedAccounts.isEmpty {
@@ -240,11 +247,29 @@ struct AccountManagementView: View {
                 }
             }
             .sheet(isPresented: $adding) { AccountForm(account: nil) }
+            .sheet(isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                GroupRenameForm(old: renaming ?? "")
+            }
         }
         .navigationViewStyle(.stack)
     }
 
     private func link(_ account: Account) -> some View {
         NavigationLink(destination: AccountDetailView(accountId: account.id)) { AccountRow(account: account) }
+    }
+}
+
+struct GroupRenameForm: View {
+    let old: String
+    @EnvironmentObject private var store: BookStore
+    @State private var name = ""
+
+    var body: some View {
+        SheetForm(title: "群組改名", save: {
+            let ledgerId = store.activeLedgerId
+            return store.formResult(store.run { try $0.renameAccountGroup(ledgerId: ledgerId, from: old, to: name) })
+        }) {
+            TextField("群組名稱", text: $name).onAppear { if name.isEmpty { name = old } }
+        }
     }
 }

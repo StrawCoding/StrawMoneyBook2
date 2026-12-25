@@ -15,6 +15,7 @@ struct SearchView: View {
     @State private var selected: Set<String> = []
     @State private var confirming = false
     @State private var message: String?
+    @State private var batchEditing = false
 
     var body: some View {
         let results = store.search(keyword,
@@ -82,6 +83,12 @@ struct SearchView: View {
                         }
                         .disabled(selected.isEmpty)
                         Spacer()
+                        Button("批次編輯") { batchEditing = true }
+                            .disabled(selected.isEmpty)
+                            .sheet(isPresented: $batchEditing) {
+                                BatchEditForm(ids: selected) { finish($0) }
+                            }
+                        Spacer()
                         Button("刪除 \(selected.count)", role: .destructive) { confirming = true }.disabled(selected.isEmpty)
                     }
                 }
@@ -100,5 +107,52 @@ struct SearchView: View {
     private func finish(_ skipped: Int?) {
         if let skipped, skipped > 0 { message = "有 \(skipped) 筆類型不符或由其他功能管理，未變更" }
         selected = []
+    }
+}
+
+/// 批次編輯: only the fields set here are changed.
+struct BatchEditForm: View {
+    let ids: Set<String>
+    let done: (Int) -> Void
+
+    @EnvironmentObject private var store: BookStore
+    @State private var reimbursable = 0
+    @State private var inBudget = 0
+    @State private var inAnalysis = 0
+    @State private var noteMode = 0
+    @State private var note = ""
+
+    var body: some View {
+        SheetForm(title: "批次編輯 \(ids.count) 筆", save: {
+            func flag(_ value: Int) -> Bool? { value == 0 ? nil : value == 1 }
+            let edit: NoteEdit? = noteMode == 1 ? .replace(note) : noteMode == 2 ? .append(note)
+                : noteMode == 3 ? .clear : nil
+            var skipped = 0
+            guard store.run({
+                skipped = $0.batchEdit(ids: ids, reimbursable: flag(reimbursable), inBudget: flag(inBudget),
+                                       inAnalysis: flag(inAnalysis), note: edit)
+            }) else { return store.takeError() }
+            done(skipped)
+            return nil
+        }) {
+            choice("可報銷", $reimbursable)
+            choice("計入預算", $inBudget)
+            choice("紀錄收支", $inAnalysis)
+            Picker("備註", selection: $noteMode) {
+                Text("不變").tag(0)
+                Text("取代").tag(1)
+                Text("附加在後").tag(2)
+                Text("清除").tag(3)
+            }
+            if noteMode == 1 || noteMode == 2 { TextField("備註內容", text: $note) }
+        }
+    }
+
+    private func choice(_ title: String, _ value: Binding<Int>) -> some View {
+        Picker(title, selection: value) {
+            Text("不變").tag(0)
+            Text("是").tag(1)
+            Text("否").tag(2)
+        }
     }
 }

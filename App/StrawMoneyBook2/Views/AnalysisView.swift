@@ -9,11 +9,17 @@ struct AnalysisView: View {
     @State private var picked: CivilDate?
     @State private var kind: CategoryKind = .expense
     @State private var report: DataView.SharedFile?
+    @State private var byAccount = false
 
     var body: some View {
         let anchor = picked ?? store.today
         let range = HomeFeed.range(mode, anchor: anchor, payDay: store.activePayDay)
-        let result = store.breakdown(kind: kind, range: range)
+        let result = byAccount
+            ? store.book.accountBreakdown(ledgerId: store.activeLedgerId, kind: kind, range: range)
+            : store.breakdown(kind: kind, range: range)
+        let income = store.breakdown(kind: .income, range: range).total
+        let expense = store.breakdown(kind: .expense, range: range).total
+        let name: (String) -> String = { byAccount ? store.name(ofAccount: $0) : store.name(ofCategory: $0) }
 
         NavigationView {
             ZStack {
@@ -39,12 +45,31 @@ struct AnalysisView: View {
                             Text("收入").tag(CategoryKind.income)
                         }
                         .pickerStyle(.segmented)
-                        Card { donut(result.total, result.shares) }
-                        ForEach(Array(result.shares.enumerated()), id: \.element.id) { index, share in
-                            NavigationLink(destination: CategoryDetailView(categoryId: share.categoryId, range: range)) {
-                                row(share, color(index))
+                        Card {
+                            HStack {
+                                figure("收入", income, theme.ok)
+                                figure("支出", expense, theme.danger)
+                                figure("結餘", income - expense, theme.text)
                             }
                         }
+                        Picker("分析對象", selection: $byAccount) {
+                            Text("依分類").tag(false)
+                            Text("依帳戶").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        Card { donut(result.total, result.shares) }
+                        ForEach(Array(result.shares.enumerated()), id: \.element.id) { index, share in
+                            if byAccount {
+                                row(share, color(index), name: name(share.categoryId),
+                                    icon: store.activeAccounts.first { $0.id == share.categoryId }.map(accountIcon) ?? "fa-wallet")
+                            } else {
+                                NavigationLink(destination: CategoryDetailView(categoryId: share.categoryId, range: range)) {
+                                    row(share, color(index), name: name(share.categoryId),
+                                        icon: store.icon(ofCategory: share.categoryId))
+                                }
+                            }
+                        }
+                        assetCards
                     }
                     .padding(16)
                 }
@@ -52,10 +77,27 @@ struct AnalysisView: View {
             .navigationTitle("分析")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                Button("CSV") {
+                    let rows = [["名稱", "筆數", "占比", "金額"]] + result.shares.map {
+                        [name($0.categoryId), String($0.count), String(format: "%.1f%%", $0.ratio * 100),
+                         String(format: "%.2f", Double($0.amountMinor) / 100)]
+                    }
+                    // Quoted, and a leading apostrophe keeps spreadsheets from running a name as a formula.
+                    let text = rows.map { row in
+                        row.map { cell in
+                            let safe = cell.first.map { "=+@\t\r".contains($0) } == true ? "'" + cell : cell
+                            return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+                        }.joined(separator: ",")
+                    }.joined(separator: "\r\n")
+                    let url = FileManager.default.temporaryDirectory.appendingPathComponent("StrawMB-analysis.csv")
+                    if (try? Data(("\u{FEFF}" + text).utf8).write(to: url, options: .atomic)) != nil {
+                        report = DataView.SharedFile(url: url)
+                    }
+                }
                 Button("PDF") {
                     let title = "\(kind == .expense ? "支出" : "收入")分析 \(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay))"
                     let lines = [("合計", MoneyFormat.text(result.total))] + result.shares.map {
-                        ("\(store.name(ofCategory: $0.categoryId))（\($0.count) 筆，\(String(format: "%.1f%%", $0.ratio * 100))）",
+                        ("\(name($0.categoryId))（\($0.count) 筆，\(String(format: "%.1f%%", $0.ratio * 100))）",
                          MoneyFormat.text($0.amountMinor))
                     }
                     report = ReportPDF.write(title: title, lines: lines).map { DataView.SharedFile(url: $0) }
@@ -108,12 +150,90 @@ struct AnalysisView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func row(_ share: CategoryShare, _ tint: Color) -> some View {
+    private func figure(_ title: String, _ minor: MinorAmount, _ tint: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(title).font(.caption).foregroundColor(theme.muted)
+            Text(MoneyFormat.text(minor)).foregroundColor(tint).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// 帳戶資產占比、信用卡與證券摘要 (current balances, not limited to the period).
+    @ViewBuilder
+    private var assetCards: some View {
+        let cash = store.activeAccounts.filter { $0.accountKind != .credit && $0.countsInAssets }
+            .map { ($0.name, store.baseBalance(of: $0)) }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
+        let total = cash.reduce(MinorAmount(0)) { $0 + $1.1 }
+        if total > 0 {
+            summary("帳戶資產占比", cash.map {
+                ($0.0, "\(String(format: "%.1f%%", Double($0.1) / Double(total) * 100))　\(MoneyFormat.text($0.1))")
+            })
+        }
+        let card = cardLines
+        if !card.isEmpty { summary("信用卡", card) }
+        let lines = securityLines
+        if !lines.isEmpty { summary("證券", lines) }
+    }
+
+    private var cardLines: [(String, String)] {
+        let cards: [Account] = store.activeAccounts.filter { $0.accountKind == .credit }
+        if cards.isEmpty { return [] }
+        var debt: MinorAmount = 0
+        var total = 0.0
+        var count = 0
+        for card in cards {
+            let balance: MinorAmount = store.baseBalance(of: card)
+            if balance < 0 { debt -= balance }
+            if let ratio: Double = store.cardStatus(card.id)?.utilization {
+                total += ratio
+                count += 1
+            }
+        }
+        var lines: [(String, String)] = [("總欠款", MoneyFormat.text(debt))]
+        if count > 0 {
+            let percent = Int((total / Double(count) * 100).rounded())
+            lines.append(("平均額度使用率", "\(percent)%"))
+        }
+        return lines
+    }
+
+    private var securityLines: [(String, String)] {
+        let positions: [SecurityPosition] = (store.book.holdings ?? [])
+            .filter { $0.ledgerId == store.activeLedgerId }
+            .map { $0.position(includeScheduled: false) }
+        if positions.isEmpty { return [] }
+        var invested: MinorAmount = 0, value: MinorAmount = 0, delta: MinorAmount = 0
+        for position in positions {
+            invested += position.investedMinor
+            value += position.displayValueMinor
+            delta += position.deltaMinor
+        }
+        return [("投入成本", MoneyFormat.text(invested)), ("目前價值", MoneyFormat.text(value)),
+                ("損益", MoneyFormat.text(delta))]
+    }
+
+    private func summary(_ title: String, _ lines: [(String, String)]) -> some View {
+        Card {
+            VStack(spacing: 8) {
+                Text(title).font(.headline).foregroundColor(theme.text).frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(lines.indices, id: \.self) { index in
+                    HStack {
+                        Text(lines[index].0).foregroundColor(theme.muted)
+                        Spacer()
+                        Text(lines[index].1).foregroundColor(theme.text).monospacedDigit()
+                    }
+                    .font(.subheadline)
+                }
+            }
+        }
+    }
+
+    private func row(_ share: CategoryShare, _ tint: Color, name: String, icon: String) -> some View {
         Card {
             HStack {
                 Circle().fill(tint).frame(width: 10, height: 10)
-                CategoryIcon(icon: store.icon(ofCategory: share.categoryId)).foregroundColor(tint).frame(width: 22)
-                Text(store.name(ofCategory: share.categoryId)).foregroundColor(theme.text)
+                CategoryIcon(icon: icon).foregroundColor(tint).frame(width: 22)
+                Text(name).foregroundColor(theme.text)
                 Text("\(share.count) 筆").font(.caption).foregroundColor(theme.muted)
                 Spacer()
                 Text(String(format: "%.1f%%", share.ratio * 100)).font(.footnote).foregroundColor(theme.muted)

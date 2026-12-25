@@ -53,8 +53,16 @@ struct CalendarView: View {
                                 }
                             }
                         }
-                        Text("\(day.description) 的交易").font(.headline).foregroundColor(theme.text)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack {
+                            Text("\(day.description) 的交易").font(.headline).foregroundColor(theme.text)
+                            Spacer()
+                            if let income = group?.incomeMinor, income > 0 {
+                                Text("+\(MoneyFormat.text(income))").foregroundColor(theme.ok)
+                            }
+                            if let expense = group?.expenseMinor, expense > 0 {
+                                Text("-\(MoneyFormat.text(expense))").foregroundColor(theme.danger)
+                            }
+                        }
                         if let group {
                             ForEach(group.items) { tx in
                                 Button { editing = tx } label: { TransactionCard(tx: tx) }
