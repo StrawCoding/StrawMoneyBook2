@@ -201,6 +201,8 @@ public struct LedgerBook: Codable, Equatable {
     public internal(set) var autoRules: [AutoRule]? = nil
     public internal(set) var rates: [String: Double]? = nil
     public internal(set) var securitiesCostMode: Bool? = nil
+    /// Carrier invoice numbers already booked.
+    public internal(set) var importedInvoices: [String]? = nil
     /// SMB `retroactiveMode == "delta"`: settled auto-saves follow later corrections.
     public internal(set) var budgetSaveFollowsChanges: Bool? = nil
 

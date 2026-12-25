@@ -952,4 +952,12 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 指定日期範圍|Choose a date range|期間を指定
 匯出 Excel|Export Excel|Excel を出力
 退款帳戶不可為存錢罐|A savings jar cannot receive refunds|貯金箱には返金できません
+電子發票|E-invoices|電子インボイス
+銀行同步（需要外部服務）|Bank sync (needs an external service)|銀行同期（外部サービスが必要）
+請在下方登入財政部電子發票平台，查詢「手機條碼發票」，查到的發票會列在按鈕上。|Sign in to the government e-invoice platform below and query your mobile barcode invoices; the button shows what was found.|下の政府電子インボイス基盤にログインし、携帯バーコードの請求を照会してください。見つかった件数がボタンに表示されます。
+匯入查到的發票（{0}）|Import found invoices ({0})|見つかった請求を取り込む（{0}）
+載具同步僅限會員使用|Carrier sync is for members|キャリア同期はメンバー限定です
+匯入發票|Import invoices|請求の取り込み
+請選擇發票|Choose invoices|請求を選んでください
+{0} · 已匯入|{0} · imported|{0} · 取り込み済み
 """#
