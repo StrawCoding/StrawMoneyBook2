@@ -106,12 +106,7 @@ struct HomeView: View {
     }
 
     private var budgetCard: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("預算簡表").font(.headline).foregroundColor(theme.text)
-                Text("預算功能尚未移植（第 2 批）").font(.footnote).foregroundColor(theme.muted)
-            }
-        }
+        BudgetSummaryCard(day: mode == .month ? anchor : store.today)
     }
 
     private func flowCard(_ summary: PeriodSummary) -> some View {

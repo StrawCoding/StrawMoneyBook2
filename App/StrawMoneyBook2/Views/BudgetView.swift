@@ -1,0 +1,257 @@
+import SwiftUI
+import StrawCore
+
+/// 首頁預算卡，依 SMB `HomeModernOverview.vue`：本期／當日可用、剩餘、已用比例、進度條。
+struct BudgetSummaryCard: View {
+    let day: CivilDate
+
+    @EnvironmentObject private var store: BookStore
+    @Environment(\.theme) private var theme
+    @State private var daily = false
+    @State private var showing = false
+
+    var body: some View {
+        let overview = store.budgetOverview(containing: day)
+        let today = store.todayBudget
+        let budget = daily ? today.plannedMinor : overview.budgetMinor
+        let spent = daily ? today.spentOnDayMinor : overview.spentMinor
+        let remain = daily ? today.remainMinor : overview.remainMinor
+        let ratio = budget > 0 ? Double(spent) / Double(budget) : 0
+
+        Card {
+            VStack(spacing: 8) {
+                HStack {
+                    Picker("預算範圍", selection: $daily) {
+                        Text("本期").tag(false)
+                        Text("當日可用").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 180)
+                    Spacer()
+                    Button("查看") { showing = true }.foregroundColor(theme.primary)
+                }
+                Text(MoneyFormat.text(remain))
+                    .font(.system(size: 30, weight: .bold))
+                    .foregroundColor(remain < 0 ? theme.danger : theme.text)
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                Text("剩餘 · 已用 \(Int((ratio * 100).rounded()))%").font(.footnote).foregroundColor(theme.muted)
+                BudgetBar(ratio: ratio)
+                HStack {
+                    Text("預算 \(MoneyFormat.text(budget))")
+                    Spacer()
+                    Text("已用 \(MoneyFormat.text(spent))")
+                }
+                .font(.footnote).foregroundColor(theme.muted).monospacedDigit()
+            }
+        }
+        .sheet(isPresented: $showing) { BudgetView() }
+    }
+}
+
+struct BudgetBar: View {
+    let ratio: Double
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(theme.muted.opacity(0.25))
+                Capsule().fill(ratio > 1 ? theme.danger : theme.primary)
+                    .frame(width: geo.size.width * CGFloat(min(1, max(0, ratio))))
+            }
+        }
+        .frame(height: 8)
+    }
+}
+
+/// 預算，依 SMB `budgeting.vue` 的分類預算（共享額度池尚未移植）。
+struct BudgetView: View {
+    @EnvironmentObject private var store: BookStore
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @State private var picked: CivilDate?
+    @State private var adding = false
+    @State private var editing: BudgetItem?
+
+    var body: some View {
+        let day = picked ?? store.today
+        let period = store.budgetPeriod(containing: day)
+        let overview = store.budgetOverview(containing: day)
+        let previous = store.budgetPeriod(containing: period.range.start.adding(days: -1))
+
+        NavigationView {
+            ZStack {
+                theme.bg.ignoresSafeArea()
+                ScrollView {
+                    VStack(spacing: 12) {
+                        HStack {
+                            step("chevron.left", "上一期", period.range.start.adding(days: -1))
+                            Spacer()
+                            Text(HomeFeed.title(.month, anchor: day, payDay: store.activePayDay))
+                                .fontWeight(.semibold).foregroundColor(theme.text)
+                            Spacer()
+                            step("chevron.right", "下一期", period.range.end.adding(days: 1))
+                        }
+                        Card {
+                            VStack(spacing: 6) {
+                                Text(MoneyFormat.text(overview.remainMinor))
+                                    .font(.system(size: 30, weight: .bold))
+                                    .foregroundColor(overview.isOver ? theme.danger : theme.text)
+                                Text("剩餘").font(.footnote).foregroundColor(theme.muted)
+                                BudgetBar(ratio: overview.usedRatio)
+                                HStack {
+                                    Text("預算 \(MoneyFormat.text(overview.budgetMinor))")
+                                    Spacer()
+                                    Text("已用 \(MoneyFormat.text(overview.spentMinor))")
+                                }
+                                .font(.footnote).foregroundColor(theme.muted)
+                            }
+                        }
+                        ForEach(overview.rows) { row in
+                            Button { editing = row.item } label: { itemCard(row) }
+                        }
+                        if overview.rows.isEmpty {
+                            Text("這一期還沒有預算").foregroundColor(theme.muted)
+                        }
+                        if !store.book.budgetItems(ledgerId: store.activeLedgerId, periodKey: previous.key).isEmpty {
+                            Button("沿用上期預算") { store.copyBudget(from: previous.key, to: period.key) }
+                        }
+                        Text("共享額度池尚未移植").font(.caption).foregroundColor(theme.muted)
+                    }
+                    .padding(16)
+                }
+            }
+            .navigationTitle("預算")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("新增預算")
+                }
+            }
+            .sheet(isPresented: $adding) { BudgetForm(periodKey: period.key, item: nil) }
+            .sheet(item: $editing) { BudgetForm(periodKey: $0.periodKey, item: $0) }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func step(_ icon: String, _ label: String, _ target: CivilDate) -> some View {
+        Button { picked = target } label: { Image(systemName: icon).frame(width: 44, height: 32) }
+            .accessibilityLabel(label)
+    }
+
+    private func itemCard(_ row: BudgetRow) -> some View {
+        Card {
+            VStack(spacing: 6) {
+                HStack {
+                    Label(store.name(ofCategory: row.item.categoryId), systemImage: store.icon(ofCategory: row.item.categoryId))
+                        .foregroundColor(theme.text)
+                    if row.item.isDaily { Text("日均").font(.caption2).foregroundColor(theme.primary) }
+                    Spacer()
+                    Text("剩 \(MoneyFormat.text(row.remainMinor))")
+                        .foregroundColor(row.remainMinor < 0 ? theme.danger : theme.text).monospacedDigit()
+                }
+                BudgetBar(ratio: row.usedRatio)
+                HStack {
+                    Text("預算 \(MoneyFormat.text(row.budgetMinor))")
+                    Spacer()
+                    Text("已用 \(MoneyFormat.text(row.spentMinor))")
+                }
+                .font(.caption).foregroundColor(theme.muted)
+            }
+        }
+    }
+}
+
+struct BudgetForm: View {
+    let periodKey: String
+    let item: BudgetItem?
+
+    @EnvironmentObject private var store: BookStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var categoryId = ""
+    @State private var amount = ""
+    @State private var isDaily = false
+    @State private var unit: DayRuleUnit = .weekday
+    @State private var values: Set<Int> = []
+    @State private var formError: String?
+    @State private var loaded = false
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section {
+                    Picker("分類", selection: $categoryId) {
+                        Text("請選擇").tag("")
+                        ForEach(store.categories(kind: .expense)) { Text($0.name).tag($0.id) }
+                    }
+                    Picker("金額方式", selection: $isDaily) {
+                        Text("固定金額").tag(false)
+                        Text("日均").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    TextField(isDaily ? "每日金額" : "本期金額", text: $amount).keyboardType(.decimalPad)
+                }
+                if isDaily {
+                    Section("適用日期") {
+                        Picker("規則", selection: $unit) {
+                            Text("依星期").tag(DayRuleUnit.weekday)
+                            Text("依日期").tag(DayRuleUnit.monthday)
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: unit) { _ in values = [] }
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 7), spacing: 6) {
+                            ForEach(1...(unit == .weekday ? 7 : 31), id: \.self) { value in
+                                Text(unit == .weekday ? ["一", "二", "三", "四", "五", "六", "日"][value - 1] : "\(value)")
+                                    .frame(maxWidth: .infinity, minHeight: 32)
+                                    .background(Circle().fill(values.contains(value) ? Color.accentColor.opacity(0.35) : Color.clear))
+                                    .onTapGesture {
+                                        if values.contains(value) { values.remove(value) } else { values.insert(value) }
+                                    }
+                            }
+                        }
+                    }
+                }
+                if let item {
+                    Button("刪除預算", role: .destructive) {
+                        if store.deleteBudgetItem(id: item.id) { dismiss() }
+                    }
+                }
+                if let formError { Text(formError).foregroundColor(.red) }
+            }
+            .navigationTitle(item == nil ? "新增預算" : "編輯預算")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("儲存", action: save) }
+            }
+            .onAppear {
+                guard !loaded else { return }
+                loaded = true
+                guard let item else { return }
+                categoryId = item.categoryId
+                amount = String(format: "%.2f", Double(item.amountMinor) / 100)
+                isDaily = item.isDaily
+                unit = item.ruleUnit ?? .weekday
+                // Set after `unit` so its change handler does not wipe the selection.
+                DispatchQueue.main.async { values = Set(item.ruleValues) }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func save() {
+        guard !categoryId.isEmpty else { formError = "請選擇分類"; return }
+        guard let major = Double(amount.trimmingCharacters(in: .whitespaces)),
+              let minor = try? MoneyScale.minor(fromMajor: major) else { formError = "金額格式錯誤"; return }
+        let saved = BudgetItem(id: item?.id ?? UUID().uuidString, ledgerId: store.activeLedgerId, periodKey: periodKey,
+                               categoryId: categoryId, amountMinor: minor, isDaily: isDaily,
+                               ruleUnit: isDaily ? unit : nil, ruleValues: isDaily ? values.sorted() : [])
+        if store.saveBudgetItem(saved) {
+            dismiss()
+        } else {
+            formError = store.lastError
+            store.clearError()
+        }
+    }
+}

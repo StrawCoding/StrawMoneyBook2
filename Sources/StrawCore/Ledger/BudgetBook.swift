@@ -1,0 +1,179 @@
+import Foundation
+
+/// How a daily-average item picks its days (SMB `day_rule_unit`).
+public enum DayRuleUnit: String, Codable, Equatable, CaseIterable {
+    case weekday, monthday
+}
+
+/// One category budget inside one period (SMB `budget_items`, scope "category").
+public struct BudgetItem: Codable, Equatable, Identifiable {
+    public let id: String
+    public let ledgerId: String
+    public var periodKey: String
+    public var categoryId: String
+    /// Fixed: the whole period. Daily: per matching day.
+    public var amountMinor: MinorAmount
+    public var isDaily: Bool
+    public var ruleUnit: DayRuleUnit?
+    /// weekday: 1 = Monday ... 7 = Sunday. monthday: 1...31.
+    public var ruleValues: [Int]
+
+    public init(id: String = UUID().uuidString, ledgerId: String, periodKey: String, categoryId: String,
+                amountMinor: MinorAmount, isDaily: Bool = false, ruleUnit: DayRuleUnit? = nil, ruleValues: [Int] = []) {
+        self.id = id
+        self.ledgerId = ledgerId
+        self.periodKey = periodKey
+        self.categoryId = categoryId
+        self.amountMinor = amountMinor
+        self.isDaily = isDaily
+        self.ruleUnit = ruleUnit
+        self.ruleValues = ruleValues
+    }
+
+    public var rule: DailyBudgetRule {
+        guard isDaily, let unit = ruleUnit else { return .none }
+        return DailyBudgetRule.make(unit: unit.rawValue, values: ruleValues.map(Double.init))
+    }
+
+    /// SMB `resolveBudgetItemForPeriod`: daily amounts are multiplied by the matching days in the period.
+    public func resolvedMinor(in range: DayRange) -> MinorAmount {
+        guard isDaily else { return max(0, amountMinor) }
+        var day = range.start
+        var count: MinorAmount = 0
+        while day <= range.end {
+            if DailyBudget.isActive(rule: rule, on: day) { count += 1 }
+            day = day.adding(days: 1)
+        }
+        let (value, overflow) = max(0, amountMinor).multipliedReportingOverflow(by: count)
+        return overflow ? .max : value
+    }
+}
+
+public struct BudgetRow: Equatable, Identifiable {
+    public let item: BudgetItem
+    public let budgetMinor: MinorAmount
+    public let spentMinor: MinorAmount
+    public var remainMinor: MinorAmount { saturatingAdd(budgetMinor, -max(-MinorAmount.max, spentMinor)) }
+    public var usedRatio: Double { BudgetOverview.ratio(spentMinor, budgetMinor) }
+    public var id: String { item.id }
+}
+
+public struct BudgetOverview: Equatable {
+    public let rows: [BudgetRow]
+    public let budgetMinor: MinorAmount
+    public let spentMinor: MinorAmount
+    public var remainMinor: MinorAmount { saturatingAdd(budgetMinor, -max(-MinorAmount.max, spentMinor)) }
+    public var usedRatio: Double { Self.ratio(spentMinor, budgetMinor) }
+    public var isOver: Bool { spentMinor > budgetMinor }
+
+    static func ratio(_ spent: MinorAmount, _ budget: MinorAmount) -> Double {
+        budget > 0 ? Double(spent) / Double(budget) : 0
+    }
+}
+
+extension LedgerBook {
+    public static func periodKey(containing day: CivilDate, payDay: Int?) -> String {
+        payDay.map { PayCycle.period(containing: day, payDay: $0).key }
+            ?? PayCycle.calendarMonth(year: day.year, month: day.month).key
+    }
+
+    public func budgetItems(ledgerId: String, periodKey: String) -> [BudgetItem] {
+        (budgetItems ?? []).filter { $0.ledgerId == ledgerId && $0.periodKey == periodKey }
+    }
+
+    /// Creates or replaces an item. One item per category per period.
+    public mutating func saveBudgetItem(_ item: BudgetItem) throws {
+        guard ledgers.contains(where: { $0.id == item.ledgerId }) else { throw LedgerBookError.notFound("帳本") }
+        guard categories.contains(where: { $0.id == item.categoryId && $0.ledgerId == item.ledgerId && $0.kind == .expense })
+        else { throw LedgerBookError.notFound("支出分類") }
+        guard item.amountMinor > 0 else { throw StrawCoreError("預算金額必須大於 0") }
+        guard item.amountMinor <= Self.maxAmountMinor else { throw LedgerBookError.amountTooLarge }
+        if item.isDaily && (item.rule == .none || item.rule == .weekday([]) || item.rule == .monthday([])) {
+            throw StrawCoreError("請選擇日均的日期")
+        }
+        var list = budgetItems ?? []
+        guard !list.contains(where: { $0.id != item.id && $0.ledgerId == item.ledgerId
+            && $0.periodKey == item.periodKey && $0.categoryId == item.categoryId })
+        else { throw StrawCoreError("這個分類本期已經有預算") }
+        if let index = list.firstIndex(where: { $0.id == item.id }) { list[index] = item } else { list.append(item) }
+        budgetItems = list
+    }
+
+    public mutating func deleteBudgetItem(id: String) {
+        budgetItems = (budgetItems ?? []).filter { $0.id != id }
+    }
+
+    /// Copies categories that the target period does not budget yet. Returns how many were added.
+    @discardableResult
+    public mutating func copyBudget(ledgerId: String, from source: String, to target: String) -> Int {
+        let existing = Set(budgetItems(ledgerId: ledgerId, periodKey: target).map(\.categoryId))
+        let copies = budgetItems(ledgerId: ledgerId, periodKey: source)
+            .filter { !existing.contains($0.categoryId) }
+            .map { BudgetItem(ledgerId: ledgerId, periodKey: target, categoryId: $0.categoryId,
+                              amountMinor: $0.amountMinor, isDaily: $0.isDaily,
+                              ruleUnit: $0.ruleUnit, ruleValues: $0.ruleValues) }
+        budgetItems = (budgetItems ?? []) + copies
+        return copies.count
+    }
+
+    /// Spent = expenses flagged for the budget, as positive amounts, per category.
+    private func budgetSpent(ledgerId: String, in range: DayRange) -> [String: MinorAmount] {
+        var spent: [String: MinorAmount] = [:]
+        for tx in transactions where tx.ledgerId == ledgerId && tx.kind == .expense
+            && tx.includeInBudget != false && range.contains(tx.dayKey) {
+            spent[tx.categoryId] = saturatingAdd(spent[tx.categoryId] ?? 0, tx.amountMinor == .min ? .max : -tx.amountMinor)
+        }
+        return spent
+    }
+
+    public func budgetOverview(ledgerId: String, periodKey: String, range: DayRange) -> BudgetOverview {
+        let spent = budgetSpent(ledgerId: ledgerId, in: range)
+        let rows = budgetItems(ledgerId: ledgerId, periodKey: periodKey).map {
+            BudgetRow(item: $0, budgetMinor: $0.resolvedMinor(in: range), spentMinor: spent[$0.categoryId] ?? 0)
+        }
+        return BudgetOverview(
+            rows: rows,
+            budgetMinor: rows.reduce(0) { saturatingAdd($0, $1.budgetMinor) },
+            spentMinor: rows.reduce(0) { saturatingAdd($0, $1.spentMinor) })
+    }
+
+    /// "當日可用": daily-average items active on `day` (SMB `resolveHomeDailyBudgetMetricsForDay`).
+    public func dailyBudget(ledgerId: String, periodKey: String, day: CivilDate) -> DailyBudget.DayMetrics {
+        let spent = budgetSpent(ledgerId: ledgerId, in: DayRange(start: day, end: day))
+        return DailyBudget.metrics(
+            day: day,
+            items: budgetItems(ledgerId: ledgerId, periodKey: periodKey)
+                .map { DailyBudget.Item(categoryId: $0.categoryId, amountMinor: $0.amountMinor, rule: $0.rule) },
+            spentRows: spent.map { DailyBudget.SpentRow(categoryId: $0.key, day: day, spentMinor: $0.value) })
+    }
+}
+
+public struct CategoryShare: Equatable, Identifiable {
+    public let categoryId: String
+    public let amountMinor: MinorAmount
+    public let count: Int
+    public let ratio: Double
+    public var id: String { categoryId }
+}
+
+extension LedgerBook {
+    /// Analysis by category, largest first. Only entries flagged "紀錄收支" are counted.
+    public func breakdown(ledgerId: String, kind: CategoryKind, range: DayRange) -> (total: MinorAmount, shares: [CategoryShare]) {
+        let wanted: TransactionKind = kind == .income ? .income : .expense
+        var sums: [String: (MinorAmount, Int)] = [:]
+        var total: MinorAmount = 0
+        for tx in transactions where tx.ledgerId == ledgerId && tx.kind == wanted
+            && tx.includeInAnalysis != false && range.contains(tx.dayKey) {
+            let magnitude = tx.amountMinor == .min ? .max : abs(tx.amountMinor)
+            let old = sums[tx.categoryId] ?? (0, 0)
+            sums[tx.categoryId] = (saturatingAdd(old.0, magnitude), old.1 + 1)
+            total = saturatingAdd(total, magnitude)
+        }
+        let shares = sums.map {
+            CategoryShare(categoryId: $0.key, amountMinor: $0.value.0, count: $0.value.1,
+                          ratio: total > 0 ? Double($0.value.0) / Double(total) : 0)
+        }
+        .sorted { ($0.amountMinor, $1.categoryId) > ($1.amountMinor, $0.categoryId) }
+        return (total, shares)
+    }
+}

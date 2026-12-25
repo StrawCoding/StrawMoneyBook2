@@ -7,12 +7,11 @@ struct RootTabs: View {
         TabView {
             HomeView()
                 .tabItem { Label("首頁", systemImage: "house.fill") }
-            NotPortedView(title: "分析", items: ["收支分析圖表", "分類明細", "PDF 報表"])
+            AnalysisView()
                 .tabItem { Label("分析", systemImage: "chart.pie.fill") }
             AccountsView()
                 .tabItem { Label("資產", systemImage: "wallet.pass.fill") }
-            NotPortedView(title: "功能", items: ["預算", "信用卡", "訂閱", "借貸", "報銷",
-                                                "請款單", "存錢筒", "證券", "AI 記帳", "電子發票"])
+            FeaturesView()
                 .tabItem { Label("功能", systemImage: "square.grid.2x2.fill") }
             SettingsView()
                 .tabItem { Label("設定", systemImage: "gearshape.fill") }
@@ -20,19 +19,29 @@ struct RootTabs: View {
     }
 }
 
-/// Honest placeholder: lists what SMB has on this tab that SMB2 does not have yet.
-struct NotPortedView: View {
-    let title: String
-    let items: [String]
+/// SMB `FeatureListPage.vue`: ported modules open, the rest are listed as missing.
+struct FeaturesView: View {
+    @State private var showingBudget = false
+    @State private var showingCalendar = false
+    @State private var showingSearch = false
+    private let missing = ["信用卡", "訂閱", "借貸", "報銷", "請款單", "存錢筒", "證券", "AI 記帳", "電子發票"]
 
     var body: some View {
         NavigationView {
             List {
+                Section {
+                    Button { showingBudget = true } label: { Label("預算", systemImage: "chart.bar.fill") }
+                        .sheet(isPresented: $showingBudget) { BudgetView() }
+                    Button { showingCalendar = true } label: { Label("交易日曆", systemImage: "calendar") }
+                        .sheet(isPresented: $showingCalendar) { CalendarView() }
+                    Button { showingSearch = true } label: { Label("搜尋交易", systemImage: "magnifyingglass") }
+                        .sheet(isPresented: $showingSearch) { SearchView() }
+                }
                 Section("尚未移植") {
-                    ForEach(items, id: \.self) { Text($0).foregroundColor(.secondary) }
+                    ForEach(missing, id: \.self) { Text($0).foregroundColor(.secondary) }
                 }
             }
-            .navigationTitle(title)
+            .navigationTitle("功能")
         }
         .navigationViewStyle(.stack)
     }

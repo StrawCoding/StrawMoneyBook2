@@ -159,7 +159,38 @@ final class BookStore: ObservableObject {
 
     var activePayDay: Int? { book.ledgers.first { $0.id == activeLedgerId }?.payDay }
 
+    @discardableResult
+    func saveBudgetItem(_ item: BudgetItem) -> Bool {
+        mutate { try $0.saveBudgetItem(item) }
+    }
+
+    @discardableResult
+    func deleteBudgetItem(id: String) -> Bool {
+        mutate { $0.deleteBudgetItem(id: id) }
+    }
+
+    @discardableResult
+    func copyBudget(from source: String, to target: String) -> Bool {
+        let ledgerId = activeLedgerId
+        return mutate { _ = $0.copyBudget(ledgerId: ledgerId, from: source, to: target) }
+    }
+
     // MARK: - Queries used by views
+
+    func budgetPeriod(containing day: CivilDate) -> (key: String, range: DayRange) {
+        (LedgerBook.periodKey(containing: day, payDay: activePayDay),
+         HomeFeed.range(.month, anchor: day, payDay: activePayDay))
+    }
+    func budgetOverview(containing day: CivilDate) -> BudgetOverview {
+        let period = budgetPeriod(containing: day)
+        return book.budgetOverview(ledgerId: activeLedgerId, periodKey: period.key, range: period.range)
+    }
+    var todayBudget: DailyBudget.DayMetrics {
+        book.dailyBudget(ledgerId: activeLedgerId, periodKey: budgetPeriod(containing: today).key, day: today)
+    }
+    func breakdown(kind: CategoryKind, range: DayRange) -> (total: MinorAmount, shares: [CategoryShare]) {
+        book.breakdown(ledgerId: activeLedgerId, kind: kind, range: range)
+    }
 
     var activeAccounts: [Account] { book.accounts(ledgerId: activeLedgerId).filter { !$0.isArchived } }
     var archivedAccounts: [Account] { book.accounts(ledgerId: activeLedgerId).filter { $0.isArchived } }

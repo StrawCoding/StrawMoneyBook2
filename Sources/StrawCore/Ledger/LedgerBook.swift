@@ -158,7 +158,7 @@ public enum LedgerBookError: Error, Equatable, CustomStringConvertible, Localize
 
 /// The whole local data set. Pure value type: UI and storage live outside StrawCore.
 public struct LedgerBook: Codable, Equatable {
-    public static let currentVersion = 2
+    public static let currentVersion = 3
     /// Largest single amount: 100,000,000,000.00.
     public static let maxAmountMinor: MinorAmount = 10_000_000_000_000
 
@@ -167,6 +167,8 @@ public struct LedgerBook: Codable, Equatable {
     public private(set) var accounts: [Account] = []
     public private(set) var categories: [LedgerCategory] = []
     public private(set) var transactions: [Transaction] = []
+    /// Optional so files written by older builds still load. Changed only through `BudgetBook.swift`.
+    public internal(set) var budgetItems: [BudgetItem]? = nil
 
     public init() {}
 
