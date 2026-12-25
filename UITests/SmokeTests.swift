@@ -1,20 +1,17 @@
 import XCTest
 
-/// Smoke test: the three main tabs exist and the floating add button opens the add sheet.
 final class SmokeTests: XCTestCase {
-
-    func testTabsAndAddSheet() {
+    func testTabsAndQuickAdd() {
         let app = XCUIApplication()
         app.launch()
-
-        XCTAssertTrue(app.tabBars.buttons["首頁"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.tabBars.buttons["帳戶"].exists)
-        XCTAssertTrue(app.tabBars.buttons["分類"].exists)
-        XCTAssertTrue(app.tabBars.buttons["設定"].exists)
-
-        app.buttons["新增交易"].tap()
-        XCTAssertTrue(app.navigationBars["新增交易"].waitForExistence(timeout: 5))
+        for tab in ["首頁", "分析", "資產", "功能", "設定"] {
+            XCTAssertTrue(app.tabBars.buttons[tab].waitForExistence(timeout: 10), tab)
+        }
+        app.buttons["home-fab"].tap()
+        XCTAssertTrue(app.navigationBars["快速新增"].waitForExistence(timeout: 5))
+        for key in ["1", "2", "0", "+", "3", "5"] { app.buttons["key-\(key)"].tap() }
+        XCTAssertEqual(app.staticTexts["amount-display"].label, "120+35")
         app.buttons["取消"].tap()
-        XCTAssertTrue(app.tabBars.buttons["首頁"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["home-fab"].waitForExistence(timeout: 5))
     }
 }

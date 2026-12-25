@@ -1,86 +1,248 @@
 import SwiftUI
 import StrawCore
 
-/// 首頁：本月收支摘要、交易流，右下角浮動新增按鈕（SMB 規則：FAB 不可刪）。
+/// 首頁，版面依 SMB `views/home.vue`：標題列、帳本切換、期間列、預算卡、收支卡、交易紀錄、浮動快速新增。
 struct HomeView: View {
     @EnvironmentObject private var store: BookStore
+    @Environment(\.theme) private var theme
+
+    @State private var mode: HomeFilterMode = .month
+    /// nil follows today, so the period rolls over at midnight.
+    @State private var picked: CivilDate?
+    @State private var typeFilter: TransactionKind?
+    @State private var showingPeriod = false
     @State private var showingAdd = false
-    private var range: DayRange { store.currentPeriod() }
+    @State private var editing: StrawCore.Transaction?
+
+    private var anchor: CivilDate { picked ?? store.today }
+    private var range: DayRange { HomeFeed.range(mode, anchor: anchor, payDay: store.activePayDay) }
+
+    var body: some View {
+        let rows = store.transactions(in: range)
+        let summary = store.summary(in: range)
+        let visible = rows.filter { typeFilter == nil || $0.kind == typeFilter }
+
+        ZStack(alignment: .bottomTrailing) {
+            theme.bg.ignoresSafeArea()
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    header
+                    periodChrome
+                    budgetCard
+                    flowCard(summary)
+                    feed(visible)
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 90)
+            }
+            Button("+ 快速新增") { showingAdd = true }
+                .font(.system(size: 14, weight: .bold))
+                .foregroundColor(theme.onPrimary)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(Capsule().fill(theme.primary))
+                .padding(20)
+                .accessibilityIdentifier("home-fab")
+        }
+        .sheet(isPresented: $showingAdd) { EntryView() }
+        .sheet(item: $editing) { EntryView(editing: $0) }
+        .sheet(isPresented: $showingPeriod) {
+            PeriodSheet(mode: $mode, picked: $picked, today: store.today)
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("首頁").font(.system(size: 28, weight: .bold)).foregroundColor(theme.text)
+                Spacer()
+                Menu {
+                    ForEach(store.book.ledgers) { ledger in
+                        Button(ledger.name) { store.activeLedgerId = ledger.id }
+                    }
+                } label: {
+                    Label(store.activeLedgerName, systemImage: "book.closed")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(theme.button))
+                        .foregroundColor(theme.text)
+                }
+            }
+            Text("今天過得怎樣").font(.system(size: 13)).foregroundColor(theme.muted)
+        }
+        .padding(.top, 8)
+    }
+
+    private var periodChrome: some View {
+        HStack {
+            stepButton("chevron.left", "上一期", -1)
+            Spacer()
+            Button {
+                showingPeriod = true
+            } label: {
+                HStack(spacing: 6) {
+                    Text(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay)).fontWeight(.semibold)
+                    Image(systemName: "chevron.down").font(.caption)
+                }
+                .foregroundColor(theme.text)
+            }
+            .accessibilityIdentifier("home-period-title")
+            Spacer()
+            stepButton("chevron.right", "下一期", 1)
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func stepButton(_ icon: String, _ label: String, _ direction: Int) -> some View {
+        Button {
+            picked = HomeFeed.step(mode, anchor: anchor, payDay: store.activePayDay, by: direction)
+        } label: {
+            Image(systemName: icon).frame(width: 44, height: 36).foregroundColor(theme.primary)
+        }
+        .disabled(mode == .all)
+        .opacity(mode == .all ? 0.3 : 1)
+        .accessibilityLabel(label)
+    }
+
+    private var budgetCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("預算簡表").font(.headline).foregroundColor(theme.text)
+                Text("預算功能尚未移植（第 2 批）").font(.footnote).foregroundColor(theme.muted)
+            }
+        }
+    }
+
+    private func flowCard(_ summary: PeriodSummary) -> some View {
+        Card {
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    flowChip(.income, "收入", summary.incomeMinor, theme.ok)
+                    flowChip(.expense, "支出", summary.expenseMinor, theme.danger)
+                }
+                HStack {
+                    Text("資產").foregroundColor(theme.muted)
+                    Spacer()
+                    Text(MoneyFormat.text(summary.netMinor)).foregroundColor(theme.text).monospacedDigit()
+                }
+                .font(.subheadline)
+            }
+        }
+    }
+
+    private func flowChip(_ kind: TransactionKind, _ title: String, _ minor: MinorAmount, _ color: Color) -> some View {
+        Button {
+            typeFilter = typeFilter == kind ? nil : kind
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.caption).foregroundColor(theme.muted)
+                Text(MoneyFormat.text(minor)).font(.title3.weight(.bold)).foregroundColor(color)
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 16).fill(color.opacity(0.12)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(color, lineWidth: typeFilter == kind ? 2 : 0))
+        }
+        .accessibilityAddTraits(typeFilter == kind ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private func feed(_ rows: [StrawCore.Transaction]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("交易紀錄").font(.title3.weight(.bold)).foregroundColor(theme.text)
+            Text("\(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay)) 共 \(rows.count) 筆")
+                .font(.footnote).foregroundColor(theme.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 4)
+
+        if rows.isEmpty {
+            Card {
+                VStack(spacing: 10) {
+                    Text("目前還沒有符合範圍的交易，先快速新增第一筆紀錄。")
+                        .font(.footnote).foregroundColor(theme.muted).multilineTextAlignment(.center)
+                    Button("立即記帳") { showingAdd = true }.foregroundColor(theme.primary)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        ForEach(HomeFeed.groups(rows)) { group in
+            Card {
+                VStack(spacing: 10) {
+                    HStack {
+                        Text(group.dayKey).font(.subheadline.weight(.semibold)).foregroundColor(theme.text)
+                        Spacer()
+                        Text("收 \(MoneyFormat.text(group.incomeMinor))").foregroundColor(theme.ok)
+                        Text("支 \(MoneyFormat.text(group.expenseMinor))").foregroundColor(theme.danger)
+                    }
+                    .font(.caption)
+                    ForEach(group.items) { tx in
+                        Button { editing = tx } label: { row(tx) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ tx: StrawCore.Transaction) -> some View {
+        let isTransfer = tx.kind == .transfer
+        let title = isTransfer ? "轉帳" : store.name(ofCategory: tx.categoryId)
+        let account = isTransfer
+            ? "\(store.name(ofAccount: tx.accountId)) → \(store.name(ofAccount: tx.peerAccountId ?? ""))"
+            : store.name(ofAccount: tx.accountId)
+        return HStack(spacing: 12) {
+            Image(systemName: isTransfer ? "arrow.left.arrow.right" : store.icon(ofCategory: tx.categoryId))
+                .foregroundColor(theme.primary)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(theme.primary.opacity(0.14)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundColor(theme.text)
+                Text([tx.time, tx.note.isEmpty ? account : tx.note].compactMap { $0 }.joined(separator: "  "))
+                    .font(.caption).foregroundColor(theme.muted).lineLimit(1)
+            }
+            Spacer()
+            Text(MoneyFormat.text(tx.amountMinor, signed: !isTransfer))
+                .foregroundColor(isTransfer ? theme.muted : (tx.amountMinor < 0 ? theme.danger : theme.ok))
+                .monospacedDigit()
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// 期間選擇：全部／年／月／日 加上「回到本期」。
+private struct PeriodSheet: View {
+    @Binding var mode: HomeFilterMode
+    @Binding var picked: CivilDate?
+    let today: CivilDate
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationView {
-            let summary = store.summary(in: range)
-            List {
-                Section {
-                    HStack {
-                        stat("收入", summary.incomeMinor, color: .green)
-                        Spacer()
-                        stat("支出", -summary.expenseMinor, color: .red)
-                        Spacer()
-                        stat("結餘", summary.netMinor, color: .primary)
-                    }
-                    .padding(.vertical, 4)
-                } header: {
-                    Text(DayKeys.title(for: range, payCycle: store.activePayDay != nil))
+            Form {
+                Picker("查看範圍", selection: $mode) {
+                    Text("全部").tag(HomeFilterMode.all)
+                    Text("年").tag(HomeFilterMode.year)
+                    Text("月").tag(HomeFilterMode.month)
+                    Text("日").tag(HomeFilterMode.day)
                 }
-
-                Section("交易") {
-                    let rows = store.transactions(in: range)
-                    if rows.isEmpty {
-                        Text("本月尚無交易").foregroundStyle(.secondary)
-                    }
-                    ForEach(rows) { tx in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(store.name(ofCategory: tx.categoryId))
-                                Text("\(tx.dayKey) · \(store.name(ofAccount: tx.accountId))")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(MoneyFormat.text(tx.amountMinor, signed: true))
-                                .foregroundStyle(tx.amountMinor < 0 ? .red : .green)
-                                .monospacedDigit()
-                        }
-                        .swipeActions {
-                            Button(role: .destructive) {
-                                store.deleteTransaction(id: tx.id)
-                            } label: {
-                                Label("刪除", systemImage: "trash")
-                            }
-                        }
+                .pickerStyle(.segmented)
+                if mode != .all {
+                    DatePicker("日期", selection: Binding(
+                        get: { DayKeys.date(for: picked ?? today) },
+                        set: { picked = CivilDate(dayKey: DayKeys.key(for: $0)) }
+                    ), displayedComponents: .date)
+                    Button(mode == .year ? "今年" : mode == .month ? "本月" : "今天") {
+                        picked = nil
+                        dismiss()
                     }
                 }
             }
-            .navigationTitle("StrawMoneyBook2")
-            .overlay(alignment: .bottomTrailing) {
-                Button {
-                    showingAdd = true
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.title2.bold())
-                        .foregroundColor(.white)
-                        .frame(width: 56, height: 56)
-                        .background(Circle().fill(Color.accentColor))
-                        .shadow(radius: 4, y: 2)
-                }
-                .accessibilityLabel("新增交易")
-                .padding(20)
-            }
-            .sheet(isPresented: $showingAdd) {
-                AddTransactionView()
-            }
+            .navigationTitle("調整期間")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }
         .navigationViewStyle(.stack)
-    }
-
-    private func stat(_ title: String, _ minor: MinorAmount, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(MoneyFormat.text(minor, signed: false))
-                .font(.headline)
-                .foregroundStyle(color)
-                .monospacedDigit()
-        }
     }
 }

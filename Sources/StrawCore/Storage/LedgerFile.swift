@@ -42,6 +42,8 @@ public enum LedgerFile {
 
     public static func save(_ book: LedgerBook, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(book).write(to: url, options: .atomic)
+        var current = book
+        current.version = LedgerBook.currentVersion
+        try JSONEncoder().encode(current).write(to: url, options: .atomic)
     }
 }

@@ -35,15 +35,26 @@ final class BookStore: ObservableObject {
         var fresh = LedgerBook()
         let ledger = try! fresh.addLedger(name: "個人")
         _ = try! fresh.addAccount(ledgerId: ledger.id, name: "現金")
-        _ = try! fresh.addCategory(ledgerId: ledger.id, name: "餐飲", kind: .expense)
-        _ = try! fresh.addCategory(ledgerId: ledger.id, name: "交通", kind: .expense)
-        _ = try! fresh.addCategory(ledgerId: ledger.id, name: "薪水", kind: .income)
+        for seed in BookStore.seedCategories {
+            _ = try! fresh.addCategory(ledgerId: ledger.id, name: seed.0, kind: seed.1, icon: seed.2)
+        }
         book = fresh
         activeLedgerId = ledger.id
         loadFailure = nil
         do { try LedgerFile.save(fresh, to: fileURL) }
         catch { lastError = "儲存失敗：\(error.localizedDescription)" }
     }
+
+    /// SMB `seed.service.js` zh-TW defaults, with SF Symbols standing in for the Font Awesome icons.
+    private static let seedCategories: [(String, CategoryKind, String)] = [
+        ("飲食", .expense, "fork.knife"), ("早餐", .expense, "cup.and.saucer.fill"),
+        ("午餐", .expense, "takeoutbag.and.cup.and.straw.fill"), ("晚餐", .expense, "fork.knife.circle"),
+        ("文具", .expense, "pencil"), ("書本", .expense, "book.fill"), ("學費", .expense, "graduationcap.fill"),
+        ("購物", .expense, "cart.fill"), ("娛樂", .expense, "gamecontroller.fill"),
+        ("生活用品", .expense, "lightbulb.fill"), ("電子工具", .expense, "laptopcomputer"),
+        ("交通", .expense, "tram.fill"), ("醫療", .expense, "cross.case.fill"), ("請客", .expense, "person.2.fill"),
+        ("薪資", .income, "dollarsign.circle.fill"), ("零用錢", .income, "banknote.fill"),
+    ]
 
     /// Runs a mutation on a copy and commits it only after it has been saved.
     private func mutate(_ change: (inout LedgerBook) throws -> Void) -> Bool {
@@ -89,12 +100,13 @@ final class BookStore: ObservableObject {
     }
 
     @discardableResult
-    func addTransaction(accountId: String, categoryId: String, kind: CategoryKind,
-                        amountMajor: Double, dayKey: String, note: String) -> Bool {
+    func saveTransaction(id: String?, kind: TransactionKind, accountId: String, peerAccountId: String?,
+                         categoryId: String, amountMajor: Double, dayKey: String, extras: TransactionExtras) -> Bool {
         let ledgerId = activeLedgerId
         return mutate {
-            _ = try $0.addTransaction(ledgerId: ledgerId, accountId: accountId, categoryId: categoryId,
-                                      kind: kind, amountMajor: amountMajor, dayKey: dayKey, note: note)
+            _ = try $0.saveTransaction(id: id ?? UUID().uuidString, ledgerId: ledgerId, kind: kind,
+                                       accountId: accountId, peerAccountId: peerAccountId, categoryId: categoryId,
+                                       amountMajor: amountMajor, dayKey: dayKey, extras: extras)
         }
     }
 
@@ -110,12 +122,6 @@ final class BookStore: ObservableObject {
 
     func clearError() { lastError = nil }
 
-    /// Budget period containing `today`.
-    func currentPeriod() -> DayRange {
-        book.period(ledgerId: activeLedgerId, containing: today)
-            ?? DayRange(period: PayCycle.calendarMonth(year: today.year, month: today.month))!
-    }
-
     var activePayDay: Int? { book.ledgers.first { $0.id == activeLedgerId }?.payDay }
 
     // MARK: - Queries used by views
@@ -123,9 +129,11 @@ final class BookStore: ObservableObject {
     var activeAccounts: [Account] { book.accounts(ledgerId: activeLedgerId) }
     func categories(kind: CategoryKind) -> [LedgerCategory] { book.categories(ledgerId: activeLedgerId, kind: kind) }
     func summary(in range: DayRange) -> PeriodSummary { book.summary(ledgerId: activeLedgerId, in: range) }
-    func transactions(in range: DayRange) -> [Transaction] { book.transactions(ledgerId: activeLedgerId, in: range) }
+    func transactions(in range: DayRange) -> [StrawCore.Transaction] { book.transactions(ledgerId: activeLedgerId, in: range) }
     func balance(of account: Account) -> MinorAmount { book.balance(accountId: account.id) ?? account.openingMinor }
     func name(ofCategory id: String) -> String { book.categories.first { $0.id == id }?.name ?? "未分類" }
+    var activeLedgerName: String { book.ledgers.first { $0.id == activeLedgerId }?.name ?? "" }
+    func icon(ofCategory id: String) -> String { book.categories.first { $0.id == id }?.icon ?? "tag.fill" }
     func name(ofAccount id: String) -> String { book.accounts.first { $0.id == id }?.name ?? "" }
 }
 

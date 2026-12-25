@@ -24,6 +24,23 @@ enum DayKeys {
         return CivilDate(year: c.year ?? 1970, month: c.month ?? 1, day: c.day ?? 1).description
     }
 
+    static func date(for day: CivilDate) -> Date {
+        Calendar(identifier: .gregorian).date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: 12)) ?? Date()
+    }
+
+    static func date(dayKey: String, time: String?) -> Date? {
+        guard let day = CivilDate(dayKey: dayKey) else { return nil }
+        let parts = (time ?? "12:00").split(separator: ":").compactMap { Int($0) }
+        return Calendar(identifier: .gregorian).date(from: DateComponents(
+            year: day.year, month: day.month, day: day.day,
+            hour: parts.first ?? 12, minute: parts.count > 1 ? parts[1] : 0))
+    }
+
+    static func time(for date: Date) -> String {
+        let c = Calendar(identifier: .gregorian).dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+    }
+
     static func currentMonthRange() -> DayRange {
         let c = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: Date())
         let period = PayCycle.calendarMonth(year: c.year ?? 1970, month: c.month ?? 1)

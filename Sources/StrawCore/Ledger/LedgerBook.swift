@@ -11,6 +11,28 @@ public enum CategoryKind: String, Codable, Equatable {
     case expense, income
 }
 
+public enum TransactionKind: String, Codable, Equatable, CaseIterable {
+    case expense, income, transfer
+}
+
+/// Optional details of a transaction (SMB quick-add "附加資訊").
+public struct TransactionExtras: Equatable {
+    public var time: String?
+    public var note: String
+    public var includeInBudget: Bool
+    public var includeInAnalysis: Bool
+    public var isReimbursable: Bool
+
+    public init(time: String? = nil, note: String = "", includeInBudget: Bool = true,
+                includeInAnalysis: Bool = true, isReimbursable: Bool = false) {
+        self.time = time
+        self.note = note
+        self.includeInBudget = includeInBudget
+        self.includeInAnalysis = includeInAnalysis
+        self.isReimbursable = isReimbursable
+    }
+}
+
 public struct Ledger: Codable, Equatable, Identifiable {
     public let id: String
     public var name: String
@@ -37,19 +59,29 @@ public struct LedgerCategory: Codable, Equatable, Identifiable {
     public let ledgerId: String
     public var name: String
     public var kind: CategoryKind
+    /// SF Symbol name; nil for categories created before icons existed.
+    public var icon: String? = nil
 }
 
 public struct Transaction: Codable, Equatable, Identifiable {
     public let id: String
     public let ledgerId: String
     public var accountId: String
+    /// Empty for transfers.
     public var categoryId: String
-    public var kind: CategoryKind
-    /// Signed minor amount as stored: expense < 0, income > 0 (see `Posting`).
+    public var kind: TransactionKind
+    /// Signed minor amount: expense < 0, income > 0 (see `Posting`). Transfers store the moved amount, > 0.
     public var amountMinor: MinorAmount
     /// Calendar day, "YYYY-MM-DD" in the ledger's wall clock.
     public var dayKey: String
     public var note: String
+    /// "HH:mm". The fields below are optional so files written by older builds still load.
+    public var time: String? = nil
+    /// Destination account of a transfer.
+    public var peerAccountId: String? = nil
+    public var includeInBudget: Bool? = nil
+    public var includeInAnalysis: Bool? = nil
+    public var isReimbursable: Bool? = nil
 }
 
 /// Inclusive day range used for summaries.
@@ -90,13 +122,15 @@ public enum LedgerBookError: Error, Equatable, CustomStringConvertible, Localize
     case emptyName
     case notFound(String)
     case wrongLedger(String)
-    case kindMismatch(category: CategoryKind, transaction: CategoryKind)
+    case kindMismatch(category: CategoryKind, transaction: TransactionKind)
+    case sameAccount
     case invalidDay(String)
     case invalidPayDay(Int)
     case amountTooLarge
 
     public var description: String {
         switch self {
+        case .sameAccount: return "轉出與轉入帳戶不可相同"
         case .emptyName: return "名稱不可為空"
         case .notFound(let what): return "找不到\(what)"
         case .wrongLedger(let what): return "\(what) 不屬於此帳本"
@@ -110,7 +144,7 @@ public enum LedgerBookError: Error, Equatable, CustomStringConvertible, Localize
 
 /// The whole local data set. Pure value type: UI and storage live outside StrawCore.
 public struct LedgerBook: Codable, Equatable {
-    public static let currentVersion = 1
+    public static let currentVersion = 2
     /// Largest single amount: 100,000,000,000.00.
     public static let maxAmountMinor: MinorAmount = 10_000_000_000_000
 
@@ -143,10 +177,10 @@ public struct LedgerBook: Codable, Equatable {
 
     @discardableResult
     public mutating func addCategory(
-        ledgerId: String, name: String, kind: CategoryKind, id: String = UUID().uuidString
+        ledgerId: String, name: String, kind: CategoryKind, id: String = UUID().uuidString, icon: String? = nil
     ) throws -> LedgerCategory {
         try requireLedger(ledgerId)
-        let category = LedgerCategory(id: id, ledgerId: ledgerId, name: try Self.cleanName(name), kind: kind)
+        let category = LedgerCategory(id: id, ledgerId: ledgerId, name: try Self.cleanName(name), kind: kind, icon: icon)
         categories.append(category)
         return category
     }
@@ -186,25 +220,71 @@ public struct LedgerBook: Codable, Equatable {
         note: String = "",
         id: String = UUID().uuidString
     ) throws -> Transaction {
+        let tx = try makeTransaction(
+            id: id, ledgerId: ledgerId, kind: kind == .income ? .income : .expense, accountId: accountId,
+            peerAccountId: nil, categoryId: categoryId, amountMajor: amountMajor, dayKey: dayKey,
+            extras: TransactionExtras(note: note))
+        transactions.append(tx)
+        return tx
+    }
+
+    /// Adds any kind, or replaces the transaction with the same id (keeping its place in the list).
+    @discardableResult
+    public mutating func saveTransaction(
+        id: String = UUID().uuidString,
+        ledgerId: String,
+        kind: TransactionKind,
+        accountId: String,
+        peerAccountId: String? = nil,
+        categoryId: String = "",
+        amountMajor: Double,
+        dayKey: String,
+        extras: TransactionExtras = TransactionExtras()
+    ) throws -> Transaction {
+        let tx = try makeTransaction(
+            id: id, ledgerId: ledgerId, kind: kind, accountId: accountId, peerAccountId: peerAccountId,
+            categoryId: categoryId, amountMajor: amountMajor, dayKey: dayKey, extras: extras)
+        if let index = transactions.firstIndex(where: { $0.id == id }) {
+            guard transactions[index].ledgerId == ledgerId else { throw LedgerBookError.wrongLedger("交易") }
+            transactions[index] = tx
+        } else {
+            transactions.append(tx)
+        }
+        return tx
+    }
+
+    private func makeTransaction(
+        id: String, ledgerId: String, kind: TransactionKind, accountId: String, peerAccountId: String?,
+        categoryId: String, amountMajor: Double, dayKey: String, extras: TransactionExtras
+    ) throws -> Transaction {
         try requireLedger(ledgerId)
         _ = try requireAccount(accountId, ledgerId: ledgerId)
-        let category = try requireCategory(categoryId, ledgerId: ledgerId)
-        guard category.kind == kind else {
-            throw LedgerBookError.kindMismatch(category: category.kind, transaction: kind)
+        var peer: String?
+        var usedCategory = ""
+        if kind == .transfer {
+            guard let destination = peerAccountId, !destination.isEmpty else { throw LedgerBookError.notFound("轉入帳戶") }
+            _ = try requireAccount(destination, ledgerId: ledgerId)
+            guard destination != accountId else { throw LedgerBookError.sameAccount }
+            peer = destination
+        } else {
+            let category = try requireCategory(categoryId, ledgerId: ledgerId)
+            guard category.kind.rawValue == kind.rawValue else {
+                throw LedgerBookError.kindMismatch(category: category.kind, transaction: kind)
+            }
+            usedCategory = categoryId
         }
         guard CivilDate(dayKey: dayKey) != nil else { throw LedgerBookError.invalidDay(dayKey) }
 
         let magnitude = try Minor.assertPositive(try MoneyScale.minor(fromMajor: amountMajor).asDouble)
         guard magnitude <= Self.maxAmountMinor else { throw LedgerBookError.amountTooLarge }
-        let signed = try Posting.signedIncomeExpense(
-            type: kind.rawValue, amountMinor: Double(magnitude)
-        )
-        let tx = Transaction(
-            id: id, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId,
-            kind: kind, amountMinor: signed, dayKey: dayKey, note: note
-        )
-        transactions.append(tx)
-        return tx
+        let stored = kind == .transfer
+            ? magnitude
+            : try Posting.signedIncomeExpense(type: kind.rawValue, amountMinor: Double(magnitude))
+        return Transaction(
+            id: id, ledgerId: ledgerId, accountId: accountId, categoryId: usedCategory,
+            kind: kind, amountMinor: stored, dayKey: dayKey, note: extras.note, time: extras.time,
+            peerAccountId: peer, includeInBudget: extras.includeInBudget,
+            includeInAnalysis: extras.includeInAnalysis, isReimbursable: kind == .expense && extras.isReimbursable)
     }
 
     public mutating func deleteTransaction(id: String) throws {
@@ -219,24 +299,29 @@ public struct LedgerBook: Codable, Equatable {
     /// Account balance = opening + all its transactions.
     public func balance(accountId: String) -> MinorAmount? {
         guard let account = accounts.first(where: { $0.id == accountId }) else { return nil }
-        return transactions
-            .filter { $0.accountId == accountId }
-            .reduce(account.openingMinor) { saturatingAdd($0, $1.amountMinor) }
+        return transactions.reduce(account.openingMinor) { total, tx in
+            if tx.kind == .transfer {
+                if tx.accountId == accountId { return saturatingAdd(total, -max(-MinorAmount.max, tx.amountMinor)) }
+                if tx.peerAccountId == accountId { return saturatingAdd(total, tx.amountMinor) }
+                return total
+            }
+            return tx.accountId == accountId ? saturatingAdd(total, tx.amountMinor) : total
+        }
     }
 
     public func transactions(ledgerId: String, in range: DayRange) -> [Transaction] {
-        // Newest day first; within a day, the most recently added first (array order is insertion order).
+        // Newest day first, then latest time; ties go to the most recently added (array order).
         transactions
             .enumerated()
             .filter { $0.element.ledgerId == ledgerId && range.contains($0.element.dayKey) }
-            .sorted { ($0.element.dayKey, $0.offset) > ($1.element.dayKey, $1.offset) }
+            .sorted { ($0.element.dayKey, $0.element.time ?? "", $0.offset) > ($1.element.dayKey, $1.element.time ?? "", $1.offset) }
             .map(\.element)
     }
 
     public func summary(ledgerId: String, in range: DayRange) -> PeriodSummary {
         var income: MinorAmount = 0
         var expense: MinorAmount = 0
-        for tx in transactions where tx.ledgerId == ledgerId && range.contains(tx.dayKey) {
+        for tx in transactions where tx.ledgerId == ledgerId && tx.kind != .transfer && range.contains(tx.dayKey) {
             if tx.amountMinor >= 0 {
                 income = saturatingAdd(income, tx.amountMinor)
             } else {

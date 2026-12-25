@@ -1,0 +1,263 @@
+import SwiftUI
+import StrawCore
+
+/// 快速新增／編輯交易，依 SMB `QuickAddPage.vue`：類型鈕、金額計算鍵盤、時間、附加資訊、帳戶與分類、再記／建立交易。
+struct EntryView: View {
+    var editing: StrawCore.Transaction? = nil
+
+    @EnvironmentObject private var store: BookStore
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var kind: TransactionKind = .expense
+    @State private var expression = ""
+    @State private var accountId = ""
+    @State private var peerAccountId = ""
+    @State private var categoryId = ""
+    @State private var date = Date()
+    @State private var extras = TransactionExtras()
+    @State private var showingExtra = false
+    @State private var confirmingDelete = false
+    @State private var formError: String?
+    @State private var loaded = false
+
+    private var value: Double? { AmountExpression.evaluate(AmountExpression.normalizeSource(expression)) }
+
+    private let keys = [["7", "8", "9", "÷"], ["4", "5", "6", "×"], ["1", "2", "3", "-"], ["C", "0", ".", "+"]]
+
+    var body: some View {
+        NavigationView {
+            ZStack {
+                theme.bg.ignoresSafeArea()
+                VStack(spacing: 10) {
+                    ScrollView {
+                        VStack(spacing: 10) {
+                            typeButtons
+                            amountCard
+                            detailsCard
+                            if let formError {
+                                Text(formError).font(.footnote).foregroundColor(theme.danger)
+                            }
+                            if editing != nil {
+                                Button("刪除", role: .destructive) { confirmingDelete = true }
+                            }
+                        }
+                    }
+                    keypad
+                    actions
+                }
+                .padding(12)
+            }
+            .navigationTitle(editing == nil ? "快速新增" : "編輯交易")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .sheet(isPresented: $showingExtra) { extraSheet }
+            .confirmationDialog("刪除這筆交易？", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button("刪除", role: .destructive) {
+                    if let id = editing?.id, store.deleteTransaction(id: id) { dismiss() }
+                }
+            }
+            .onAppear(perform: load)
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private var typeButtons: some View {
+        HStack(spacing: 8) {
+            ForEach([(TransactionKind.expense, "支出"), (.income, "收入"), (.transfer, "轉帳")], id: \.0) { item in
+                Button {
+                    if kind != item.0 { kind = item.0; categoryId = "" }
+                } label: {
+                    Text(item.1)
+                        .fontWeight(.semibold)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(Capsule().fill(kind == item.0 ? theme.primary : theme.button))
+                        .foregroundColor(kind == item.0 ? theme.onPrimary : theme.text)
+                }
+                .accessibilityAddTraits(kind == item.0 ? .isSelected : [])
+            }
+        }
+    }
+
+    private var amountCard: some View {
+        Card {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("金額（元）").font(.caption).foregroundColor(theme.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(expression.isEmpty ? "0" : expression)
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundColor(theme.text).lineLimit(1).minimumScaleFactor(0.4)
+                    .accessibilityIdentifier("amount-display")
+                if let value, expression.contains(where: { "+-×÷".contains($0) }) {
+                    Text("= \(MoneyFormat.text((try? MoneyScale.minor(fromMajor: value)) ?? 0))")
+                        .font(.subheadline).foregroundColor(theme.muted)
+                }
+            }
+        }
+    }
+
+    private var detailsCard: some View {
+        Card {
+            VStack(spacing: 10) {
+                HStack {
+                    DatePicker("交易時間", selection: $date).labelsHidden()
+                    Spacer()
+                    Button("附加資訊") { showingExtra = true }.foregroundColor(theme.primary)
+                }
+                if kind == .transfer {
+                    accountPicker("轉出帳戶", $accountId)
+                    accountPicker("轉入帳戶", $peerAccountId)
+                } else {
+                    accountPicker("帳戶", $accountId)
+                    pickerRow("分類", selection: $categoryId,
+                              options: store.categories(kind: kind == .income ? .income : .expense).map { ($0.id, $0.name) })
+                }
+            }
+        }
+    }
+
+    private func accountPicker(_ title: String, _ selection: Binding<String>) -> some View {
+        pickerRow(title, selection: selection, options: store.activeAccounts.map { ($0.id, $0.name) })
+    }
+
+    private func pickerRow(_ title: String, selection: Binding<String>, options: [(String, String)]) -> some View {
+        HStack {
+            Text(title).foregroundColor(theme.muted)
+            Spacer()
+            Picker(title, selection: selection) {
+                Text("請選擇").tag("")
+                ForEach(options, id: \.0) { Text($0.1).tag($0.0) }
+            }
+            .pickerStyle(.menu)
+        }
+    }
+
+    private var keypad: some View {
+        VStack(spacing: 6) {
+            ForEach(keys, id: \.self) { row in
+                HStack(spacing: 6) {
+                    ForEach(row, id: \.self) { key in
+                        keyButton(key) { press(key) }
+                    }
+                }
+            }
+            HStack(spacing: 6) {
+                keyButton("⌫") { if !expression.isEmpty { expression.removeLast() } }
+                    .accessibilityLabel("倒退")
+                keyButton("=") { if let value { expression = plain(value) } }
+            }
+        }
+    }
+
+    private func keyButton(_ key: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(key)
+                .font(.title3.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 42)
+                .background(RoundedRectangle(cornerRadius: 12).fill(theme.button))
+                .foregroundColor("÷×-+=".contains(key) ? theme.primary : theme.text)
+        }
+        .accessibilityIdentifier("key-\(key)")
+    }
+
+    private var actions: some View {
+        HStack(spacing: 8) {
+            if editing == nil {
+                Button { save(close: false) } label: {
+                    Text("再記").fontWeight(.bold).frame(maxWidth: .infinity, minHeight: 46)
+                        .background(Capsule().fill(theme.button)).foregroundColor(theme.text)
+                }
+            }
+            Button { save(close: true) } label: {
+                Text(editing == nil ? "建立交易" : "儲存").fontWeight(.bold)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(Capsule().fill(theme.primary)).foregroundColor(theme.onPrimary)
+            }
+        }
+    }
+
+    private var extraSheet: some View {
+        NavigationView {
+            Form {
+                Section("備註") { TextField("備註", text: $extras.note) }
+                Section {
+                    if kind == .expense { Toggle("報銷", isOn: $extras.isReimbursable) }
+                    Toggle("紀錄預算", isOn: $extras.includeInBudget)
+                    Toggle("紀錄收支", isOn: $extras.includeInAnalysis)
+                }
+            }
+            .navigationTitle("附加資訊")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { showingExtra = false } } }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func press(_ key: String) {
+        formError = nil
+        if key == "C" { expression = ""; return }
+        if "÷×-+".contains(key) {
+            if expression.isEmpty { return }
+            if let last = expression.last, "÷×-+".contains(last) { expression.removeLast() }
+        }
+        if key == "." {
+            let current = expression.split(whereSeparator: { "÷×-+".contains($0) }).last.map(String.init) ?? ""
+            let endsWithOperator = expression.last.map { "÷×-+".contains($0) } ?? true
+            if !endsWithOperator && current.contains(".") { return }
+            if endsWithOperator { expression += "0" }
+        }
+        if expression.count < 40 { expression += key }
+    }
+
+    private func plain(_ value: Double) -> String {
+        value == value.rounded() && abs(value) < 1e15 ? String(Int64(value)) : String(value)
+    }
+
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        guard let tx = editing else {
+            accountId = store.activeAccounts.first?.id ?? ""
+            return
+        }
+        kind = tx.kind
+        expression = plain(abs(Double(tx.amountMinor)) / 100)
+        accountId = tx.accountId
+        peerAccountId = tx.peerAccountId ?? ""
+        categoryId = tx.categoryId
+        date = DayKeys.date(dayKey: tx.dayKey, time: tx.time) ?? Date()
+        extras = TransactionExtras(time: tx.time, note: tx.note, includeInBudget: tx.includeInBudget ?? true,
+                                   includeInAnalysis: tx.includeInAnalysis ?? true,
+                                   isReimbursable: tx.isReimbursable ?? false)
+    }
+
+    private func save(close: Bool) {
+        guard let amount = value, amount > 0 else { formError = "請輸入大於 0 的金額"; return }
+        guard !accountId.isEmpty else { formError = "請選擇帳戶"; return }
+        if kind == .transfer {
+            guard !peerAccountId.isEmpty else { formError = "請選擇轉入帳戶"; return }
+        } else if categoryId.isEmpty {
+            formError = "請選擇分類"
+            return
+        }
+        var details = extras
+        details.time = DayKeys.time(for: date)
+        let ok = store.saveTransaction(
+            id: editing?.id, kind: kind, accountId: accountId,
+            peerAccountId: kind == .transfer ? peerAccountId : nil,
+            categoryId: kind == .transfer ? "" : categoryId,
+            amountMajor: amount, dayKey: DayKeys.key(for: date), extras: details)
+        guard ok else {
+            formError = store.lastError
+            store.clearError()
+            return
+        }
+        if close {
+            dismiss()
+        } else {
+            expression = ""
+            extras = TransactionExtras()
+            formError = nil
+        }
+    }
+}

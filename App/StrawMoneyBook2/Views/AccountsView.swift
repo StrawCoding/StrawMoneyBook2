@@ -26,7 +26,7 @@ struct AccountsView: View {
                     .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            .navigationTitle("帳戶")
+            .navigationTitle("資產")
         }
         .navigationViewStyle(.stack)
     }

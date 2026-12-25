@@ -3,10 +3,19 @@ import SwiftUI
 /// 設定：預算期間（曆月或發薪週期）。
 struct SettingsView: View {
     @EnvironmentObject private var store: BookStore
+    @AppStorage("theme") private var themeID = Theme.defaultID
 
     var body: some View {
         NavigationView {
             Form {
+                Section("個人化") {
+                    Picker("主題", selection: $themeID) {
+                        ForEach(Theme.all) { Text($0.name).tag($0.id) }
+                    }
+                }
+                Section("記帳") {
+                    NavigationLink("分類") { CategoriesView() }
+                }
                 Section {
                     Toggle("依發薪日劃分期間", isOn: Binding(
                         get: { store.activePayDay != nil },

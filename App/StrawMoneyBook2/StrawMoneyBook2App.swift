@@ -4,6 +4,7 @@ import SwiftUI
 struct StrawMoneyBook2App: App {
     @StateObject private var store = BookStore()
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("theme") private var themeID = Theme.defaultID
 
     var body: some Scene {
         WindowGroup {
@@ -15,6 +16,9 @@ struct StrawMoneyBook2App: App {
                 }
             }
             .environmentObject(store)
+            .environment(\.theme, Theme.named(themeID))
+            .accentColor(Theme.named(themeID).primary)
+            .preferredColorScheme(Theme.named(themeID).dark ? .dark : .light)
             .onChange(of: scenePhase) { phase in
                 if phase == .active { store.refreshToday() }
             }
@@ -26,24 +30,15 @@ struct StrawMoneyBook2App: App {
     }
 
     private var tabs: some View {
-        TabView {
-            HomeView()
-                .tabItem { Label("首頁", systemImage: "house") }
-            AccountsView()
-                .tabItem { Label("帳戶", systemImage: "creditcard") }
-            CategoriesView()
-                .tabItem { Label("分類", systemImage: "tag") }
-            SettingsView()
-                .tabItem { Label("設定", systemImage: "gearshape") }
-        }
-        .alert("錯誤", isPresented: Binding(
-            get: { store.lastError != nil },
-            set: { if !$0 { store.clearError() } }
-        )) {
-            Button("好") { store.clearError() }
-        } message: {
-            Text(store.lastError ?? "")
-        }
+        RootTabs()
+            .alert("錯誤", isPresented: Binding(
+                get: { store.lastError != nil },
+                set: { if !$0 { store.clearError() } }
+            )) {
+                Button("好") { store.clearError() }
+            } message: {
+                Text(store.lastError ?? "")
+            }
     }
 }
 

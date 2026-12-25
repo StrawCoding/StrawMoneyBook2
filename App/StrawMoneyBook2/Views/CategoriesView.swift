@@ -7,13 +7,12 @@ struct CategoriesView: View {
     @State private var newKind: CategoryKind = .expense
 
     var body: some View {
-        NavigationView {
             List {
                 Section("支出分類") {
-                    ForEach(store.categories(kind: .expense)) { Text($0.name) }
+                    ForEach(store.categories(kind: .expense)) { Label($0.name, systemImage: store.icon(ofCategory: $0.id)) }
                 }
                 Section("收入分類") {
-                    ForEach(store.categories(kind: .income)) { Text($0.name) }
+                    ForEach(store.categories(kind: .income)) { Label($0.name, systemImage: store.icon(ofCategory: $0.id)) }
                 }
                 Section("新增分類") {
                     Picker("類型", selection: $newKind) {
@@ -29,7 +28,5 @@ struct CategoriesView: View {
                 }
             }
             .navigationTitle("分類")
-        }
-        .navigationViewStyle(.stack)
     }
 }
