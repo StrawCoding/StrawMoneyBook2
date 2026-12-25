@@ -21,7 +21,8 @@ final class CloudSync: ObservableObject {
     @Published private(set) var busy = false
     @Published var message: String?
 
-    let container = CKContainer(identifier: CloudSync.containerID)
+    // Created on first use: an unsigned build (CI simulator) has no iCloud entitlement and traps here.
+    private(set) lazy var container = CKContainer(identifier: CloudSync.containerID)
     private weak var store: BookStore?
     private let file = defaultLedgerFileURL().deletingLastPathComponent().appendingPathComponent("sync.json")
     private var again = false
