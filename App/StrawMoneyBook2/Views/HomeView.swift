@@ -35,7 +35,7 @@ struct HomeView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 90)
             }
-            Button("+ 快速新增") { showingAdd = true }
+            Button(T("+ 快速新增")) { showingAdd = true }
                 .font(.system(size: 14, weight: .bold))
                 .foregroundColor(theme.onPrimary)
                 .padding(.horizontal, 20)
@@ -54,7 +54,7 @@ struct HomeView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("首頁").font(.system(size: 28, weight: .bold)).foregroundColor(theme.text)
+                Text(T("首頁")).font(.system(size: 28, weight: .bold)).foregroundColor(theme.text)
                 Spacer()
                 Menu {
                     ForEach(store.book.ledgers) { ledger in
@@ -69,27 +69,27 @@ struct HomeView: View {
                         .foregroundColor(theme.text)
                 }
             }
-            Text("今天過得怎樣").font(.system(size: 13)).foregroundColor(theme.muted)
+            Text(T("今天過得怎樣")).font(.system(size: 13)).foregroundColor(theme.muted)
         }
         .padding(.top, 8)
     }
 
     private var periodChrome: some View {
         HStack {
-            stepButton("chevron.left", "上一期", -1)
+            stepButton("chevron.left", T("上一期"), -1)
             Spacer()
             Button {
                 showingPeriod = true
             } label: {
                 HStack(spacing: 6) {
-                    Text(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay)).fontWeight(.semibold)
+                    Text(L(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay))).fontWeight(.semibold)
                     Image(systemName: "chevron.down").font(.caption)
                 }
                 .foregroundColor(theme.text)
             }
             .accessibilityIdentifier("home-period-title")
             Spacer()
-            stepButton("chevron.right", "下一期", 1)
+            stepButton("chevron.right", T("下一期"), 1)
         }
         .padding(.vertical, 2)
     }
@@ -113,11 +113,11 @@ struct HomeView: View {
         Card {
             VStack(spacing: 10) {
                 HStack(spacing: 10) {
-                    flowChip(.income, "收入", summary.incomeMinor, theme.ok)
-                    flowChip(.expense, "支出", summary.expenseMinor, theme.danger)
+                    flowChip(.income, T("收入"), summary.incomeMinor, theme.ok)
+                    flowChip(.expense, T("支出"), summary.expenseMinor, theme.danger)
                 }
                 HStack {
-                    Text("資產").foregroundColor(theme.muted)
+                    Text(T("資產")).foregroundColor(theme.muted)
                     Spacer()
                     Text(MoneyFormat.text(summary.netMinor)).foregroundColor(theme.text).monospacedDigit()
                 }
@@ -147,8 +147,8 @@ struct HomeView: View {
     private func feed(_ rows: [StrawCore.Transaction]) -> some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("交易紀錄").font(.title3.weight(.bold)).foregroundColor(theme.text)
-                Text("\(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay)) 共 \(rows.count) 筆")
+                Text(T("交易紀錄")).font(.title3.weight(.bold)).foregroundColor(theme.text)
+                Text(T("\(L(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay))) 共 \(rows.count) 筆"))
                     .font(.footnote).foregroundColor(theme.muted)
             }
             Spacer()
@@ -159,9 +159,9 @@ struct HomeView: View {
         if rows.isEmpty {
             Card {
                 VStack(spacing: 10) {
-                    Text("目前還沒有符合範圍的交易，先快速新增第一筆紀錄。")
+                    Text(T("目前還沒有符合範圍的交易，先快速新增第一筆紀錄。"))
                         .font(.footnote).foregroundColor(theme.muted).multilineTextAlignment(.center)
-                    Button("立即記帳") { showingAdd = true }.foregroundColor(theme.primary)
+                    Button(T("立即記帳")) { showingAdd = true }.foregroundColor(theme.primary)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -172,8 +172,8 @@ struct HomeView: View {
                     HStack {
                         Text(group.dayKey).font(.subheadline.weight(.semibold)).foregroundColor(theme.text)
                         Spacer()
-                        Text("收 \(MoneyFormat.text(group.incomeMinor))").foregroundColor(theme.ok)
-                        Text("支 \(MoneyFormat.text(group.expenseMinor))").foregroundColor(theme.danger)
+                        Text(T("收 \(MoneyFormat.text(group.incomeMinor))")).foregroundColor(theme.ok)
+                        Text(T("支 \(MoneyFormat.text(group.expenseMinor))")).foregroundColor(theme.danger)
                     }
                     .font(.caption)
                     ForEach(group.items) { tx in
@@ -217,10 +217,10 @@ private struct HomeTools: View {
     var body: some View {
         HStack(spacing: 4) {
             Button { searching = true } label: { Image(systemName: "magnifyingglass").frame(width: 40, height: 36) }
-                .accessibilityLabel("搜尋交易")
+                .accessibilityLabel(T("搜尋交易"))
                 .sheet(isPresented: $searching) { SearchView() }
             Button { calendar = true } label: { Image(systemName: "calendar").frame(width: 40, height: 36) }
-                .accessibilityLabel("交易日曆")
+                .accessibilityLabel(T("交易日曆"))
                 .sheet(isPresented: $calendar) { CalendarView() }
         }
     }
@@ -236,27 +236,27 @@ private struct PeriodSheet: View {
     var body: some View {
         NavigationView {
             Form {
-                Picker("查看範圍", selection: $mode) {
-                    Text("全部").tag(HomeFilterMode.all)
-                    Text("年").tag(HomeFilterMode.year)
-                    Text("月").tag(HomeFilterMode.month)
-                    Text("日").tag(HomeFilterMode.day)
+                Picker(T("查看範圍"), selection: $mode) {
+                    Text(T("全部")).tag(HomeFilterMode.all)
+                    Text(T("年")).tag(HomeFilterMode.year)
+                    Text(T("月")).tag(HomeFilterMode.month)
+                    Text(T("日")).tag(HomeFilterMode.day)
                 }
                 .pickerStyle(.segmented)
                 if mode != .all {
-                    DatePicker("日期", selection: Binding(
+                    DatePicker(T("日期"), selection: Binding(
                         get: { DayKeys.date(for: picked ?? today) },
                         set: { picked = CivilDate(dayKey: DayKeys.key(for: $0)) }
                     ), displayedComponents: .date)
-                    Button(mode == .year ? "今年" : mode == .month ? "本月" : "今天") {
+                    Button(mode == .year ? T("今年") : mode == .month ? T("本月") : T("今天")) {
                         picked = nil
                         dismiss()
                     }
                 }
             }
-            .navigationTitle("調整期間")
+            .navigationTitle(T("調整期間"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T("完成")) { dismiss() } } }
         }
         .navigationViewStyle(.stack)
     }

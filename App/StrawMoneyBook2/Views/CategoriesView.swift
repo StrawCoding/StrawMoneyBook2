@@ -12,28 +12,28 @@ struct CategoriesView: View {
     var body: some View {
         let all = store.categories(kind: kind)
         var order: [String] = []
-        for category in all where !order.contains(category.group ?? "未分組") { order.append(category.group ?? "未分組") }
+        for category in all where !order.contains(category.group ?? T("未分組")) { order.append(category.group ?? T("未分組")) }
         let archived = store.archivedCategories(kind: kind)
 
         return List {
-            Picker("類型", selection: $kind) {
-                Text("支出").tag(CategoryKind.expense)
-                Text("收入").tag(CategoryKind.income)
+            Picker(T("類型"), selection: $kind) {
+                Text(T("支出")).tag(CategoryKind.expense)
+                Text(T("收入")).tag(CategoryKind.income)
             }
             .pickerStyle(.segmented)
             ForEach(order, id: \.self) { group in
                 Section(group) {
-                    ForEach(all.filter { ($0.group ?? "未分組") == group }) { row($0) }
+                    ForEach(all.filter { ($0.group ?? T("未分組")) == group }) { row($0) }
                 }
             }
             if !archived.isEmpty {
-                Section("已封存") { ForEach(archived) { row($0) } }
+                Section(T("已封存")) { ForEach(archived) { row($0) } }
             }
         }
-        .navigationTitle("分類")
+        .navigationTitle(T("分類"))
         .toolbar {
             Button { adding = true } label: { Image(systemName: "plus") }
-                .accessibilityLabel("新增分類")
+                .accessibilityLabel(T("新增分類"))
         }
         .sheet(isPresented: $adding) { CategoryForm(category: nil, kind: kind) }
         .sheet(item: $editing) { CategoryForm(category: $0, kind: $0.kind) }
@@ -62,10 +62,10 @@ struct CategoryForm: View {
         NavigationView {
             Form {
                 Section {
-                    TextField("分類名稱", text: $profile.name)
-                    TextField("所屬群組（選填）", text: $profile.group)
+                    TextField(T("分類名稱"), text: $profile.name)
+                    TextField(T("所屬群組（選填）"), text: $profile.group)
                 }
-                Section("圖示") {
+                Section(T("圖示")) {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 10) {
                         ForEach(FAIcons.picker, id: \.self) { icon in
                             CategoryIcon(icon: icon)
@@ -78,44 +78,44 @@ struct CategoryForm: View {
                     }
                     if CategoryIcon.image(profile.icon) != nil {
                         HStack {
-                            Text("目前使用匯入的圖片")
+                            Text(T("目前使用匯入的圖片"))
                             Spacer()
                             CategoryIcon(icon: profile.icon)
                         }
                     }
-                    Button("從照片匯入圖示") { pickingPhoto = true }
+                    Button(T("從照片匯入圖示")) { pickingPhoto = true }
                         .sheet(isPresented: $pickingPhoto) { PhotoPicker(picked: use) }
-                    Button("從檔案匯入圖示") { pickingFile = true }
+                    Button(T("從檔案匯入圖示")) { pickingFile = true }
                         .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.image]) { result in
                             guard let url = try? result.get() else { return }
                             let access = url.startAccessingSecurityScopedResource()
                             defer { if access { url.stopAccessingSecurityScopedResource() } }
                             guard let data = try? Data(contentsOf: url), let image = UIImage(data: data) else {
-                                formError = "無法讀取這個圖片"
+                                formError = T("無法讀取這個圖片")
                                 return
                             }
                             use(image)
                         }
                 }
-                Section("新增交易時的預設值") {
-                    if profile.kind == .expense { Toggle("報銷", isOn: $profile.defaultReimbursable) }
-                    Toggle("紀錄預算", isOn: $profile.defaultInBudget)
-                    Toggle("紀錄收支", isOn: $profile.defaultInAnalysis)
+                Section(T("新增交易時的預設值")) {
+                    if profile.kind == .expense { Toggle(T("報銷"), isOn: $profile.defaultReimbursable) }
+                    Toggle(T("紀錄預算"), isOn: $profile.defaultInBudget)
+                    Toggle(T("紀錄收支"), isOn: $profile.defaultInAnalysis)
                 }
                 if let category {
                     Section {
-                        Button(category.isArchived ? "恢復分類" : "封存分類", role: category.isArchived ? nil : .destructive) {
+                        Button(category.isArchived ? T("恢復分類") : T("封存分類"), role: category.isArchived ? nil : .destructive) {
                             if store.setArchived(!category.isArchived, categoryId: category.id) { dismiss() }
                         }
                     }
                 }
                 if let formError { Text(formError).foregroundColor(.red) }
             }
-            .navigationTitle(category == nil ? "新增分類" : "分類詳情")
+            .navigationTitle(category == nil ? T("新增分類") : T("分類詳情"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("儲存", action: save) }
+                ToolbarItem(placement: .cancellationAction) { Button(T("取消")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(T("儲存"), action: save) }
             }
             .onAppear {
                 guard !loaded else { return }

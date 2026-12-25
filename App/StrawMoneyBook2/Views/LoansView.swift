@@ -20,25 +20,25 @@ struct LoansView: View {
 
         return NavigationView {
             List {
-                Section("概覽") {
-                    line("應收", totals.receivable)
-                    line("應付", totals.payable)
+                Section(T("概覽")) {
+                    line(T("應收"), totals.receivable)
+                    line(T("應付"), totals.payable)
                 }
                 Section {
-                    Picker("方向", selection: $isLend) {
-                        Text("借出").tag(true)
-                        Text("借入").tag(false)
+                    Picker(T("方向"), selection: $isLend) {
+                        Text(T("借出")).tag(true)
+                        Text(T("借入")).tag(false)
                     }
                     .pickerStyle(.segmented)
-                    Picker("狀態", selection: $finished) {
-                        Text("進行中").tag(false)
-                        Text("已結束").tag(true)
+                    Picker(T("狀態"), selection: $finished) {
+                        Text(T("進行中")).tag(false)
+                        Text(T("已結束")).tag(true)
                     }
                     .pickerStyle(.segmented)
                 }
                 Section {
                     if names.isEmpty {
-                        Text(finished ? "目前沒有已結束借貸" : "目前沒有進行中借貸").foregroundColor(.secondary)
+                        Text(finished ? T("目前沒有已結束借貸") : T("目前沒有進行中借貸")).foregroundColor(.secondary)
                     }
                     ForEach(names, id: \.self) { name in
                         let mine = shown.filter { $0.counterparty == name }
@@ -46,7 +46,7 @@ struct LoansView: View {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(name)
-                                    Text("\(mine.count) 筆").font(.caption).foregroundColor(.secondary)
+                                    Text(T("\(mine.count) 筆")).font(.caption).foregroundColor(.secondary)
                                 }
                                 Spacer()
                                 Text(MoneyFormat.text(mine.reduce(0) { $0 + $1.remainingMinor })).monospacedDigit()
@@ -55,12 +55,12 @@ struct LoansView: View {
                     }
                 }
             }
-            .navigationTitle("借貸清單")
+            .navigationTitle(T("借貸清單"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(T("關閉")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("新增借貸")
+                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel(T("新增借貸"))
                 }
             }
             .sheet(isPresented: $adding) { LoanForm(isLend: isLend, name: "") }
@@ -96,22 +96,22 @@ struct CounterpartyView: View {
         List {
             Section {
                 HStack {
-                    Text(isLend ? "該人欠你" : "你欠該人")
+                    Text(isLend ? T("該人欠你") : T("你欠該人"))
                     Spacer()
                     Text(MoneyFormat.text(remaining)).monospacedDigit()
                 }
                 if remaining > 0 {
-                    Button(isLend ? "批量收回" : "批量歸還") { batching = true }
+                    Button(isLend ? T("批量收回") : T("批量歸還")) { batching = true }
                 }
             }
-            if !open.isEmpty { Section("進行中") { ForEach(open) { row($0) } } }
+            if !open.isEmpty { Section(T("進行中")) { ForEach(open) { row($0) } } }
             let done = mine.filter { $0.status == .settled }
-            if !done.isEmpty { Section("已結束") { ForEach(done) { row($0) } } }
+            if !done.isEmpty { Section(T("已結束")) { ForEach(done) { row($0) } } }
         }
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("新增借貸")
+            Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel(T("新增借貸"))
         }
         .sheet(isPresented: $adding) { LoanForm(isLend: isLend, name: name) }
         .sheet(isPresented: $batching) { BatchRepayForm(name: name, isLend: isLend, remaining: remaining) }
@@ -122,13 +122,13 @@ struct CounterpartyView: View {
             HStack {
                 VStack(alignment: .leading) {
                     Text(loan.dayKey)
-                    Text(store.name(ofAccount: loan.accountId) + (loan.dueDay.map { " · 到期 \($0)" } ?? ""))
+                    Text(store.name(ofAccount: loan.accountId) + (loan.dueDay.map { T(" · 到期 \($0)") } ?? ""))
                         .font(.caption).foregroundColor(.secondary)
                 }
                 Spacer()
                 VStack(alignment: .trailing) {
                     Text(MoneyFormat.text(loan.principalMinor))
-                    Text(loan.status == .settled ? "已結清" : "剩餘 \(MoneyFormat.text(loan.remainingMinor))")
+                    Text(loan.status == .settled ? T("已結清") : T("剩餘 \(MoneyFormat.text(loan.remainingMinor))"))
                         .font(.caption).foregroundColor(.secondary)
                 }
             }
@@ -150,25 +150,25 @@ struct LoanDetailView: View {
         if let loan = store.loans.first(where: { $0.id == loanId }) {
             List {
                 Section {
-                    info(loan.isLend ? "借出（應收）" : "借入（應付）", loan.counterparty)
-                    info("本金", MoneyFormat.text(loan.principalMinor))
-                    if loan.presetInterest > 0 { info("預設利息", MoneyFormat.text(loan.presetInterest)) }
-                    info("入帳帳戶", store.name(ofAccount: loan.accountId))
-                    info("開始日期", loan.dayKey)
-                    if let due = loan.dueDay { info("到期日", due) }
-                    info("已還本金 / 利息",
+                    info(loan.isLend ? T("借出（應收）") : T("借入（應付）"), loan.counterparty)
+                    info(T("本金"), MoneyFormat.text(loan.principalMinor))
+                    if loan.presetInterest > 0 { info(T("預設利息"), MoneyFormat.text(loan.presetInterest)) }
+                    info(T("入帳帳戶"), store.name(ofAccount: loan.accountId))
+                    info(T("開始日期"), loan.dayKey)
+                    if let due = loan.dueDay { info(T("到期日"), due) }
+                    info(T("已還本金 / 利息"),
                          "\(MoneyFormat.text(loan.paidPrincipalMinor)) / \(MoneyFormat.text(loan.paidInterestMinor))")
-                    info("剩餘", MoneyFormat.text(loan.remainingMinor))
-                    if !loan.note.isEmpty { info("備註", loan.note) }
+                    info(T("剩餘"), MoneyFormat.text(loan.remainingMinor))
+                    if !loan.note.isEmpty { info(T("備註"), loan.note) }
                 }
-                Section(loan.isLend ? "收回紀錄（左滑刪除）" : "歸還紀錄（左滑刪除）") {
-                    if loan.payments.isEmpty { Text("無").foregroundColor(.secondary) }
+                Section(loan.isLend ? T("收回紀錄（左滑刪除）") : T("歸還紀錄（左滑刪除）")) {
+                    if loan.payments.isEmpty { Text(T("無")).foregroundColor(.secondary) }
                     ForEach(loan.payments) { p in
                         HStack {
                             VStack(alignment: .leading) {
                                 Text(p.dayKey)
                                 Text(store.name(ofAccount: p.accountId)
-                                     + (p.interestMinor > 0 ? " · 利息 \(MoneyFormat.text(p.interestMinor))" : ""))
+                                     + (p.interestMinor > 0 ? T(" · 利息 \(MoneyFormat.text(p.interestMinor))") : ""))
                                     .font(.caption).foregroundColor(.secondary)
                             }
                             Spacer()
@@ -183,27 +183,27 @@ struct LoanDetailView: View {
                 }
                 Section {
                     if loan.status != .settled {
-                        Button(loan.isLend ? "收回" : "歸還") { repaying = true }
-                        Button("完成借貸") { store.run { try $0.setLoanClosed(id: loanId, closed: true) } }
+                        Button(loan.isLend ? T("收回") : T("歸還")) { repaying = true }
+                        Button(T("完成借貸")) { store.run { try $0.setLoanClosed(id: loanId, closed: true) } }
                     } else if loan.closed == true {
-                        Button("恢復借貸") { store.run { try $0.setLoanClosed(id: loanId, closed: false) } }
+                        Button(T("恢復借貸")) { store.run { try $0.setLoanClosed(id: loanId, closed: false) } }
                     }
-                    Button("變更本金／入帳帳戶／到期日") { editing = true }
-                    Button("刪除借貸", role: .destructive) { confirming = true }
+                    Button(T("變更本金／入帳帳戶／到期日")) { editing = true }
+                    Button(T("刪除借貸"), role: .destructive) { confirming = true }
                 }
             }
-            .navigationTitle("借貸明細")
+            .navigationTitle(T("借貸明細"))
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $repaying) { RepayForm(loan: loan) }
             .sheet(isPresented: $editing) { LoanEditForm(loan: loan) }
-            .confirmationDialog("刪除這筆借貸？相關的金流紀錄會一併刪除。", isPresented: $confirming,
+            .confirmationDialog(T("刪除這筆借貸？相關的金流紀錄會一併刪除。"), isPresented: $confirming,
                                 titleVisibility: .visible) {
-                Button("刪除", role: .destructive) {
+                Button(T("刪除"), role: .destructive) {
                     if store.run({ $0.deleteLoan(id: loanId) }) { dismiss() }
                 }
             }
         } else {
-            Text("找不到借貸資料").foregroundColor(.secondary)
+            Text(T("找不到借貸資料")).foregroundColor(.secondary)
         }
     }
 
@@ -245,9 +245,9 @@ struct SheetForm<Content: View>: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(T("取消")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("儲存") {
+                    Button(T("儲存")) {
                         if let message = save() { formError = message } else { dismiss() }
                     }
                 }
@@ -262,7 +262,7 @@ extension BookStore {
     func formResult(_ ok: Bool) -> String? {
         guard !ok else { return nil }
         defer { clearError() }
-        return lastError ?? "儲存失敗"
+        return lastError ?? T("儲存失敗")
     }
 }
 
@@ -283,20 +283,20 @@ struct LoanForm: View {
     @State private var loaded = false
 
     var body: some View {
-        SheetForm(title: "新增借貸", save: save) {
-            Picker("借貸方向", selection: $lend) {
-                Text("借出").tag(true)
-                Text("借入").tag(false)
+        SheetForm(title: T("新增借貸"), save: save) {
+            Picker(T("借貸方向"), selection: $lend) {
+                Text(T("借出")).tag(true)
+                Text(T("借入")).tag(false)
             }
             .pickerStyle(.segmented)
-            TextField("對象名稱", text: $person)
-            TextField("本金（元）", text: $amount).keyboardType(.decimalPad)
-            TextField("預設利息（元，可選）", text: $interest).keyboardType(.decimalPad)
-            AccountPicker(title: "入帳帳戶", selection: $accountId)
-            DatePicker("開始日期", selection: $date, displayedComponents: .date)
-            Toggle("到期日", isOn: $hasDue)
-            if hasDue { DatePicker("到期日（可選）", selection: $due, displayedComponents: .date) }
-            TextField("備註", text: $note)
+            TextField(T("對象名稱"), text: $person)
+            TextField(T("本金（元）"), text: $amount).keyboardType(.decimalPad)
+            TextField(T("預設利息（元，可選）"), text: $interest).keyboardType(.decimalPad)
+            AccountPicker(title: T("入帳帳戶"), selection: $accountId)
+            DatePicker(T("開始日期"), selection: $date, displayedComponents: .date)
+            Toggle(T("到期日"), isOn: $hasDue)
+            if hasDue { DatePicker(T("到期日（可選）"), selection: $due, displayedComponents: .date) }
+            TextField(T("備註"), text: $note)
         }
         .onAppear {
             guard !loaded else { return }
@@ -307,9 +307,9 @@ struct LoanForm: View {
     }
 
     private func save() -> String? {
-        guard let value = positiveMinor(amount) else { return "請輸入大於 0 的本金" }
-        guard let extra = interest.isEmpty ? 0 : positiveMinor(interest) else { return "利息格式錯誤" }
-        guard !accountId.isEmpty else { return "請選擇帳戶" }
+        guard let value = positiveMinor(amount) else { return T("請輸入大於 0 的本金") }
+        guard let extra = interest.isEmpty ? 0 : positiveMinor(interest) else { return T("利息格式錯誤") }
+        guard !accountId.isEmpty else { return T("請選擇帳戶") }
         let ledgerId = store.activeLedgerId
         return store.formResult(store.run {
             try $0.addLoan(ledgerId: ledgerId, counterparty: person, isLend: lend, principalMinor: value,
@@ -328,21 +328,21 @@ struct RepayForm: View {
     @State private var date = Date()
 
     var body: some View {
-        SheetForm(title: loan.isLend ? "收回" : "歸還", save: save) {
-            TextField("金額（剩餘 \(MoneyFormat.text(loan.remainingMinor))）", text: $amount).keyboardType(.decimalPad)
+        SheetForm(title: loan.isLend ? T("收回") : T("歸還"), save: save) {
+            TextField(T("金額（剩餘 \(MoneyFormat.text(loan.remainingMinor))）"), text: $amount).keyboardType(.decimalPad)
             if let value = positiveMinor(amount), value > loan.principalRemainingMinor {
-                Text("超過剩餘本金的 \(MoneyFormat.text(value - loan.principalRemainingMinor)) 將計為利息")
+                Text(T("超過剩餘本金的 \(MoneyFormat.text(value - loan.principalRemainingMinor)) 將計為利息"))
                     .font(.footnote).foregroundColor(.secondary)
             }
-            AccountPicker(title: "帳戶", selection: $accountId)
-            DatePicker("日期", selection: $date, displayedComponents: .date)
+            AccountPicker(title: T("帳戶"), selection: $accountId)
+            DatePicker(T("日期"), selection: $date, displayedComponents: .date)
         }
         .onAppear { if accountId.isEmpty { accountId = loan.accountId } }
     }
 
     private func save() -> String? {
-        guard let value = positiveMinor(amount) else { return "請輸入大於 0 的金額" }
-        guard !accountId.isEmpty else { return "請選擇帳戶" }
+        guard let value = positiveMinor(amount) else { return T("請輸入大於 0 的金額") }
+        guard !accountId.isEmpty else { return T("請選擇帳戶") }
         return store.formResult(store.run {
             try $0.repayLoan(loanId: loan.id, amountMinor: value, dayKey: DayKeys.key(for: date), accountId: accountId)
         })
@@ -360,19 +360,19 @@ struct BatchRepayForm: View {
     @State private var date = Date()
 
     var body: some View {
-        SheetForm(title: isLend ? "批量收回" : "批量歸還", save: {
-            guard let value = positiveMinor(amount) else { return "請輸入大於 0 的金額" }
-            guard !accountId.isEmpty else { return "請選擇帳戶" }
+        SheetForm(title: isLend ? T("批量收回") : T("批量歸還"), save: {
+            guard let value = positiveMinor(amount) else { return T("請輸入大於 0 的金額") }
+            guard !accountId.isEmpty else { return T("請選擇帳戶") }
             let ledgerId = store.activeLedgerId
             return store.formResult(store.run {
                 try $0.repayLoans(ledgerId: ledgerId, counterparty: name, isLend: isLend, amountMinor: value,
                                   dayKey: DayKeys.key(for: date), accountId: accountId)
             })
         }) {
-            TextField("金額（最多 \(MoneyFormat.text(remaining))）", text: $amount).keyboardType(.decimalPad)
-            Text("由較早的借貸先抵扣").font(.footnote).foregroundColor(.secondary)
-            AccountPicker(title: "帳戶", selection: $accountId)
-            DatePicker("日期", selection: $date, displayedComponents: .date)
+            TextField(T("金額（最多 \(MoneyFormat.text(remaining))）"), text: $amount).keyboardType(.decimalPad)
+            Text(T("由較早的借貸先抵扣")).font(.footnote).foregroundColor(.secondary)
+            AccountPicker(title: T("帳戶"), selection: $accountId)
+            DatePicker(T("日期"), selection: $date, displayedComponents: .date)
         }
     }
 }
@@ -388,17 +388,17 @@ struct LoanEditForm: View {
     @State private var loaded = false
 
     var body: some View {
-        SheetForm(title: "變更借貸", save: {
-            guard let value = positiveMinor(amount) else { return "請輸入大於 0 的本金" }
+        SheetForm(title: T("變更借貸"), save: {
+            guard let value = positiveMinor(amount) else { return T("請輸入大於 0 的本金") }
             return store.formResult(store.run {
                 try $0.updateLoan(id: loan.id, principalMinor: value, accountId: accountId,
                                   dueDay: hasDue ? DayKeys.key(for: due) : nil)
             })
         }) {
-            TextField("本金（元）", text: $amount).keyboardType(.decimalPad)
-            AccountPicker(title: "入帳帳戶", selection: $accountId)
-            Toggle("到期日", isOn: $hasDue)
-            if hasDue { DatePicker("到期日", selection: $due, displayedComponents: .date) }
+            TextField(T("本金（元）"), text: $amount).keyboardType(.decimalPad)
+            AccountPicker(title: T("入帳帳戶"), selection: $accountId)
+            Toggle(T("到期日"), isOn: $hasDue)
+            if hasDue { DatePicker(T("到期日"), selection: $due, displayedComponents: .date) }
         }
         .onAppear {
             guard !loaded else { return }

@@ -12,7 +12,7 @@ struct SubscriptionsView: View {
         NavigationView {
             List {
                 if store.subscriptions.isEmpty {
-                    Text("還沒有訂閱項目").foregroundColor(.secondary)
+                    Text(T("還沒有訂閱項目")).foregroundColor(.secondary)
                 }
                 ForEach(store.subscriptions) { sub in
                     Button { editing = sub } label: {
@@ -20,8 +20,8 @@ struct SubscriptionsView: View {
                             CategoryIcon(icon: store.icon(ofCategory: sub.categoryId)).frame(width: 24)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(sub.name).foregroundColor(.primary)
-                                Text(sub.rule.paused ? "已暫停"
-                                     : "下次扣款 \(sub.rule.next(after: store.today)?.description ?? "-")")
+                                Text(sub.rule.paused ? T("已暫停")
+                                     : T("下次扣款 \(sub.rule.next(after: store.today)?.description ?? "-")"))
                                     .font(.caption).foregroundColor(.secondary)
                             }
                             Spacer()
@@ -30,12 +30,12 @@ struct SubscriptionsView: View {
                     }
                 }
             }
-            .navigationTitle("訂閱追蹤")
+            .navigationTitle(T("訂閱追蹤"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(T("關閉")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("新增訂閱")
+                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel(T("新增訂閱"))
                 }
             }
             .sheet(isPresented: $adding) { SubscriptionForm(subscription: nil) }
@@ -63,28 +63,28 @@ struct SubscriptionForm: View {
         NavigationView {
             Form {
                 Section {
-                    TextField("名稱", text: $name)
-                    TextField("金額", text: $amount).keyboardType(.decimalPad)
-                    GroupedPicker(title: "帳戶", selection: $accountId, groups: accountGroups(store.activeAccounts))
-                    GroupedPicker(title: "分類", selection: $categoryId, groups: categoryGroups(store.categories(kind: .expense)))
-                    TextField("備註（選填）", text: $note)
+                    TextField(T("名稱"), text: $name)
+                    TextField(T("金額"), text: $amount).keyboardType(.decimalPad)
+                    GroupedPicker(title: T("帳戶"), selection: $accountId, groups: accountGroups(store.activeAccounts))
+                    GroupedPicker(title: T("分類"), selection: $categoryId, groups: categoryGroups(store.categories(kind: .expense)))
+                    TextField(T("備註（選填）"), text: $note)
                 }
                 ScheduleSection(draft: $draft)
                 if subscription == nil {
-                    Text("開始日期若在過去，儲存後會補記到今天為止的每一期。").font(.footnote).foregroundColor(.secondary)
+                    Text(T("開始日期若在過去，儲存後會補記到今天為止的每一期。")).font(.footnote).foregroundColor(.secondary)
                 }
                 if let subscription {
-                    Button("刪除訂閱", role: .destructive) {
+                    Button(T("刪除訂閱"), role: .destructive) {
                         if store.deleteSubscription(id: subscription.id) { dismiss() }
                     }
                 }
                 if let formError { Text(formError).foregroundColor(.red) }
             }
-            .navigationTitle(subscription == nil ? "新增訂閱" : "編輯訂閱")
+            .navigationTitle(subscription == nil ? T("新增訂閱") : T("編輯訂閱"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("儲存", action: save) }
+                ToolbarItem(placement: .cancellationAction) { Button(T("取消")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(T("儲存"), action: save) }
             }
             .onAppear {
                 guard !loaded else { return }
@@ -102,8 +102,8 @@ struct SubscriptionForm: View {
     }
 
     private func save() {
-        guard let minor = positiveMinor(amount) else { formError = "請輸入大於 0 的金額"; return }
-        guard !accountId.isEmpty, !categoryId.isEmpty else { formError = "請選擇帳戶與分類"; return }
+        guard let minor = positiveMinor(amount) else { formError = T("請輸入大於 0 的金額"); return }
+        guard !accountId.isEmpty, !categoryId.isEmpty else { formError = T("請選擇帳戶與分類"); return }
         let sub = Subscription(id: subscription?.id ?? UUID().uuidString, ledgerId: store.activeLedgerId, name: name,
                                amountMinor: minor, accountId: accountId, categoryId: categoryId, note: note,
                                rule: draft.rule(previous: subscription?.rule, today: store.today))

@@ -36,7 +36,7 @@ func accountIcon(_ account: Account) -> String {
 
 /// Same group names as the 資產 page.
 func accountGroups(_ accounts: [Account]) -> [PickGroup] {
-    grouped(accounts, title: { $0.accountKind == .credit ? "信用卡" : ($0.group ?? "未分組") },
+    grouped(accounts, title: { $0.accountKind == .credit ? T("信用卡") : ($0.group ?? T("未分組")) },
             option: { PickOption(id: $0.id, name: $0.name, icon: accountIcon($0)) })
 }
 
@@ -44,8 +44,8 @@ func accountGroups(_ accounts: [Account]) -> [PickGroup] {
 func categoryGroups(_ categories: [LedgerCategory]) -> [PickGroup] {
     let mixed = Set(categories.map(\.kind)).count > 1
     return grouped(categories, title: {
-        let name = $0.group ?? "未分組"
-        return mixed ? "\($0.kind == .income ? "收入" : "支出") · \(name)" : name
+        let name = $0.group ?? T("未分組")
+        return mixed ? "\($0.kind == .income ? T("收入") : T("支出")) · \(name)" : name
     }, option: { PickOption(id: $0.id, name: $0.name, icon: $0.icon ?? "fa-tag") })
 }
 
@@ -54,7 +54,7 @@ struct GroupedPicker: View {
     let title: String
     @Binding var selection: String
     let groups: [PickGroup]
-    var emptyLabel = "請選擇"
+    var emptyLabel = T("請選擇")
 
     @State private var showing = false
 
@@ -76,14 +76,14 @@ struct GroupedPicker: View {
         .sheet(isPresented: $showing) {
             NavigationView {
                 List {
-                    if emptyLabel != "請選擇" { row(PickOption(id: "", name: emptyLabel)) }
+                    if emptyLabel != T("請選擇") { row(PickOption(id: "", name: emptyLabel)) }
                     ForEach(groups) { group in
                         Section(group.title) { ForEach(group.options) { row($0) } }
                     }
                 }
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { showing = false } } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(T("取消")) { showing = false } } }
             }
             .navigationViewStyle(.stack)
         }

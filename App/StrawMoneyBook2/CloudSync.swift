@@ -75,14 +75,14 @@ final class CloudSync: ObservableObject {
             again = false
             do {
                 guard try await container.accountStatus() == .available else {
-                    message = "請先在系統設定登入 iCloud"
+                    message = T("請先在系統設定登入 iCloud")
                     return
                 }
                 if discover { try await findLedgers() }
                 for id in entries.keys.sorted() where entries[id]?.enabled == true { try await sync(ledgerId: id) }
-                message = "同步完成"
+                message = T("同步完成")
             } catch {
-                message = "同步失敗：\(error.localizedDescription)"
+                message = T("同步失敗：\(L(error.localizedDescription))")
             }
         } while again
     }
@@ -185,9 +185,9 @@ final class CloudSync: ObservableObject {
     func share(ledgerId: String, title: String) async throws -> CKShare {
         if entries[ledgerId]?.enabled != true { await setEnabled(true, ledgerId: ledgerId) }
         guard let entry = entries[ledgerId], !entry.base.isEmpty else {
-            throw RemoteError(message ?? "請先完成同步")
+            throw RemoteError(message ?? T("請先完成同步"))
         }
-        guard !entry.shared else { throw RemoteError("這是別人分享給你的帳本") }
+        guard !entry.shared else { throw RemoteError(T("這是別人分享給你的帳本")) }
         let zone = zoneID(ledgerId, entry)
         let id = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zone)
         do {
@@ -198,7 +198,7 @@ final class CloudSync: ObservableObject {
         share.publicPermission = .none
         let result = try await database(entry).modifyRecords(saving: [share], deleting: [])
         guard let saved = try result.saveResults[share.recordID]?.get() as? CKShare else {
-            throw RemoteError("建立分享失敗")
+            throw RemoteError(T("建立分享失敗"))
         }
         return saved
     }
@@ -207,9 +207,9 @@ final class CloudSync: ObservableObject {
         do {
             _ = try await container.accept(metadata)
             await sync(discover: true)
-            if store?.membership.isMember != true { message = "已加入共享帳本；開通會員後才會同步" }
+            if store?.membership.isMember != true { message = T("已加入共享帳本；開通會員後才會同步") }
         } catch {
-            message = "加入共享帳本失敗：\(error.localizedDescription)"
+            message = T("加入共享帳本失敗：\(L(error.localizedDescription))")
         }
     }
 }

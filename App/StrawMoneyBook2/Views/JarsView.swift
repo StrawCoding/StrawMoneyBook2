@@ -21,7 +21,7 @@ struct JarsView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     if store.jars.isEmpty {
-                        Text("還沒有存錢筒").foregroundColor(theme.muted)
+                        Text(T("還沒有存錢筒")).foregroundColor(theme.muted)
                     }
                     ForEach(store.jars) { jar in card(jar) }
                 }
@@ -29,17 +29,17 @@ struct JarsView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(theme.bg.ignoresSafeArea())
-            .navigationTitle("存錢筒")
+            .navigationTitle(T("存錢筒"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(T("關閉")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("新增存錢筒")
+                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel(T("新增存錢筒"))
                 }
             }
             .sheet(isPresented: $adding) { JarForm(jar: nil) }
             .sheet(item: $editing) { JarForm(jar: $0) }
-            .sheet(item: $moving) { MoveMoneyForm(title: $0.deposit ? "存入" : "提領", fixedAccountId: $0.jarId, fixedIsDestination: $0.deposit) }
+            .sheet(item: $moving) { MoveMoneyForm(title: $0.deposit ? T("存入") : T("提領"), fixedAccountId: $0.jarId, fixedIsDestination: $0.deposit) }
         }
         .navigationViewStyle(.stack)
     }
@@ -56,21 +56,21 @@ struct JarsView: View {
                 if let target = jar.targetMinor, target > 0 {
                     let ratio = max(0, Double(balance) / Double(target))
                     BudgetBar(ratio: min(1, ratio))
-                    Text("目標 \(MoneyFormat.text(target)) · \(Int(ratio * 100))%")
+                    Text(T("目標 \(MoneyFormat.text(target)) · \(Int(ratio * 100))%"))
                         .font(.caption).foregroundColor(theme.muted)
                 } else {
-                    Text("不限目標").font(.caption).foregroundColor(theme.muted)
+                    Text(T("不限目標")).font(.caption).foregroundColor(theme.muted)
                 }
                 if let rule = jar.autoRule {
-                    Text(rule.paused ? "自動存錢已暫停" : "下次自動存 \(rule.next(after: store.today)?.description ?? "-")")
+                    Text(rule.paused ? T("自動存錢已暫停") : T("下次自動存 \(rule.next(after: store.today)?.description ?? "-")"))
                         .font(.caption).foregroundColor(theme.muted)
                 }
                 HStack {
-                    Button("存入") { moving = Movement(jarId: jar.id, deposit: true) }
+                    Button(T("存入")) { moving = Movement(jarId: jar.id, deposit: true) }
                     Spacer()
-                    Button("提領") { moving = Movement(jarId: jar.id, deposit: false) }
+                    Button(T("提領")) { moving = Movement(jarId: jar.id, deposit: false) }
                     Spacer()
-                    Button("編輯") { editing = jar }
+                    Button(T("編輯")) { editing = jar }
                 }
                 .foregroundColor(theme.primary)
             }
@@ -96,16 +96,16 @@ struct MoveMoneyForm: View {
     var body: some View {
         NavigationView {
             Form {
-                GroupedPicker(title: fixedIsDestination ? "轉出帳戶" : "轉入帳戶", selection: $otherId, groups: accountGroups(store.activeAccounts.filter { $0.id != fixedAccountId }))
-                TextField("金額", text: $amount).keyboardType(.decimalPad)
-                DatePicker("日期", selection: $date, displayedComponents: .date)
+                GroupedPicker(title: fixedIsDestination ? T("轉出帳戶") : T("轉入帳戶"), selection: $otherId, groups: accountGroups(store.activeAccounts.filter { $0.id != fixedAccountId }))
+                TextField(T("金額"), text: $amount).keyboardType(.decimalPad)
+                DatePicker(T("日期"), selection: $date, displayedComponents: .date)
                 if let formError { Text(formError).foregroundColor(.red) }
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("確認", action: save) }
+                ToolbarItem(placement: .cancellationAction) { Button(T("取消")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(T("確認"), action: save) }
             }
             .onAppear {
                 guard !loaded else { return }
@@ -117,8 +117,8 @@ struct MoveMoneyForm: View {
     }
 
     private func save() {
-        guard let minor = positiveMinor(amount) else { formError = "請輸入大於 0 的金額"; return }
-        guard !otherId.isEmpty else { formError = "請選擇帳戶"; return }
+        guard let minor = positiveMinor(amount) else { formError = T("請輸入大於 0 的金額"); return }
+        guard !otherId.isEmpty else { formError = T("請選擇帳戶"); return }
         let ok = store.saveTransaction(
             id: nil, kind: .transfer,
             accountId: fixedIsDestination ? otherId : fixedAccountId,
@@ -152,24 +152,24 @@ struct JarForm: View {
         NavigationView {
             Form {
                 Section {
-                    TextField("名稱", text: $name)
-                    TextField("目標金額（選填）", text: $target).keyboardType(.decimalPad)
-                    Toggle("自動存錢", isOn: $auto)
+                    TextField(T("名稱"), text: $name)
+                    TextField(T("目標金額（選填）"), text: $target).keyboardType(.decimalPad)
+                    Toggle(T("自動存錢"), isOn: $auto)
                 }
                 if auto {
                     Section {
-                        GroupedPicker(title: "轉出帳戶", selection: $sourceId, groups: accountGroups(store.activeAccounts.filter { $0.id != jar?.id }))
-                        TextField("每次金額", text: $autoAmount).keyboardType(.decimalPad)
+                        GroupedPicker(title: T("轉出帳戶"), selection: $sourceId, groups: accountGroups(store.activeAccounts.filter { $0.id != jar?.id }))
+                        TextField(T("每次金額"), text: $autoAmount).keyboardType(.decimalPad)
                     }
                     ScheduleSection(draft: $draft)
                 }
                 if let formError { Text(formError).foregroundColor(.red) }
             }
-            .navigationTitle(jar == nil ? "新增存錢筒" : "編輯存錢筒")
+            .navigationTitle(jar == nil ? T("新增存錢筒") : T("編輯存錢筒"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("儲存", action: save) }
+                ToolbarItem(placement: .cancellationAction) { Button(T("取消")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(T("儲存"), action: save) }
             }
             .onAppear {
                 guard !loaded else { return }
@@ -191,12 +191,12 @@ struct JarForm: View {
     private func save() {
         var targetMinor: MinorAmount?
         if !target.trimmingCharacters(in: .whitespaces).isEmpty {
-            guard let value = positiveMinor(target) else { formError = "目標金額格式錯誤"; return }
+            guard let value = positiveMinor(target) else { formError = T("目標金額格式錯誤"); return }
             targetMinor = value
         }
         var result = SavingsJar(id: jar?.id ?? UUID().uuidString, ledgerId: store.activeLedgerId, targetMinor: targetMinor)
         if auto {
-            guard let value = positiveMinor(autoAmount) else { formError = "請輸入每次金額"; return }
+            guard let value = positiveMinor(autoAmount) else { formError = T("請輸入每次金額"); return }
             result.autoSourceAccountId = sourceId
             result.autoAmountMinor = value
             result.autoRule = draft.rule(previous: jar?.autoRule, today: store.today)

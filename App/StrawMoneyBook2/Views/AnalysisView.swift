@@ -26,35 +26,35 @@ struct AnalysisView: View {
                 theme.bg.ignoresSafeArea()
                 ScrollView {
                     VStack(spacing: 12) {
-                        Picker("期間", selection: $mode) {
-                            Text("全部").tag(HomeFilterMode.all)
-                            Text("年").tag(HomeFilterMode.year)
-                            Text("月").tag(HomeFilterMode.month)
+                        Picker(T("期間"), selection: $mode) {
+                            Text(T("全部")).tag(HomeFilterMode.all)
+                            Text(T("年")).tag(HomeFilterMode.year)
+                            Text(T("月")).tag(HomeFilterMode.month)
                         }
                         .pickerStyle(.segmented)
                         HStack {
-                            step("chevron.left", "上一期", anchor, -1)
+                            step("chevron.left", T("上一期"), anchor, -1)
                             Spacer()
-                            Text(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay))
+                            Text(L(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay)))
                                 .fontWeight(.semibold).foregroundColor(theme.text)
                             Spacer()
-                            step("chevron.right", "下一期", anchor, 1)
+                            step("chevron.right", T("下一期"), anchor, 1)
                         }
-                        Picker("類型", selection: $kind) {
-                            Text("支出").tag(CategoryKind.expense)
-                            Text("收入").tag(CategoryKind.income)
+                        Picker(T("類型"), selection: $kind) {
+                            Text(T("支出")).tag(CategoryKind.expense)
+                            Text(T("收入")).tag(CategoryKind.income)
                         }
                         .pickerStyle(.segmented)
                         Card {
                             HStack {
-                                figure("收入", income, theme.ok)
-                                figure("支出", expense, theme.danger)
-                                figure("結餘", income - expense, theme.text)
+                                figure(T("收入"), income, theme.ok)
+                                figure(T("支出"), expense, theme.danger)
+                                figure(T("結餘"), income - expense, theme.text)
                             }
                         }
-                        Picker("分析對象", selection: $byAccount) {
-                            Text("依分類").tag(false)
-                            Text("依帳戶").tag(true)
+                        Picker(T("分析對象"), selection: $byAccount) {
+                            Text(T("依分類")).tag(false)
+                            Text(T("依帳戶")).tag(true)
                         }
                         .pickerStyle(.segmented)
                         Card { donut(result.total, result.shares) }
@@ -74,11 +74,11 @@ struct AnalysisView: View {
                     .padding(16)
                 }
             }
-            .navigationTitle("分析")
+            .navigationTitle(T("分析"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 Button("CSV") {
-                    let rows = [["名稱", "筆數", "占比", "金額"]] + result.shares.map {
+                    let rows = [[T("名稱"), T("筆數"), T("占比"), T("金額")]] + result.shares.map {
                         [name($0.categoryId), String($0.count), String(format: "%.1f%%", $0.ratio * 100),
                          String(format: "%.2f", Double($0.amountMinor) / 100)]
                     }
@@ -95,9 +95,9 @@ struct AnalysisView: View {
                     }
                 }
                 Button("PDF") {
-                    let title = "\(kind == .expense ? "支出" : "收入")分析 \(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay))"
-                    let lines = [("合計", MoneyFormat.text(result.total))] + result.shares.map {
-                        ("\(name($0.categoryId))（\($0.count) 筆，\(String(format: "%.1f%%", $0.ratio * 100))）",
+                    let title = T("\(kind == .expense ? T("支出") : T("收入"))分析 \(L(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay)))")
+                    let lines = [(T("合計"), MoneyFormat.text(result.total))] + result.shares.map {
+                        (T("\(name($0.categoryId))（\($0.count) 筆，\(String(format: "%.1f%%", $0.ratio * 100))）"),
                          MoneyFormat.text($0.amountMinor))
                     }
                     report = ReportPDF.write(title: title, lines: lines).map { DataView.SharedFile(url: $0) }
@@ -140,7 +140,7 @@ struct AnalysisView: View {
                     .rotationEffect(.degrees(-90))
             }
             VStack {
-                Text(kind == .expense ? "支出" : "收入").font(.caption).foregroundColor(theme.muted)
+                Text(kind == .expense ? T("支出") : T("收入")).font(.caption).foregroundColor(theme.muted)
                 Text(MoneyFormat.text(total)).font(.title3.weight(.bold)).foregroundColor(theme.text)
                     .lineLimit(1).minimumScaleFactor(0.5).frame(maxWidth: 120)
             }
@@ -165,14 +165,14 @@ struct AnalysisView: View {
             .map { ($0.name, store.baseBalance(of: $0)) }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
         let total = cash.reduce(MinorAmount(0)) { $0 + $1.1 }
         if total > 0 {
-            summary("帳戶資產占比", cash.map {
-                ($0.0, "\(String(format: "%.1f%%", Double($0.1) / Double(total) * 100))　\(MoneyFormat.text($0.1))")
+            summary(T("帳戶資產占比"), cash.map {
+                ($0.0, T("\(String(format: "%.1f%%", Double($0.1) / Double(total) * 100))　\(MoneyFormat.text($0.1))"))
             })
         }
         let card = cardLines
-        if !card.isEmpty { summary("信用卡", card) }
+        if !card.isEmpty { summary(T("信用卡"), card) }
         let lines = securityLines
-        if !lines.isEmpty { summary("證券", lines) }
+        if !lines.isEmpty { summary(T("證券"), lines) }
     }
 
     private var cardLines: [(String, String)] {
@@ -189,10 +189,10 @@ struct AnalysisView: View {
                 count += 1
             }
         }
-        var lines: [(String, String)] = [("總欠款", MoneyFormat.text(debt))]
+        var lines: [(String, String)] = [(T("總欠款"), MoneyFormat.text(debt))]
         if count > 0 {
             let percent = Int((total / Double(count) * 100).rounded())
-            lines.append(("平均額度使用率", "\(percent)%"))
+            lines.append((T("平均額度使用率"), "\(percent)%"))
         }
         return lines
     }
@@ -208,8 +208,8 @@ struct AnalysisView: View {
             value += position.displayValueMinor
             delta += position.deltaMinor
         }
-        return [("投入成本", MoneyFormat.text(invested)), ("目前價值", MoneyFormat.text(value)),
-                ("損益", MoneyFormat.text(delta))]
+        return [(T("投入成本"), MoneyFormat.text(invested)), (T("目前價值"), MoneyFormat.text(value)),
+                (T("損益"), MoneyFormat.text(delta))]
     }
 
     private func summary(_ title: String, _ lines: [(String, String)]) -> some View {
@@ -234,7 +234,7 @@ struct AnalysisView: View {
                 Circle().fill(tint).frame(width: 10, height: 10)
                 CategoryIcon(icon: icon).foregroundColor(tint).frame(width: 22)
                 Text(name).foregroundColor(theme.text)
-                Text("\(share.count) 筆").font(.caption).foregroundColor(theme.muted)
+                Text(T("\(share.count) 筆")).font(.caption).foregroundColor(theme.muted)
                 Spacer()
                 Text(String(format: "%.1f%%", share.ratio * 100)).font(.footnote).foregroundColor(theme.muted)
                 Text(MoneyFormat.text(share.amountMinor)).foregroundColor(theme.text).monospacedDigit()

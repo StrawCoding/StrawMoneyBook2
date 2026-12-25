@@ -27,7 +27,7 @@ struct AccountsView: View {
         var order: [String] = []
         var members: [String: [Account]] = [:]
         for account in store.activeAccounts where account.accountKind != .credit {
-            let name = account.group ?? "未分組"
+            let name = account.group ?? T("未分組")
             if members[name] == nil { order.append(name) }
             members[name, default: []].append(account)
         }
@@ -54,7 +54,7 @@ struct AccountsView: View {
                     .padding(16)
                 }
             }
-            .navigationTitle("資產")
+            .navigationTitle(T("資產"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -68,7 +68,7 @@ struct AccountsView: View {
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { managing = true } label: { Image(systemName: "gearshape.fill") }
-                        .accessibilityLabel("管理帳戶")
+                        .accessibilityLabel(T("管理帳戶"))
                 }
             }
             .sheet(isPresented: $managing) { AccountManagementView() }
@@ -80,10 +80,10 @@ struct AccountsView: View {
                 case .cards: CardsView()
                 }
             }
-            .alert("總資產", isPresented: $showingInfo) {
-                Button("好", role: .cancel) {}
+            .alert(T("總資產"), isPresented: $showingInfo) {
+                Button(T("好"), role: .cancel) {}
             } message: {
-                Text("總資產 = 可支配 + 借出 - 借入 + 未報銷 + 有價證券市值（計入者）。信用卡等負債另外顯示。")
+                Text(T("總資產 = 可支配 + 借出 - 借入 + 未報銷 + 有價證券市值（計入者）。信用卡等負債另外顯示。"))
             }
         }
         .navigationViewStyle(.stack)
@@ -94,16 +94,16 @@ struct AccountsView: View {
         return Card {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("總資產").font(.caption).foregroundColor(theme.muted)
+                    Text(T("總資產")).font(.caption).foregroundColor(theme.muted)
                     Button { showingInfo = true } label: { Image(systemName: "info.circle").font(.caption) }
-                        .accessibilityLabel("查看總資產說明")
+                        .accessibilityLabel(T("查看總資產說明"))
                 }
                 Text(MoneyFormat.text(summary.totalMinor))
                     .font(.system(size: 30, weight: .bold)).foregroundColor(theme.text)
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                 HStack(spacing: 10) {
-                    split("可支配", summary.disposableMinor, theme.ok)
-                    split("負債", summary.liabilityMinor, theme.danger)
+                    split(T("可支配"), summary.disposableMinor, theme.ok)
+                    split(T("負債"), summary.liabilityMinor, theme.danger)
                 }
             }
         }
@@ -126,12 +126,12 @@ struct AccountsView: View {
             .reduce(MinorAmount(0)) { $0 + max(0, -store.baseBalance(of: $1)) }
         return Card {
             VStack(spacing: 14) {
-                Text("資產簡表").font(.headline).foregroundColor(theme.text)
+                Text(T("資產簡表")).font(.headline).foregroundColor(theme.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                summaryRow("借出", loans.receivable, .lend)
-                summaryRow("借入", loans.payable, .borrow)
-                summaryRow("有價證券", store.book.includedSecuritiesMinor(ledgerId: store.activeLedgerId), .securities)
-                summaryRow("信用卡欠款", debt, .cards)
+                summaryRow(T("借出"), loans.receivable, .lend)
+                summaryRow(T("借入"), loans.payable, .borrow)
+                summaryRow(T("有價證券"), store.book.includedSecuritiesMinor(ledgerId: store.activeLedgerId), .securities)
+                summaryRow(T("信用卡欠款"), debt, .cards)
             }
         }
     }
@@ -150,7 +150,7 @@ struct AccountsView: View {
 
     @ViewBuilder
     private var accountList: some View {
-        Text("資產帳戶").font(.title3.weight(.bold)).foregroundColor(theme.text)
+        Text(T("資產帳戶")).font(.title3.weight(.bold)).foregroundColor(theme.text)
             .frame(maxWidth: .infinity, alignment: .leading)
         ForEach(groups) { group in
             let key = store.activeLedgerId + "/" + group.id
@@ -186,8 +186,8 @@ struct AccountRow: View {
     @Environment(\.theme) private var theme
 
     private var note: String {
-        [account.countsInAssets ? nil : "不計入資產", account.countsInGroup ? nil : "不計入群組統計",
-         account.isArchived ? "已封存" : nil].compactMap { $0 }.joined(separator: " · ")
+        [account.countsInAssets ? nil : T("不計入資產"), account.countsInGroup ? nil : T("不計入群組統計"),
+         account.isArchived ? T("已封存") : nil].compactMap { $0 }.joined(separator: " · ")
     }
 
     var body: some View {
@@ -229,21 +229,21 @@ struct AccountManagementView: View {
                 }
                 let names = Array(Set(store.activeAccounts.compactMap(\.group))).sorted()
                 if !names.isEmpty {
-                    Section("群組名稱（點一下改名）") {
+                    Section(T("群組名稱（點一下改名）")) {
                         ForEach(names, id: \.self) { name in Button(name) { renaming = name } }
                     }
                 }
                 if !store.archivedAccounts.isEmpty {
-                    Section("已封存") { ForEach(store.archivedAccounts) { link($0) } }
+                    Section(T("已封存")) { ForEach(store.archivedAccounts) { link($0) } }
                 }
             }
-            .navigationTitle("帳戶管理")
+            .navigationTitle(T("帳戶管理"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(T("關閉")) { dismiss() } }
                 ToolbarItem(placement: .navigationBarTrailing) { EditButton() }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("新增帳戶")
+                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel(T("新增帳戶"))
                 }
             }
             .sheet(isPresented: $adding) { AccountForm(account: nil) }
@@ -265,11 +265,11 @@ struct GroupRenameForm: View {
     @State private var name = ""
 
     var body: some View {
-        SheetForm(title: "群組改名", save: {
+        SheetForm(title: T("群組改名"), save: {
             let ledgerId = store.activeLedgerId
             return store.formResult(store.run { try $0.renameAccountGroup(ledgerId: ledgerId, from: old, to: name) })
         }) {
-            TextField("群組名稱", text: $name).onAppear { if name.isEmpty { name = old } }
+            TextField(T("群組名稱"), text: $name).onAppear { if name.isEmpty { name = old } }
         }
     }
 }

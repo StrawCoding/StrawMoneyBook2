@@ -1,0 +1,771 @@
+// zh-TW|en|ja, one string per line. {0}, {1} are interpolated values.
+let translationRows = #"""
+找不到備份檔|Backup file not found|バックアップファイルが見つかりません
+現金|Cash|現金
+。可到「設定 → 會員權益」升級。|. Upgrade in Settings → Membership.|。「設定 → メンバーシップ」でアップグレードできます。
+儲存失敗：{0}|Save failed: {0}|保存に失敗しました：{0}
+還原失敗：{0}|Restore failed: {0}|復元に失敗しました：{0}
+操作失敗|Operation failed|操作に失敗しました
+轉帳|Transfer|振替
+未分類|Uncategorized|未分類
+請先在系統設定登入 iCloud|Sign in to iCloud in system Settings first|先に本体の設定で iCloud にサインインしてください
+同步完成|Sync complete|同期が完了しました
+同步失敗：{0}|Sync failed: {0}|同期に失敗しました：{0}
+請先完成同步|Finish syncing first|先に同期を完了してください
+這是別人分享給你的帳本|This ledger was shared with you|これは他の人から共有された帳簿です
+建立分享失敗|Could not create the share|共有を作成できませんでした
+已加入共享帳本；開通會員後才會同步|Joined the shared ledger. Syncing needs a membership.|共有帳簿に参加しました。同期にはメンバー登録が必要です。
+加入共享帳本失敗：{0}|Could not join the shared ledger: {0}|共有帳簿に参加できませんでした：{0}
+登入已取消|Sign-in cancelled|サインインがキャンセルされました
+無法開啟登入畫面|Could not open the sign-in screen|サインイン画面を開けません
+Google 授權失敗|Google authorization failed|Google の認証に失敗しました
+Google 沒有提供長期授權|Google did not grant offline access|Google から長期の認証が得られませんでした
+Google 授權已失效，請重新登入|Google authorization expired. Sign in again.|Google の認証が切れました。もう一度サインインしてください。
+Google 授權失敗：{0}|Google authorization failed: {0}|Google の認証に失敗しました：{0}
+未知錯誤|Unknown error|不明なエラー
+請先登入 Google|Sign in to Google first|先に Google にサインインしてください
+Google Drive 回應 {0}{1}|Google Drive responded {0}{1}|Google Drive の応答 {0}{1}
+：{0}|: {0}|：{0}
+請先在系統設定登入 iCloud 並開啟 iCloud 雲碟|Sign in to iCloud and turn on iCloud Drive in system Settings|本体の設定で iCloud にサインインし、iCloud Drive をオンにしてください
+讀取失敗|Read failed|読み込みに失敗しました
+目前無法連線 App Store，請稍後再試|The App Store is unreachable. Try again later.|現在 App Store に接続できません。しばらくしてからお試しください。
+訂閱失敗|Subscription failed|登録に失敗しました
+已開通永久會員|Lifetime membership activated|永久メンバーシップを有効化しました
+已開通 1 個月會員|1-month membership activated|1か月メンバーシップを有効化しました
+你已取消購買|Purchase cancelled|購入をキャンセルしました
+購買等待核准中|Purchase is awaiting approval|購入は承認待ちです
+訂閱失敗：{0}|Subscription failed: {0}|登録に失敗しました：{0}
+已完成恢復購買|Purchases restored|購入を復元しました
+找不到可恢復的購買|No purchases to restore|復元できる購入はありません
+恢復購買失敗|Restore purchases failed|購入の復元に失敗しました
+{0} 年 {1} 月|{0}-{1}|{0}年{1}月
+記得記下今天的收支|Remember to record today's spending|今日の収支を記録しましょう
+{0} 明天繳款，尚未繳清 {1}|{0} is due tomorrow, {1} unpaid|{0} の支払日は明日です。未払い {1}
+解鎖 StrawMB|Unlock StrawMB|StrawMB のロックを解除
+WebDAV 網址需以 https:// 開頭|The WebDAV URL must start with https://|WebDAV の URL は https:// で始めてください
+帳號或密碼錯誤|Wrong user name or password|ユーザー名またはパスワードが違います
+找不到資料夾或備份檔|Folder or backup file not found|フォルダーまたはバックアップが見つかりません
+伺服器回應 {0}|Server responded {0}|サーバーの応答 {0}
+伺服器金鑰與上次不同，已中止連線|The server key changed since last time. Connection stopped.|サーバー鍵が前回と異なるため接続を中止しました
+解鎖|Unlock|ロック解除
+錯誤|Error|エラー
+好|OK|OK
+無法開啟帳本|Could not open the ledger|帳簿を開けません
+原始帳本檔沒有被修改。請先不要刪除 App，更新版本後再試一次。|Your ledger file was not changed. Do not delete the app; update it and try again.|帳簿ファイルは変更されていません。アプリを削除せず、更新してからもう一度お試しください。
+高級炭灰|Charcoal|チャコール
+深海靜謐|Deep Sea|深海
+森林暗夜|Forest Night|夜の森
+晨露青禾|Morning Dew|朝露
+日暖豐收|Warm Harvest|実りの陽
+科技森綠|Tech Green|テックグリーン
+恢復帳戶|Restore account|口座を復元
+封存帳戶|Archive account|口座をアーカイブ
+帳戶詳情|Account details|口座の詳細
+編輯|Edit|編集
+封存這個帳戶？交易紀錄會保留。|Archive this account? Its history is kept.|この口座をアーカイブしますか？取引履歴は残ります。
+此帳戶已封存|This account is archived|この口座はアーカイブ済みです
+帳戶類型|Account type|口座の種類
+信用帳戶|Credit account|クレジット口座
+現金帳戶|Cash account|現金口座
+目前欠款|Current debt|現在の未払い
+信用額度|Credit limit|利用限度額
+可用額度|Available credit|利用可能額
+結帳日|Closing day|締め日
+每月 {0} 日|Day {0} monthly|毎月{0}日
+未設定|Not set|未設定
+繳款日|Payment day|支払日
+所屬群組|Group|グループ
+未分組|Ungrouped|グループなし
+列入群組統計|Count in group totals|グループ集計に含める
+是|Yes|はい
+否|No|いいえ
+列入資產|Count as asset|資産に含める
+交易紀錄（{0} 筆）|History ({0})|取引履歴（{0}件）
+餘額 {0}|Balance {0}|残高 {0}
+帳戶名稱|Account name|口座名
+幣別|Currency|通貨
+所屬群組（選填）|Group (optional)|グループ（任意）
+圖示|Icon|アイコン
+期初金額|Opening balance|開始残高
+信用卡|Credit cards|クレジットカード
+信用額度（選填）|Credit limit (optional)|利用限度額（任意）
+新增帳戶|New account|口座を追加
+編輯帳戶|Edit account|口座を編集
+取消|Cancel|キャンセル
+儲存|Save|保存
+{0} 日|Day {0}|{0}日
+金額格式錯誤|Invalid amount|金額の形式が正しくありません
+信用額度格式錯誤|Invalid credit limit|利用限度額の形式が正しくありません
+資產|Assets|資産
+管理帳戶|Manage accounts|口座を管理
+總資產|Total assets|総資産
+總資產 = 可支配 + 借出 - 借入 + 未報銷 + 有價證券市值（計入者）。信用卡等負債另外顯示。|Total assets = available + lent - borrowed + unreimbursed + counted securities. Card debt is shown separately.|総資産 = 利用可能 + 貸付 - 借入 + 未精算 + 対象の有価証券。カードなどの負債は別に表示します。
+查看總資產說明|About total assets|総資産の説明
+可支配|Available|利用可能
+負債|Liabilities|負債
+資產簡表|Summary|資産サマリー
+借出|Lent|貸付
+借入|Borrowed|借入
+有價證券|Securities|有価証券
+信用卡欠款|Card debt|カード未払い
+資產帳戶|Accounts|口座
+不計入資產|Not counted as asset|資産に含めない
+不計入群組統計|Not in group totals|グループ集計に含めない
+已封存|Archived|アーカイブ済み
+群組名稱（點一下改名）|Groups (tap to rename)|グループ（タップで名前変更）
+帳戶管理|Manage accounts|口座管理
+關閉|Close|閉じる
+群組改名|Rename group|グループ名を変更
+群組名稱|Group name|グループ名
+期間|Period|期間
+全部|All|すべて
+年|Year|年
+月|Month|月
+上一期|Previous|前へ
+下一期|Next|次へ
+類型|Type|種類
+支出|Expense|支出
+收入|Income|収入
+結餘|Balance|収支
+分析對象|Analyze by|分析の対象
+依分類|By category|カテゴリ別
+依帳戶|By account|口座別
+分析|Analysis|分析
+名稱|Name|名前
+筆數|Count|件数
+占比|Share|割合
+金額|Amount|金額
+{0}分析 {1}|{0} analysis {1}|{0}分析 {1}
+合計|Total|合計
+{0}（{1} 筆，{2}）|{0} ({1} entries, {2})|{0}（{1}件、{2}）
+帳戶資產占比|Assets by account|口座別の資産割合
+{0}　{1}|{0}  {1}|{0}　{1}
+證券|Securities|証券
+總欠款|Total debt|未払い合計
+平均額度使用率|Average utilization|平均利用率
+投入成本|Invested|投資額
+目前價值|Current value|現在の価値
+損益|Profit / loss|損益
+{0} 筆|{0} entries|{0}件
+啟用自動備份|Automatic backup|自動バックアップ
+自動備份間隔|Backup interval|バックアップ間隔
+{0} 小時|{0} hours|{0}時間
+{0} 天|{0} days|{0}日
+資料更動後自動備份|Back up after changes|変更後に自動バックアップ
+自動備份|Automatic backup|自動バックアップ
+App 開啟時執行。一天一份備份檔。|Runs while the app is open. One file per day.|アプリの起動中に実行します。1日1ファイルです。
+上次備份：{0}|Last backup: {0}|前回のバックアップ：{0}
+上次失敗：{0}|Last error: {0}|前回のエラー：{0}
+立即備份|Back up now|今すぐバックアップ
+重新讀取備份清單|Reload backup list|一覧を再読み込み
+從備份還原（點一下）|Restore from backup (tap)|バックアップから復元（タップ）
+還沒有備份|No backups yet|バックアップはまだありません
+還原會取代目前所有資料|Restoring replaces all current data|復元すると現在のデータはすべて置き換わります
+取代並還原|Replace and restore|置き換えて復元
+已還原|Restored|復元しました
+匯出失敗|Export failed|書き出しに失敗しました
+備份完成|Backup complete|バックアップが完了しました
+失敗：{0}|Failed: {0}|失敗：{0}
+預算範圍|Budget range|予算の範囲
+本期|This period|今期
+當日可用|Today|本日分
+查看|View|表示
+剩餘 · 已用 {0}%|left · {0}% used|残り · {0}% 使用
+預算 {0}|Budget {0}|予算 {0}
+已用 {0}|Spent {0}|使用 {0}
+剩餘|Remaining|残り
+新增共享額度池|New shared pool|共有枠を追加
+結餘自動轉帳|Auto-save leftovers|残額の自動振替
+結餘存入帳戶|Move leftover to account|残額を口座へ
+這一期還沒有預算|No budget for this period|この期間の予算はまだありません
+沿用上期預算|Copy previous budget|前期の予算をコピー
+預算|Budget|予算
+新增預算|New budget|予算を追加
+剩 {0}|{0} left|残り {0}
+今日可用 {0}|Today {0}|本日分 {0}
+日均|Daily|日割り
+分類|Category|カテゴリ
+金額方式|Amount type|金額の方式
+固定金額|Fixed|固定額
+每日金額|Amount per day|1日の金額
+本期金額|Amount for period|期間の金額
+適用日期|Days|適用日
+規則|Rule|ルール
+依星期|Weekdays|曜日
+依日期|Dates|日付
+刪除預算|Delete budget|予算を削除
+編輯預算|Edit budget|予算を編集
+請選擇分類|Choose a category|カテゴリを選んでください
+整期結餘|Whole period leftover|期間全体の残額
+固定預算在期間結束後轉帳；日均預算每天結算前一天。轉出帳戶餘額不足時，下次開啟 App 再試。|Fixed budgets transfer after the period ends; daily budgets settle the previous day. If the source lacks money, it retries next launch.|固定予算は期間終了後、日割り予算は前日分を毎日振り替えます。残高不足の場合は次回起動時に再試行します。
+存到 {0}|To {0}|{0} へ
+轉出帳戶|From account|出金口座
+轉入帳戶|To account|入金口座
+啟用|Turn on|有効にする
+關閉自動轉帳|Turn off auto-transfer|自動振替をオフ
+自動轉帳|Auto-transfer|自動振替
+上個月|Previous month|前の月
+下個月|Next month|次の月
+{0} 的交易|Entries on {0}|{0} の取引
+這一天沒有交易|No entries on this day|この日の取引はありません
+交易日曆|Calendar|カレンダー
+還沒有信用卡|No credit cards yet|クレジットカードはまだありません
+新增信用卡|New card|カードを追加
+繳款|Pay|支払う
+額度使用率|Utilization|利用率
+帳單（{0} 結帳）|Statement (closed {0})|請求（{0} 締め）
+尚未繳清|Unpaid|未払い
+已逾期，繳款日|Overdue, due|支払期限超過
+在帳戶詳情設定結帳日後顯示帳單|Set a closing day in account details to see statements|口座の詳細で締め日を設定すると請求が表示されます
+帳單紀錄|Statements|請求履歴
+本期消費|Charged this period|今期の利用額
+明細 {0} 筆|{0} entries|明細 {0}件
+{0} 至 {1}{2}|{0} to {1}{2}|{0} 〜 {1}{2}
+（未出帳）| (open)|（未確定）
+新增分類|New category|カテゴリを追加
+分類名稱|Category name|カテゴリ名
+目前使用匯入的圖片|Using an imported picture|取り込んだ画像を使用中
+從照片匯入圖示|Import from Photos|写真から取り込む
+從檔案匯入圖示|Import from Files|ファイルから取り込む
+無法讀取這個圖片|Could not read this image|この画像を読み込めません
+新增交易時的預設值|Defaults for new entries|新規取引の初期値
+報銷|Reimbursable|精算対象
+紀錄預算|Count in budget|予算に含める
+紀錄收支|Count in analysis|集計に含める
+恢復分類|Restore category|カテゴリを復元
+封存分類|Archive category|カテゴリをアーカイブ
+分類詳情|Category details|カテゴリの詳細
+待請款支出|Expenses to claim|未請求の支出
+記帳時在附加資訊開啟「可報銷」，就會出現在這裡|Turn on Reimbursable in an entry's details and it appears here|記帳の詳細で「精算対象」をオンにするとここに表示されます
+手動明細|Manual lines|手入力の明細
+項目|Item|項目
+加入|Add|追加
+請款單名稱|Claim title|請求書名
+建立請款單（{0} 筆）|Create claim ({0})|請求書を作成（{0}件）
+代收款（收款時可沖銷）|Advances (can offset payments)|預り金（入金時に相殺可）
+代收|Advance|預り金
+刪除|Delete|削除
+新增代收款|New advance|預り金を追加
+請款單|Claims|請求書
+還沒有請款單|No claims yet|請求書はまだありません
+收款|Receive|入金
+報銷與請款單|Claims|経費精算
+刪除請款單？支出會回到待請款，收款紀錄一併刪除。|Delete this claim? Expenses return to the unclaimed list and payments are removed.|請求書を削除しますか？支出は未請求に戻り、入金記録も削除されます。
+已收款 {0}|Received {0}|入金済み {0}
+部分收款 · 剩餘 {0}|Partly received · {0} left|一部入金 · 残り {0}
+草稿|Draft|下書き
+已送出|Submitted|提出済み
+審核中|In review|審査中
+已核准|Approved|承認済み
+已退回|Rejected|差し戻し
+{0} · {1} 筆|{0} · {1} items|{0} · {1}件
+開始審核|Start review|審査開始
+撤回|Withdraw|取り下げ
+核准|Approve|承認
+退回|Reject|差し戻す
+改回草稿|Back to draft|下書きに戻す
+送出|Submit|提出
+請選擇帳戶|Choose an account|口座を選んでください
+{0}　剩餘 {1}|{0}  {1} left|{0}　残り {1}
+入帳金額（空白＝全部）|Amount (blank = all)|入金額（空欄＝全額）
+收款帳戶|Receiving account|入金口座
+用代收款沖銷（可用 {0}）|Offset with advances ({0} available)|預り金で相殺（利用可能 {0}）
+日期|Date|日付
+入帳帳戶|Booking account|入金口座
+備註|Note|メモ
+編輯請款單|Edit claim|請求書を編集
+移除明細|Remove line|明細を削除
+帳本同步與共同帳本是會員功能。|Ledger sync and sharing are member features.|帳簿の同期と共有はメンバー限定機能です。
+會員權益|Membership|メンバーシップ
+別人分享給你的帳本|Ledger shared with you|共有された帳簿
+分享／管理成員|Share / manage members|共有・メンバー管理
+開啟後用你的 iCloud 在裝置間同步。分享出去的帳本，成員也需要是會員。刪除自己的同步帳本會一併刪除雲端資料；還原備份後同步會自動關閉。|Syncs across your devices through your iCloud. People you share with need a membership too. Deleting your synced ledger also deletes its cloud data; restoring a backup turns sync off.|オンにすると iCloud で端末間を同期します。共有相手もメンバー登録が必要です。同期中の自分の帳簿を削除するとクラウドのデータも削除され、バックアップを復元すると同期はオフになります。
+立即同步（含找回其他裝置的帳本）|Sync now (also fetches ledgers from other devices)|今すぐ同期（他の端末の帳簿も取得）
+帳本同步與共享|Sync and sharing|同期と共有
+分享失敗：{0}|Sharing failed: {0}|共有に失敗しました：{0}
+帳本|Ledger|帳簿
+匯出完整備份|Export full backup|完全バックアップを書き出す
+從完整備份還原|Restore full backup|完全バックアップから復元
+匯出時也可以選「儲存到檔案」自己挑位置。|You can also choose Save to Files to pick a location.|「ファイルに保存」で保存先を選ぶこともできます。
+匯出|Export|書き出し
+匯出目前帳本 CSV|Export this ledger as CSV|この帳簿を CSV で書き出す
+匯入 SMB 的 JSON 備份|Import SMB JSON backup|SMB の JSON バックアップを取り込む
+匯入 CSV 到目前帳本|Import CSV into this ledger|この帳簿に CSV を取り込む
+匯入|Import|取り込み
+SMB 備份會新增成另一個帳本，只搬帳戶、分類與交易。CSV 使用 SMB 匯出的欄位；重複匯入同一個檔案會產生重複交易。|An SMB backup is added as a new ledger, including loans, securities, budgets, jars, subscriptions and claims. CSV uses SMB's columns; importing the same file twice duplicates entries.|SMB のバックアップは新しい帳簿として追加され、貸借・証券・予算・貯金箱・サブスク・請求書も取り込みます。CSV は SMB の列形式です。同じファイルを二度取り込むと重複します。
+備份與匯入|Backup and import|バックアップと取り込み
+已匯入：{0}|Imported: {0}|取り込みました：{0}
+CSV 需為 UTF-8 編碼|The CSV must be UTF-8|CSV は UTF-8 にしてください
+讀取失敗：{0}|Read failed: {0}|読み込みに失敗しました：{0}
+刪除退款|Delete refund|返金を削除
+這筆由借貸、請款單或證券管理，請到該功能內修改|Managed by loans, claims or securities. Change it there.|貸借・請求書・証券で管理されています。各機能で変更してください。
+退款|Refund|返金
+快速新增|Quick add|クイック入力
+編輯交易|Edit entry|取引を編集
+刪除這筆交易？|Delete this entry?|この取引を削除しますか？
+AI 記帳|AI bookkeeping|AI 記帳
+金額（元）|Amount|金額
+交易時間|Date and time|取引日時
+附加資訊|Details|詳細
+帳戶|Account|口座
+倒退|Backspace|1文字削除
+再記|Add another|続けて記帳
+建立交易|Create|作成
+附加項目|Add-ons|追加項目
+減|Subtract|減算
+加|Add|加算
+新增附加項目|New add-on|追加項目を追加
+完成|Done|完了
+、|, |、
+請輸入大於 0 的金額|Enter an amount above 0|0 より大きい金額を入力してください
+請選擇轉入帳戶|Choose the receiving account|入金口座を選んでください
+請填寫附加項目金額|Fill in the add-on amounts|追加項目の金額を入力してください
+加上附加項目後金額需大於 0|The total with add-ons must be above 0|追加項目を含めた金額は 0 より大きくしてください
+附加項目：{0}|Add-ons: {0}|追加項目：{0}
+退款金額（空白＝{0}）|Refund amount (blank = {0})|返金額（空欄＝{0}）
+退款帳戶|Refund account|返金先口座
+儲存匯率|Save rates|レートを保存
+不會自動更新。已記的交易沿用記帳當時的匯率，資產總額用目前匯率換算。|Not updated automatically. Past entries keep their rate; totals use the current one.|自動更新されません。過去の取引は記帳時のレート、資産合計は現在のレートで換算します。
+匯率|Exchange rates|為替レート
+{0} 匯率格式錯誤|Invalid rate for {0}|{0} のレートが正しくありません
+已儲存|Saved|保存しました
+新增|New|追加
+方向|Direction|方向
+加 +|Add +|加算 +
+減 −|Subtract −|減算 −
+附加項目（左滑刪除）|Add-ons (swipe to delete)|追加項目（左にスワイプで削除）
+關鍵字|Keyword|キーワード
+帳戶（選填）|Account (optional)|口座（任意）
+不指定|Any|指定しない
+新增規則|Add rule|ルールを追加
+備註或 AI 記帳的文字包含關鍵字時，自動帶入分類與帳戶。|When a note or AI text contains the keyword, its category and account are filled in.|メモや AI 記帳の文にキーワードがあると、カテゴリと口座を自動入力します。
+規則（左滑刪除）|Rules (swipe to delete)|ルール（左にスワイプで削除）
+自動分類規則|Auto rules|自動分類ルール
+編輯共享額度池|Edit shared pool|共有枠を編集
+本期總額|Period total|期間の合計
+每日額度|Daily allowance|1日の枠
+共用的分類 · {0}|Shared categories · {0}|共有するカテゴリ · {0}
+刪除額度池|Delete pool|共有枠を削除
+預算結餘|Budget leftover|予算の残額
+存入帳戶|To account|入金先口座
+登出 Google|Sign out of Google|Google からサインアウト
+登入 Google|Sign in with Google|Google でサインイン
+備份存放在 Google Drive 的 App 專屬資料夾；StrawMB 看不到你的其他檔案。|Backups go to the app's own folder in Google Drive. StrawMB cannot see your other files.|バックアップは Google Drive のアプリ専用フォルダーに保存されます。他のファイルは StrawMB から見えません。
+{0} · {1}|{0} · {1}|{0} · {1}
+請選擇|Choose|選択してください
++ 快速新增|+ Quick add|+ クイック入力
+首頁|Home|ホーム
+今天過得怎樣|How is your day?|今日はどんな一日？
+交易紀錄|Entries|取引履歴
+{0} 共 {1} 筆|{0}: {1} entries|{0} 全{1}件
+目前還沒有符合範圍的交易，先快速新增第一筆紀錄。|No entries in this range yet. Add your first one.|この期間の取引はまだありません。最初の記録を追加しましょう。
+立即記帳|Add entry|記帳する
+收 {0}|In {0}|収 {0}
+支 {0}|Out {0}|支 {0}
+搜尋交易|Search|取引を検索
+查看範圍|Range|表示範囲
+日|Day|日
+今年|This year|今年
+本月|This month|今月
+今天|Today|今日
+調整期間|Change period|期間を変更
+還沒有存錢筒|No savings jars yet|貯金箱はまだありません
+存錢筒|Savings jars|貯金箱
+新增存錢筒|New jar|貯金箱を追加
+存入|Deposit|入金
+提領|Withdraw|引き出し
+目標 {0} · {1}%|Goal {0} · {1}%|目標 {0} · {1}%
+不限目標|No goal|目標なし
+自動存錢已暫停|Auto-save paused|自動積立は停止中
+下次自動存 {0}|Next auto-save {0}|次回の自動積立 {0}
+確認|Confirm|確認
+目標金額（選填）|Goal amount (optional)|目標金額（任意）
+自動存錢|Auto-save|自動積立
+每次金額|Amount each time|1回の金額
+編輯存錢筒|Edit jar|貯金箱を編集
+目標金額格式錯誤|Invalid goal amount|目標金額の形式が正しくありません
+請輸入每次金額|Enter the amount each time|1回の金額を入力してください
+新增帳本|New ledger|帳簿を追加
+編輯帳本|Edit ledger|帳簿を編集
+刪除帳本|Delete ledger|帳簿を削除
+刪除「{0}」和裡面的全部資料？無法復原。|Delete {0} and everything in it? This cannot be undone.|「{0}」と中のデータをすべて削除しますか？元に戻せません。
+概覽|Overview|概要
+應收|Receivable|受取予定
+應付|Payable|支払予定
+狀態|Status|状態
+進行中|Open|進行中
+已結束|Finished|完了
+目前沒有已結束借貸|No finished loans|完了した貸借はありません
+目前沒有進行中借貸|No open loans|進行中の貸借はありません
+借貸清單|Loans|貸借一覧
+新增借貸|New loan|貸借を追加
+該人欠你|They owe you|相手があなたに借りています
+你欠該人|You owe them|あなたが相手に借りています
+批量收回|Collect in bulk|まとめて回収
+批量歸還|Repay in bulk|まとめて返済
+ · 到期 {0}| · due {0}| · 期限 {0}
+已結清|Settled|完済
+剩餘 {0}|{0} left|残り {0}
+借出（應收）|Lent (receivable)|貸付（受取）
+借入（應付）|Borrowed (payable)|借入（支払）
+本金|Principal|元金
+預設利息|Preset interest|予定利息
+開始日期|Start date|開始日
+到期日|Due date|期限
+已還本金 / 利息|Repaid principal / interest|返済済み元金 / 利息
+收回紀錄（左滑刪除）|Collections (swipe to delete)|回収記録（左にスワイプで削除）
+歸還紀錄（左滑刪除）|Repayments (swipe to delete)|返済記録（左にスワイプで削除）
+無|None|なし
+ · 利息 {0}| · interest {0}| · 利息 {0}
+收回|Collect|回収
+歸還|Repay|返済
+完成借貸|Mark complete|完了にする
+恢復借貸|Reopen|再開する
+變更本金／入帳帳戶／到期日|Change principal / account / due date|元金・口座・期限を変更
+刪除借貸|Delete loan|貸借を削除
+借貸明細|Loan details|貸借の詳細
+刪除這筆借貸？相關的金流紀錄會一併刪除。|Delete this loan? Its cash records are removed too.|この貸借を削除しますか？関連する入出金記録も削除されます。
+找不到借貸資料|Loan not found|貸借が見つかりません
+儲存失敗|Save failed|保存に失敗しました
+借貸方向|Loan type|貸借の種類
+對象名稱|Person|相手の名前
+本金（元）|Principal|元金
+預設利息（元，可選）|Preset interest (optional)|予定利息（任意）
+到期日（可選）|Due date (optional)|期限（任意）
+請輸入大於 0 的本金|Enter a principal above 0|0 より大きい元金を入力してください
+利息格式錯誤|Invalid interest|利息の形式が正しくありません
+金額（剩餘 {0}）|Amount ({0} left)|金額（残り {0}）
+超過剩餘本金的 {0} 將計為利息|{0} above the principal counts as interest|元金を超える {0} は利息になります
+金額（最多 {0}）|Amount (max {0})|金額（最大 {0}）
+由較早的借貸先抵扣|Older loans are settled first|古い貸借から順に充当します
+變更借貸|Change loan|貸借を変更
+不可使用|Not available|利用不可
+多帳本|Ledgers|帳簿数
+最多 1 個|Up to 1|1つまで
+AI 記帳每日次數|AI entries per day|AI 記帳の1日回数
+每天 5 次|5 a day|1日5回
+帳戶數|Accounts|口座数
+最多 3 個|Up to 3|3つまで
+存錢罐數|Savings jars|貯金箱の数
+借貸筆數|Loans|貸借の件数
+最多 5 筆|Up to 5|5件まで
+報銷筆數|Claims|精算の件数
+訂閱項目|Subscriptions|サブスク項目
+帳本同步與共同帳本|Sync and shared ledgers|同期と共有帳簿
+目前方案|Current plan|現在のプラン
+方案對比（免費版 / 會員）|Compare (free / member)|プラン比較（無料 / メンバー）
+帳本同步|Sync|帳簿の同期
+可使用|Available|利用可
+無限制|Unlimited|無制限
+1 個月會員|1-month membership|1か月メンバー
+／月|/month|／月
+首次 3 天免費，之後自動續訂|3 days free, then renews automatically|初回3日間無料、その後自動更新
+自動續訂，可隨時取消|Renews automatically, cancel any time|自動更新、いつでも解約可能
+3 天免費|3 days free|3日間無料
+永久會員|Lifetime membership|永久メンバー
+付一次，永久使用|Pay once, use forever|一度の支払いでずっと利用
+一次買斷|One-time|買い切り
+讀取商店價格|Load prices|価格を読み込む
+月訂閱到期前 24 小時自動續訂，可隨時在 Apple ID 的訂閱項目取消。|The monthly plan renews 24 hours before it ends. Cancel any time in your Apple ID subscriptions.|月額プランは期限の24時間前に自動更新されます。Apple ID のサブスクリプションからいつでも解約できます。
+恢復購買|Restore purchases|購入を復元
+優惠代碼兌換|Redeem code|コードを使う
+管理訂閱|Manage subscription|サブスクの管理
+使用條款|Terms of use|利用規約
+隱私權政策|Privacy policy|プライバシーポリシー
+會員|Member|メンバー
+免費版|Free|無料版
+伺服器|Server|サーバー
+主機名稱|Host name|ホスト名
+連接埠|Port|ポート
+資料夾（可空白）|Folder (optional)|フォルダー（任意）
+帳號|User name|ユーザー名
+密碼|Password|パスワード
+功能|Features|機能
+設定|Settings|設定
+一般功能|General|基本機能
+借貸|Loans|貸借
+訂閱追蹤|Subscriptions|サブスク管理
+進階功能|Advanced|拡張機能
+尚未移植|Not ported yet|未対応
+電子發票、銀行同步（需要外部服務）|E-invoices and bank sync (need external services)|電子インボイス・銀行連携（外部サービスが必要）
+週期|Schedule|周期
+每 {0} {1}|Every {0} {1}|{0}{1}ごと
+天|days|日
+個月|months|か月
+單位|Unit|単位
+扣款日|Charge day|引き落とし日
+同開始日|Same as start|開始日と同じ
+暫停|Paused|一時停止
+搜尋備註、分類、帳戶或金額|Search note, category, account or amount|メモ・カテゴリ・口座・金額で検索
+限定日期範圍|Limit date range|期間を指定
+結束日期|End date|終了日
+共 {0} 筆|{0} results|全{0}件
+找不到符合的交易|No matching entries|該当する取引はありません
+選取|Select|選択
+全選|Select all|すべて選択
+改分類|Change category|カテゴリ変更
+批次編輯|Batch edit|一括編集
+刪除 {0}|Delete {0}|{0}件削除
+刪除 {0} 筆交易？|Delete {0} entries?|{0}件の取引を削除しますか？
+有 {0} 筆類型不符或由其他功能管理，未變更|{0} entries were left unchanged (wrong type or managed elsewhere)|{0}件は種類が違うか他の機能で管理中のため変更していません
+批次編輯 {0} 筆|Edit {0} entries|{0}件を一括編集
+可報銷|Reimbursable|精算対象
+計入預算|Count in budget|予算に含める
+不變|No change|変更しない
+取代|Replace|置き換え
+附加在後|Append|末尾に追加
+清除|Clear|消去
+備註內容|Note text|メモの内容
+投資摘要|Portfolio|投資サマリー
+未實現顯示|Show unrealized as|評価の表示
+市值估價|Market value|時価評価
+只認成本|Cost only|取得原価
+總投入|Invested|投資総額
+市值|Market value|時価
+市值與投入差額|Gain over cost|時価と投資額の差
+計入總資產|Counted in assets|総資産に計上
+尚未新增有價證券|No securities yet|有価証券はまだありません
+{0} 股 · 投入 {1}|{0} shares · invested {1}|{0}株 · 投資 {1}
+新增標的|New security|銘柄を追加
+持有股數|Shares held|保有株数
+{0} 股|{0} shares|{0}株
+手動市價|Manual price|手入力の株価
+{0}（{1}）|{0} ({1})|{0}（{1}）
+未設定，以均價估|Not set, using average cost|未設定（平均単価で評価）
+交割帳戶|Settlement account|決済口座
+編輯標的／更新市價|Edit / update price|銘柄を編集・株価を更新
+買入|Buy|買付
+賣出／回收|Sell / recover|売却・回収
+買賣／交割紀錄|Trades|売買・受渡記録
+尚無買賣紀錄|No trades yet|売買記録はまだありません
+刪除標的|Delete security|銘柄を削除
+確定刪除此標的與其流水？已入帳交割會一併回滾。|Delete this security and its trades? Booked settlements are reversed.|この銘柄と取引を削除しますか？記帳済みの受渡も取り消されます。
+找不到證券標的|Security not found|銘柄が見つかりません
+排程中|Scheduled|予定
+已入帳|Booked|記帳済み
+已取消|Cancelled|取消済み
+{0} {1}|{0} {1}|{0} {1}
+（只記資金）| (funds only)|（資金のみ）
+{0} 股 @ {1}|{0} shares @ {1}|{0}株 @ {1}
+{0} · 交割 {1} · {2}|{0} · settles {1} · {2}|{0} · 受渡 {1} · {2}
+提前確認|Confirm early|前倒しで確定
+改期|Reschedule|日付を変更
+取消交割|Cancel settlement|受渡を取り消す
+編輯標的|Edit security|銘柄を編集
+代碼|Symbol|コード
+股票|Stock|株式
+手動市價（選填）|Manual price (optional)|株価（任意）
+價格格式錯誤|Invalid price|価格の形式が正しくありません
+紀錄模式|Record mode|記録方式
+完整持倉|Full position|保有株数あり
+只記資金|Funds only|資金のみ
+回收金額|Amount received|回収額
+對應本金|Matching principal|対応する元金
+對應本金（空白＝該筆剩餘全部）|Principal (blank = all left in that lot)|対応元金（空欄＝残り全部）
+股數|Shares|株数
+單價|Price per share|単価
+手續費|Fee|手数料
+手續費方式|Fee handling|手数料の扱い
+併入成本|Add to cost|取得価額に含める
+從回收扣|Deduct from proceeds|受取額から差引
+對應買入（可選）|Matching buy (optional)|対応する買付（任意）
+不對應（依平均成本）|None (average cost)|指定なし（平均原価）
+剩 {0} 股 · |{0} shares left · |残り{0}株 ·
+{0} · {1}成本 {2}|{0} · {1}cost {2}|{0} · {1}原価 {2}
+成交日|Trade date|約定日
+交割日|Settlement date|受渡日
+交割日到了才扣款或入帳（預設成交後兩個交易日）。|Money moves on the settlement date (default two trading days after).|受渡日に入出金します（初期値は約定の2営業日後）。
+請選擇交割帳戶|Choose a settlement account|決済口座を選んでください
+股數或單價格式錯誤|Invalid shares or price|株数か単価の形式が正しくありません
+帳本與記帳|Ledger and entries|帳簿と記帳
+帳本管理|Ledgers|帳簿管理
+分類管理|Categories|カテゴリ管理
+資料與備份|Data and backup|データとバックアップ
+資料管理與備份|Data and backup|データ管理とバックアップ
+介面與安全|Interface and security|表示とセキュリティ
+主題|Theme|テーマ
+開啟 App 需驗證|Require unlock|起動時に認証
+每日記帳提醒|Daily reminder|毎日の記帳リマインダー
+提醒時間|Reminder time|通知時刻
+信用卡繳款提醒|Card payment reminder|カード支払リマインダー
+依發薪日劃分期間|Periods by pay day|給料日で期間を区切る
+發薪日：每月 {0} 日|Pay day: {0}|給料日：毎月{0}日
+預算期間|Budget period|予算期間
+關閉時以曆月計算。開啟後，期間從發薪日（含）起算，到下次發薪日前一天為止；29 到 31 日在短月會落在月底。|Off: calendar months. On: from pay day up to the day before the next one; days 29 to 31 fall on the last day of short months.|オフは暦月です。オンにすると給料日から次の給料日の前日までになります。29〜31日は短い月では月末になります。
+版本資訊|Version|バージョン
+會員與關於|Membership and about|メンバーと情報
+圖示：Font Awesome Free by Fonticons, Inc.（CC BY 4.0）。|Icons: Font Awesome Free by Fonticons, Inc. (CC BY 4.0).|アイコン：Font Awesome Free by Fonticons, Inc.（CC BY 4.0）。
+還沒有訂閱項目|No subscriptions yet|サブスクはまだありません
+已暫停|Paused|停止中
+下次扣款 {0}|Next charge {0}|次回の引き落とし {0}
+新增訂閱|New subscription|サブスクを追加
+備註（選填）|Note (optional)|メモ（任意）
+開始日期若在過去，儲存後會補記到今天為止的每一期。|Only the charge due today is recorded; earlier periods are not back-filled.|今日が引き落とし日の分だけ記帳し、過去分はさかのぼりません。
+刪除訂閱|Delete subscription|サブスクを削除
+編輯訂閱|Edit subscription|サブスクを編集
+請選擇帳戶與分類|Choose an account and a category|口座とカテゴリを選んでください
+辨識|Recognize|読み取る
+沒有辨識到金額|No amount recognized|金額を読み取れませんでした
+輸入內容|Input|入力内容
+例：昨天午餐120 現金。一行一筆。在本機依規則辨識，內容不會傳出手機。|Write in Chinese, for example: 昨天午餐120 現金. One entry per line. Parsed on device; nothing leaves your phone.|中国語で入力します（例：昨天午餐120 現金）。1行1件。端末内で解析し、内容は外部に送りません。
+辨識結果（左滑移除）|Results (swipe to remove)|読み取り結果（左にスワイプで除外）
+建立 {0} 筆|Create {0}|{0}件を作成
+轉帳 → {0}|Transfer → {0}|振替 → {0}
+收入 · {0}|Income · {0}|収入 · {0}
+支出 · {0}|Expense · {0}|支出 · {0}
+個人|Personal|個人
+錢包|Wallet|財布
+步驟 {0} / 2|Step {0} / 2|ステップ {0} / 2
+兩個步驟完成初始化：建立帳本、建立帳戶。|Two steps to get started: a ledger and an account.|2ステップで準備完了：帳簿と口座を作成します。
+帳本名稱|Ledger name|帳簿名
+請輸入帳本名稱|Enter a ledger name|帳簿名を入力
+下一步|Next|次へ
+恢復備份|Restore a backup|バックアップを復元
+選擇 StrawMB 或 SMB 的備份檔（可從 iCloud Drive 或 Google Drive 選取）。|Pick a StrawMB or SMB backup (from iCloud Drive or Google Drive).|StrawMB または SMB のバックアップを選びます（iCloud Drive や Google Drive から選択可）。
+第一個帳戶|First account|最初の口座
+群組名稱（例如：現金 / 銀行）|Group name (e.g. Cash / Bank)|グループ名（例：現金 / 銀行）
+帳戶名稱（例如：錢包）|Account name (e.g. Wallet)|口座名（例：財布）
+帳戶幣別|Currency|通貨
+開始使用|Get started|はじめる
+上一步|Back|戻る
+歡迎使用 StrawMB|Welcome to StrawMB|StrawMB へようこそ
+特色功能介紹|What you can do|主な機能
+底部「功能」頁可以打開信用卡、訂閱、存錢罐、借貸、請款與證券。|The Features tab opens credit cards, subscriptions, jars, loans, claims and securities.|下部の「機能」タブでカード、サブスク、貯金箱、貸借、経費精算、証券を開けます。
+備份你的帳本|Back up your ledger|帳簿をバックアップ
+設定 →「備份與匯入」可匯出到 iCloud Drive、Google Drive，或備份到 WebDAV／SFTP。也能匯入 SMB 的備份。|Settings → Backup and import exports to iCloud Drive or Google Drive, or backs up to WebDAV / SFTP. SMB backups can be imported.|「設定 → バックアップと取り込み」で iCloud Drive、Google Drive、WebDAV／SFTP に保存できます。SMB のバックアップも取り込めます。
+免費版有帳本、帳戶等數量限制。設定 →「會員權益」可訂閱（首次 3 天免費）或購買永久會員。|The free plan limits ledgers, accounts and more. Settings → Membership offers a subscription (3 days free) or a lifetime purchase.|無料版は帳簿や口座の数に制限があります。「設定 → メンバーシップ」で月額（初回3日間無料）か買い切りを選べます。
+第 {0} / {1} 步|{0} of {1}|{0} / {1}
+完成並進入首頁|Finish|完了してホームへ
+先開始使用|Skip for now|あとで見る
+語言|Language|言語
+一|Mon|月
+二|Tue|火
+三|Wed|水
+四|Thu|木
+五|Fri|金
+六|Sat|土
+只有草稿或已退回的請款單可以修改|Only draft or rejected claims can be changed|下書きか差し戻しの請求書だけ変更できます
+請選擇尚未請款的支出或新增明細|Choose unclaimed expenses or add a line|未請求の支出を選ぶか明細を追加してください
+支出分類|Expense category|支出カテゴリ
+預算金額必須大於 0|The budget must be above 0|予算は 0 より大きくしてください
+請選擇日均的日期|Choose the days for the daily budget|日割りの適用日を選んでください
+這個分類已在共享額度池|This category is already in a shared pool|このカテゴリは共有枠に含まれています
+這個分類本期已經有預算|This category already has a budget this period|このカテゴリは今期の予算があります
+請選擇新台幣帳戶|Choose TWD accounts|台湾ドルの口座を選んでください
+轉出與轉入帳戶不可相同|The two accounts must differ|出金と入金の口座は別にしてください
+存錢罐不可作為轉出帳戶|A savings jar cannot be the source|貯金箱は出金口座にできません
+請選擇支出分類|Choose expense categories|支出カテゴリを選んでください
+有分類本期已經有預算|A category already has a budget this period|今期すでに予算があるカテゴリがあります
+金額必須大於 0|The amount must be above 0|金額は 0 より大きくしてください
+匯率或幣別格式錯誤|Invalid rate or currency|レートか通貨の形式が正しくありません
+全部交易|All entries|すべての取引
+{0} 年|{0}|{0}年
+名稱不可為空|The name is required|名前を入力してください
+找不到{0}|{0} not found|{0}が見つかりません
+{0} 不屬於此帳本|{0} belongs to another ledger|{0}はこの帳簿のものではありません
+分類為{0}，不可用於{1}交易|A {0} category cannot be used for a {1} entry|{0}のカテゴリは{1}の取引に使えません
+日期格式錯誤：{0}|Invalid date: {0}|日付の形式が正しくありません：{0}
+金額超過上限|The amount is too large|金額が上限を超えています
+發薪日需介於 1 到 31，目前為 {0}|Pay day must be 1 to 31, got {0}|給料日は1〜31です（現在 {0}）
+幣別格式錯誤|Invalid currency|通貨の形式が正しくありません
+已有交易的帳戶不能改幣別|An account with entries cannot change currency|取引のある口座は通貨を変更できません
+交易|Entry|取引
+此類交易由借貸、請款或證券產生|This kind of entry comes from loans, claims or securities|この種類の取引は貸借・精算・証券から作成されます
+存錢罐僅支援存入與提取，請使用轉帳|Jars only take transfers in and out|貯金箱は振替のみ利用できます
+請先到設定填寫 {0} 匯率|Set the {0} rate in Settings first|先に設定で {0} のレートを入力してください
+這筆交易由借貸、請款單、證券或匯入調整管理，不能在這裡修改|Managed by loans, claims, securities or imports; it cannot be changed here|貸借・請求書・証券・取込調整で管理されているため、ここでは変更できません
+存錢罐不可直接作為借貸帳戶|A savings jar cannot be a loan account|貯金箱は貸借口座にできません
+此借貸已結清|This loan is settled|この貸借は完済しています
+找不到可批量處理的借貸|No loans to process in bulk|まとめて処理できる貸借がありません
+批量金額不可大於對象剩餘總額|The amount exceeds what is left|金額が残高合計を超えています
+本金不可小於已還本金|Principal cannot be below what was repaid|元金は返済済み額より小さくできません
+已沖銷過的代收款不能刪除，請先刪除使用它的請款單|A used advance cannot be deleted; delete the claim that used it first|使用済みの預り金は削除できません。先に使用した請求書を削除してください
+借貸、請款與證券目前僅支援新台幣帳戶|Loans, claims and securities support TWD accounts only|貸借・精算・証券は台湾ドル口座のみ対応です
+已有入帳紀錄，無法變更狀態|Payments exist; the status cannot change|入金記録があるため状態を変更できません
+狀態不可由 {0} 轉為 {1}|Cannot change status from {0} to {1}|状態を {0} から {1} に変更できません
+未收款的請款單|Unpaid claim|未入金の請求書
+已退回的請款單不能入帳|A rejected claim cannot receive money|差し戻した請求書には入金できません
+入帳金額必須大於 0|The amount must be above 0|入金額は 0 より大きくしてください
+入帳金額不可超過剩餘未收|The amount exceeds what is left|入金額が未収残高を超えています
+免費版最多可建立 1 個帳本|The free plan allows 1 ledger|無料版の帳簿は1つまでです
+免費版帳戶最多 3 個|The free plan allows 3 accounts|無料版の口座は3つまでです
+免費版存錢罐最多 1 個|The free plan allows 1 savings jar|無料版の貯金箱は1つまでです
+免費版借貸最多 5 筆|The free plan allows 5 loans|無料版の貸借は5件までです
+免費版報銷最多 5 筆|The free plan allows 5 claims|無料版の精算は5件までです
+免費版訂閱項目最多 1 個|The free plan allows 1 subscription|無料版のサブスクは1件までです
+免費版 AI 記帳每日最多 5 次|The free plan allows 5 AI entries a day|無料版の AI 記帳は1日5回までです
+自動存錢來源帳戶不可為存錢罐|The auto-save source cannot be a jar|自動積立の出金元に貯金箱は使えません
+自動存錢來源帳戶需與存錢罐幣別相同|The source must use the jar's currency|出金元は貯金箱と同じ通貨にしてください
+週期必須介於 1 到 999|The interval must be 1 to 999|周期は1〜999です
+原始交易|Original entry|元の取引
+只有收入或支出可以建立退款|Only income or expenses can be refunded|返金できるのは収入か支出だけです
+此交易不可建立退款|This entry cannot be refunded|この取引は返金できません
+此交易已建立退款|This entry already has a refund|この取引は返金済みです
+退款扣除金額必須大於 0|The refund must be above 0|返金額は 0 より大きくしてください
+退款扣除金額不可超過原始交易金額|The refund exceeds the original amount|返金額が元の金額を超えています
+退款帳戶幣別必須與原交易帳戶一致|The refund account must use the same currency|返金先は元の口座と同じ通貨にしてください
+證券標的|Security|銘柄
+股數與單價必須大於 0|Shares and price must be above 0|株数と単価は 0 より大きくしてください
+賣出股數不可超過目前持倉|You cannot sell more than you hold|保有数を超えて売却できません
+找不到可平倉的買入交易|No matching buy to close|対応する買付が見つかりません
+對應成本不可超過該筆買入剩餘|The cost exceeds what is left in that buy|原価がその買付の残りを超えています
+賣出股數不可超過該筆買入剩餘|The shares exceed what is left in that buy|株数がその買付の残りを超えています
+請填寫本金，且不可超過目前投入|Enter a principal no larger than what is invested|投資額以内の元金を入力してください
+證券流水|Trade|証券取引
+只有排程中的交割可以入帳|Only scheduled settlements can be booked|予定の受渡だけ記帳できます
+已有對應賣出，請先處理賣出|Handle the matching sale first|先に対応する売却を処理してください
+僅排程中的交割可改期|Only scheduled settlements can be moved|予定の受渡だけ日付を変更できます
+請選擇新台幣交割帳戶|Choose a TWD settlement account|台湾ドルの決済口座を選んでください
+帳本 {0}、帳戶 {1}、交易 {2}|ledgers {0}, accounts {1}, entries {2}|帳簿 {0}、口座 {1}、取引 {2}
+借貸 {0}|loans {0}|貸借 {0}
+證券 {0}|securities {0}|証券 {0}
+存錢筒 {0}|jars {0}|貯金箱 {0}
+訂閱 {0}|subscriptions {0}|サブスク {0}
+請款單 {0}|claims {0}|請求書 {0}
+略過 {0}|skipped {0}|スキップ {0}
+請款單中 {0} 筆收入或代收明細未匯入|{0} income or advance claim lines were not imported|請求書の収入・預り明細 {0}件は取り込まれていません
+CSV 至少需要標題與一筆資料|The CSV needs a header and at least one row|CSV には見出しと1行以上のデータが必要です
+CSV 缺少欄位：{0}|The CSV is missing columns: {0}|CSV に列がありません：{0}
+不是有效的 JSON 檔|Not a valid JSON file|有効な JSON ファイルではありません
+這不是 StrawMoneyBook 的 JSON 備份|This is not a StrawMoneyBook JSON backup|StrawMoneyBook の JSON バックアップではありません
+還款金額不可大於借貸剩餘金額|The repayment exceeds what is left|返済額が残高を超えています
+轉出金額（含附加項目）需大於 0|The amount with add-ons must be above 0|追加項目を含む金額は 0 より大きくしてください
+帳本檔無法讀取：{0}|The ledger file cannot be read: {0}|帳簿ファイルを読み込めません：{0}
+帳本檔由較新版本的 App 建立（格式 {0}），請先更新 App|This ledger was made by a newer version (format {0}). Update the app.|新しいバージョンで作られた帳簿です（形式 {0}）。アプリを更新してください
+帳本檔內沒有任何帳本|The ledger file holds no ledger|帳簿ファイルに帳簿がありません
+早餐|Breakfast|朝食
+午餐|Lunch|昼食
+晚餐|Dinner|夕食
+飲食|Food|食費
+文具|Stationery|文房具
+書本|Books|書籍
+學費|Tuition|学費
+購物|Shopping|買い物
+娛樂|Entertainment|娯楽
+生活用品|Daily necessities|日用品
+電子工具|Electronics|電子機器
+交通|Transport|交通
+醫療|Medical|医療
+請客|Treating others|おごり
+薪資|Salary|給料
+零用錢|Allowance|お小遣い
+利息|Interest|利息
+利息支出|Interest expense|支払利息
+利息收入|Interest income|受取利息
+其他|Other|その他
+投資收益|Investment income|投資収益
+投資虧損|Investment loss|投資損失
+教育|Education|教育
+餐飲|Dining|飲食
+優惠|Discount|割引
+運費|Shipping|送料
+稅金|Tax|税金
+四捨五入調整|Rounding|端数調整
+折價券|Coupon|クーポン
+跟隨系統|System|システムに合わせる
+匯出失敗：{0}|Export failed: {0}|書き出しに失敗しました：{0}
+賣出|Sell|売却
+帳本 {0}|ledgers {0}|帳簿 {0}
+帳戶 {0}|accounts {0}|口座 {0}
+交易 {0}|entries {0}|取引 {0}
+"""#

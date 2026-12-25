@@ -61,7 +61,7 @@ enum BackupDestination: String, CaseIterable {
         case .google:
             let drive = GoogleDrive()
             guard let file = try await drive.backups().first(where: { $0.name == name }) else {
-                throw RemoteError("找不到備份檔")
+                throw RemoteError(T("找不到備份檔"))
             }
             return try await drive.download(id: file.id)
         case .webdav, .sftp: return try await RemoteBackup.download(name, from: remoteTarget, password: password)
@@ -80,7 +80,7 @@ enum BackupDestination: String, CaseIterable {
             } ?? true
             guard due || (changed && destination.onChange), let data = store.backupData() else { continue }
             do { try await destination.upload(data, day: store.today.description) }
-            catch { UserDefaults.standard.set(error.localizedDescription, forKey: "auto.\(destination.rawValue).error") }
+            catch { UserDefaults.standard.set(L(error.localizedDescription), forKey: "auto.\(destination.rawValue).error") }
         }
     }
 

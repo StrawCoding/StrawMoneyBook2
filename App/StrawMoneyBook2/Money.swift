@@ -52,7 +52,7 @@ enum DayKeys {
         if payCycle {
             return "\(range.start.description) ~ \(range.end.description)"
         }
-        return "\(range.start.year) 年 \(range.start.month) 月"
+        return T("\(range.start.year) 年 \(range.start.month) 月")
     }
 }
 

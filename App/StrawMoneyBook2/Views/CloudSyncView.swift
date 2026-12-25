@@ -18,8 +18,8 @@ struct CloudSyncView: View {
         Form {
             if !membership.isMember {
                 Section {
-                    Text("帳本同步與共同帳本是會員功能。")
-                    NavigationLink("會員權益") { MembershipView() }
+                    Text(T("帳本同步與共同帳本是會員功能。"))
+                    NavigationLink(T("會員權益")) { MembershipView() }
                 }
             } else {
                 Section {
@@ -31,35 +31,35 @@ struct CloudSyncView: View {
                             )) {
                                 Text(ledger.name)
                                 if cloud.entries[ledger.id]?.shared == true {
-                                    Text("別人分享給你的帳本").font(.caption).foregroundColor(.secondary)
+                                    Text(T("別人分享給你的帳本")).font(.caption).foregroundColor(.secondary)
                                 }
                             }
                             if cloud.isEnabled(ledger.id) && cloud.entries[ledger.id]?.shared != true {
-                                Button("分享／管理成員") { share(ledger.id, ledger.name) }
+                                Button(T("分享／管理成員")) { share(ledger.id, ledger.name) }
                                     .font(.footnote)
                                     .buttonStyle(.borderless)
                             }
                         }
                     }
                 } footer: {
-                    Text("開啟後用你的 iCloud 在裝置間同步。分享出去的帳本，成員也需要是會員。刪除自己的同步帳本會一併刪除雲端資料；還原備份後同步會自動關閉。")
+                    Text(T("開啟後用你的 iCloud 在裝置間同步。分享出去的帳本，成員也需要是會員。刪除自己的同步帳本會一併刪除雲端資料；還原備份後同步會自動關閉。"))
                 }
                 Section {
-                    Button("立即同步（含找回其他裝置的帳本）") { Task { await cloud.sync(discover: true) } }
+                    Button(T("立即同步（含找回其他裝置的帳本）")) { Task { await cloud.sync(discover: true) } }
                 }
             }
             if cloud.busy { ProgressView() }
             if let message = cloud.message { Text(message) }
         }
         .disabled(cloud.busy)
-        .navigationTitle("帳本同步與共享")
+        .navigationTitle(T("帳本同步與共享"))
         .sheet(item: $sharing) { CloudSharingSheet(share: $0.share, container: cloud.container) }
     }
 
     private func share(_ ledgerId: String, _ name: String) {
         Task {
             do { sharing = SharePayload(share: try await cloud.share(ledgerId: ledgerId, title: name)) }
-            catch { cloud.message = "分享失敗：\(error.localizedDescription)" }
+            catch { cloud.message = T("分享失敗：\(L(error.localizedDescription))") }
         }
     }
 }
@@ -68,7 +68,7 @@ struct CloudSharingSheet: UIViewControllerRepresentable {
     let share: CKShare
     let container: CKContainer
 
-    func makeCoordinator() -> Coordinator { Coordinator(title: share[CKShare.SystemFieldKey.title] as? String ?? "帳本") }
+    func makeCoordinator() -> Coordinator { Coordinator(title: share[CKShare.SystemFieldKey.title] as? String ?? T("帳本")) }
 
     func makeUIViewController(context: Context) -> UICloudSharingController {
         let controller = UICloudSharingController(share: share, container: container)

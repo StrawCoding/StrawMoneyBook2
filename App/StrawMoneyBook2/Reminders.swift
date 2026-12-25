@@ -27,14 +27,14 @@ enum Reminders {
                                              trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: repeats)))
         }
         if settings.bool(forKey: dailyKey) {
-            add("daily", "記得記下今天的收支",
+            add("daily", T("記得記下今天的收支"),
                 DateComponents(hour: settings.object(forKey: hourKey) as? Int ?? 21, minute: settings.integer(forKey: minuteKey)),
                 repeats: true)
         }
         if settings.bool(forKey: cardKey) {
             for card in dues {
                 let day = card.due.adding(days: -1)
-                add("card-\(card.id)", "\(card.name) 明天繳款，尚未繳清 \(card.amount)",
+                add("card-\(card.id)", T("\(card.name) 明天繳款，尚未繳清 \(card.amount)"),
                     DateComponents(year: day.year, month: day.month, day: day.day, hour: 9), repeats: false)
             }
         }
@@ -58,7 +58,7 @@ final class AppLock: ObservableObject {
         // Without a device passcode there is nothing to verify against; do not lock the user out.
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { locked = false; return }
         asking = true
-        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "解鎖 StrawMB") { ok, _ in
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: T("解鎖 StrawMB")) { ok, _ in
             DispatchQueue.main.async {
                 self.asking = false
                 if ok { self.locked = false }

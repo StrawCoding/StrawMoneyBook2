@@ -10,21 +10,21 @@ struct GoogleDriveView: View {
         Form {
             Section {
                 if signedIn {
-                    Button("登出 Google", role: .destructive) {
+                    Button(T("登出 Google"), role: .destructive) {
                         drive.signOut()
                         signedIn = false
                     }
                 } else {
-                    Button("登入 Google") {
+                    Button(T("登入 Google")) {
                         Task {
                             do { try await drive.signIn(); signedIn = true; message = nil }
-                            catch { message = "失敗：\(error.localizedDescription)" }
+                            catch { message = T("失敗：\(L(error.localizedDescription))") }
                         }
                     }
                 }
                 if let message { Text(message) }
             } footer: {
-                Text("備份存放在 Google Drive 的 App 專屬資料夾；StrawMB 看不到你的其他檔案。")
+                Text(T("備份存放在 Google Drive 的 App 專屬資料夾；StrawMB 看不到你的其他檔案。"))
             }
             if signedIn { BackupSections(destination: .google) }
         }

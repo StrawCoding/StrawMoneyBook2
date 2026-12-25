@@ -14,21 +14,21 @@ struct TextEntryView: View {
             Form {
                 Section {
                     TextEditor(text: $text).frame(minHeight: 110)
-                    Button("辨識") {
+                    Button(T("辨識")) {
                         guard store.membership.useAI(today: store.today.description) else {
-                            message = MembershipFeature.aiBookkeeping.limitMessage + "。可到「設定 → 會員權益」升級。"
+                            message = L(MembershipFeature.aiBookkeeping.limitMessage) + T("。可到「設定 → 會員權益」升級。")
                             return
                         }
                         drafts = store.book.parseEntries(text, ledgerId: store.activeLedgerId, today: store.today)
-                        message = drafts.isEmpty ? "沒有辨識到金額" : nil
+                        message = drafts.isEmpty ? T("沒有辨識到金額") : nil
                     }
                 } header: {
-                    Text("輸入內容")
+                    Text(T("輸入內容"))
                 } footer: {
-                    Text("例：昨天午餐120 現金。一行一筆。在本機依規則辨識，內容不會傳出手機。")
+                    Text(T("例：昨天午餐120 現金。一行一筆。在本機依規則辨識，內容不會傳出手機。"))
                 }
                 if !drafts.isEmpty {
-                    Section("辨識結果（左滑移除）") {
+                    Section(T("辨識結果（左滑移除）")) {
                         ForEach(drafts) { draft in
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack {
@@ -45,23 +45,23 @@ struct TextEntryView: View {
                             }
                         }
                         .onDelete { drafts.remove(atOffsets: $0) }
-                        Button("建立 \(drafts.count) 筆", action: create)
+                        Button(T("建立 \(drafts.count) 筆"), action: create)
                     }
                 }
                 if let message { Text(message).foregroundColor(.secondary) }
             }
-            .navigationTitle("AI 記帳")
+            .navigationTitle(T("AI 記帳"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(T("關閉")) { dismiss() } } }
         }
         .navigationViewStyle(.stack)
     }
 
     private func title(_ draft: TextDraft) -> String {
         switch draft.kind {
-        case .transfer: return "轉帳 → \(store.name(ofAccount: draft.peerAccountId ?? ""))"
-        case .income: return "收入 · \(store.name(ofCategory: draft.categoryId))"
-        default: return "支出 · \(store.name(ofCategory: draft.categoryId))"
+        case .transfer: return T("轉帳 → \(store.name(ofAccount: draft.peerAccountId ?? ""))")
+        case .income: return T("收入 · \(store.name(ofCategory: draft.categoryId))")
+        default: return T("支出 · \(store.name(ofCategory: draft.categoryId))")
         }
     }
 

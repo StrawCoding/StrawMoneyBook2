@@ -4,7 +4,7 @@ import Foundation
 enum ICloudBackup {
     private static func folder() throws -> URL {
         guard let root = FileManager.default.url(forUbiquityContainerIdentifier: CloudSync.containerID) else {
-            throw RemoteError("請先在系統設定登入 iCloud 並開啟 iCloud 雲碟")
+            throw RemoteError(T("請先在系統設定登入 iCloud 並開啟 iCloud 雲碟"))
         }
         let url = root.appendingPathComponent("Documents", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -28,7 +28,7 @@ enum ICloudBackup {
     static func read(_ name: String) throws -> Data {
         let url = try folder().appendingPathComponent(name)
         var failure: NSError?
-        var result: Result<Data, Error> = .failure(RemoteError("讀取失敗"))
+        var result: Result<Data, Error> = .failure(RemoteError(T("讀取失敗")))
         NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &failure) { actual in
             result = Result { try Data(contentsOf: actual) }
         }

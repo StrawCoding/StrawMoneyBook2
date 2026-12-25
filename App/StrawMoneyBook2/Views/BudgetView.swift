@@ -24,25 +24,25 @@ struct BudgetSummaryCard: View {
         Card {
             VStack(spacing: 8) {
                 HStack {
-                    Picker("預算範圍", selection: $daily) {
-                        Text("本期").tag(false)
-                        Text("當日可用").tag(true)
+                    Picker(T("預算範圍"), selection: $daily) {
+                        Text(T("本期")).tag(false)
+                        Text(T("當日可用")).tag(true)
                     }
                     .pickerStyle(.segmented)
                     .frame(maxWidth: 180)
                     Spacer()
-                    Button("查看") { showing = true }.foregroundColor(theme.primary)
+                    Button(T("查看")) { showing = true }.foregroundColor(theme.primary)
                 }
                 Text(MoneyFormat.text(remain))
                     .font(.system(size: 30, weight: .bold))
                     .foregroundColor(remain < 0 ? theme.danger : theme.text)
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
-                Text("剩餘 · 已用 \(Int((ratio * 100).rounded()))%").font(.footnote).foregroundColor(theme.muted)
+                Text(T("剩餘 · 已用 \(Int((ratio * 100).rounded()))%")).font(.footnote).foregroundColor(theme.muted)
                 BudgetBar(ratio: ratio)
                 HStack {
-                    Text("預算 \(MoneyFormat.text(budget))")
+                    Text(T("預算 \(MoneyFormat.text(budget))"))
                     Spacer()
-                    Text("已用 \(MoneyFormat.text(spent))")
+                    Text(T("已用 \(MoneyFormat.text(spent))"))
                 }
                 .font(.footnote).foregroundColor(theme.muted).monospacedDigit()
             }
@@ -92,24 +92,24 @@ struct BudgetView: View {
                 ScrollView {
                     VStack(spacing: 12) {
                         HStack {
-                            step("chevron.left", "上一期", period.range.start.adding(days: -1))
+                            step("chevron.left", T("上一期"), period.range.start.adding(days: -1))
                             Spacer()
-                            Text(HomeFeed.title(.month, anchor: day, payDay: store.activePayDay))
+                            Text(L(HomeFeed.title(.month, anchor: day, payDay: store.activePayDay)))
                                 .fontWeight(.semibold).foregroundColor(theme.text)
                             Spacer()
-                            step("chevron.right", "下一期", period.range.end.adding(days: 1))
+                            step("chevron.right", T("下一期"), period.range.end.adding(days: 1))
                         }
                         Card {
                             VStack(spacing: 6) {
                                 Text(MoneyFormat.text(overview.remainMinor))
                                     .font(.system(size: 30, weight: .bold))
                                     .foregroundColor(overview.isOver ? theme.danger : theme.text)
-                                Text("剩餘").font(.footnote).foregroundColor(theme.muted)
+                                Text(T("剩餘")).font(.footnote).foregroundColor(theme.muted)
                                 BudgetBar(ratio: overview.usedRatio)
                                 HStack {
-                                    Text("預算 \(MoneyFormat.text(overview.budgetMinor))")
+                                    Text(T("預算 \(MoneyFormat.text(overview.budgetMinor))"))
                                     Spacer()
-                                    Text("已用 \(MoneyFormat.text(overview.spentMinor))")
+                                    Text(T("已用 \(MoneyFormat.text(overview.spentMinor))"))
                                 }
                                 .font(.footnote).foregroundColor(theme.muted)
                             }
@@ -123,31 +123,31 @@ struct BudgetView: View {
                                 poolCard(pool, store.book.poolStats(pool, range: period.range, day: store.today))
                             }
                         }
-                        Button("新增共享額度池") { addingPool = true }
+                        Button(T("新增共享額度池")) { addingPool = true }
                         if !overview.rows.isEmpty || !pools.isEmpty {
-                            Button("結餘自動轉帳") { autoSaving = true }
+                            Button(T("結餘自動轉帳")) { autoSaving = true }
                                 .sheet(isPresented: $autoSaving) { AutoSaveList(periodKey: period.key) }
                         }
                         if period.range.end < store.today && overview.remainMinor > 0 {
-                            Button("結餘存入帳戶") { movingSurplus = true }
+                            Button(T("結餘存入帳戶")) { movingSurplus = true }
                         }
                         if overview.rows.isEmpty && pools.isEmpty {
-                            Text("這一期還沒有預算").foregroundColor(theme.muted)
+                            Text(T("這一期還沒有預算")).foregroundColor(theme.muted)
                         }
                         if !store.book.budgetItems(ledgerId: store.activeLedgerId, periodKey: previous.key).isEmpty
                             || !store.book.budgetPools(ledgerId: store.activeLedgerId, periodKey: previous.key).isEmpty {
-                            Button("沿用上期預算") { store.copyBudget(from: previous.key, to: period.key) }
+                            Button(T("沿用上期預算")) { store.copyBudget(from: previous.key, to: period.key) }
                         }
                     }
                     .padding(16)
                 }
             }
-            .navigationTitle("預算")
+            .navigationTitle(T("預算"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(T("關閉")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("新增預算")
+                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel(T("新增預算"))
                 }
             }
             .sheet(isPresented: $adding) { BudgetForm(periodKey: period.key, item: nil) }
@@ -165,15 +165,15 @@ struct BudgetView: View {
                 HStack {
                     Label(pool.name, systemImage: "square.stack.3d.up.fill").foregroundColor(theme.text)
                     Spacer()
-                    Text("剩 \(MoneyFormat.text(stats.periodRemainMinor))")
+                    Text(T("剩 \(MoneyFormat.text(stats.periodRemainMinor))"))
                         .foregroundColor(stats.isPeriodOver ? theme.danger : theme.text).monospacedDigit()
                 }
                 BudgetBar(ratio: stats.periodBudgetMinor > 0
                           ? Double(stats.spentPeriodMinor) / Double(stats.periodBudgetMinor) : 0)
                 HStack {
-                    Text("今日可用 \(MoneyFormat.text(stats.todayRemainMinor))")
+                    Text(T("今日可用 \(MoneyFormat.text(stats.todayRemainMinor))"))
                     Spacer()
-                    Text("預算 \(MoneyFormat.text(stats.periodBudgetMinor))")
+                    Text(T("預算 \(MoneyFormat.text(stats.periodBudgetMinor))"))
                 }
                 .font(.caption).foregroundColor(theme.muted)
             }
@@ -191,16 +191,16 @@ struct BudgetView: View {
                 HStack {
                     Label { Text(store.name(ofCategory: row.item.categoryId)) } icon: { CategoryIcon(icon: store.icon(ofCategory: row.item.categoryId)) }
                         .foregroundColor(theme.text)
-                    if row.item.isDaily { Text("日均").font(.caption2).foregroundColor(theme.primary) }
+                    if row.item.isDaily { Text(T("日均")).font(.caption2).foregroundColor(theme.primary) }
                     Spacer()
-                    Text("剩 \(MoneyFormat.text(row.remainMinor))")
+                    Text(T("剩 \(MoneyFormat.text(row.remainMinor))"))
                         .foregroundColor(row.remainMinor < 0 ? theme.danger : theme.text).monospacedDigit()
                 }
                 BudgetBar(ratio: row.usedRatio)
                 HStack {
-                    Text("預算 \(MoneyFormat.text(row.budgetMinor))")
+                    Text(T("預算 \(MoneyFormat.text(row.budgetMinor))"))
                     Spacer()
-                    Text("已用 \(MoneyFormat.text(row.spentMinor))")
+                    Text(T("已用 \(MoneyFormat.text(row.spentMinor))"))
                 }
                 .font(.caption).foregroundColor(theme.muted)
             }
@@ -226,25 +226,25 @@ struct BudgetForm: View {
         NavigationView {
             Form {
                 Section {
-                    GroupedPicker(title: "分類", selection: $categoryId, groups: categoryGroups(store.categories(kind: .expense)))
-                    Picker("金額方式", selection: $isDaily) {
-                        Text("固定金額").tag(false)
-                        Text("日均").tag(true)
+                    GroupedPicker(title: T("分類"), selection: $categoryId, groups: categoryGroups(store.categories(kind: .expense)))
+                    Picker(T("金額方式"), selection: $isDaily) {
+                        Text(T("固定金額")).tag(false)
+                        Text(T("日均")).tag(true)
                     }
                     .pickerStyle(.segmented)
-                    TextField(isDaily ? "每日金額" : "本期金額", text: $amount).keyboardType(.decimalPad)
+                    TextField(isDaily ? T("每日金額") : T("本期金額"), text: $amount).keyboardType(.decimalPad)
                 }
                 if isDaily {
-                    Section("適用日期") {
-                        Picker("規則", selection: $unit) {
-                            Text("依星期").tag(DayRuleUnit.weekday)
-                            Text("依日期").tag(DayRuleUnit.monthday)
+                    Section(T("適用日期")) {
+                        Picker(T("規則"), selection: $unit) {
+                            Text(T("依星期")).tag(DayRuleUnit.weekday)
+                            Text(T("依日期")).tag(DayRuleUnit.monthday)
                         }
                         .pickerStyle(.segmented)
                         .onChange(of: unit) { _ in values = [] }
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 7), spacing: 6) {
                             ForEach(1...(unit == .weekday ? 7 : 31), id: \.self) { value in
-                                Text(unit == .weekday ? ["一", "二", "三", "四", "五", "六", "日"][value - 1] : "\(value)")
+                                Text(unit == .weekday ? weekdayNames(sundayFirst: false)[value - 1] : "\(value)")
                                     .frame(maxWidth: .infinity, minHeight: 32)
                                     .background(Circle().fill(values.contains(value) ? Color.accentColor.opacity(0.35) : Color.clear))
                                     .onTapGesture {
@@ -255,17 +255,17 @@ struct BudgetForm: View {
                     }
                 }
                 if let item {
-                    Button("刪除預算", role: .destructive) {
+                    Button(T("刪除預算"), role: .destructive) {
                         if store.deleteBudgetItem(id: item.id) { dismiss() }
                     }
                 }
                 if let formError { Text(formError).foregroundColor(.red) }
             }
-            .navigationTitle(item == nil ? "新增預算" : "編輯預算")
+            .navigationTitle(item == nil ? T("新增預算") : T("編輯預算"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("儲存", action: save) }
+                ToolbarItem(placement: .cancellationAction) { Button(T("取消")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(T("儲存"), action: save) }
             }
             .onAppear {
                 guard !loaded else { return }
@@ -283,9 +283,9 @@ struct BudgetForm: View {
     }
 
     private func save() {
-        guard !categoryId.isEmpty else { formError = "請選擇分類"; return }
+        guard !categoryId.isEmpty else { formError = T("請選擇分類"); return }
         guard let major = Double(amount.trimmingCharacters(in: .whitespaces)),
-              let minor = try? MoneyScale.minor(fromMajor: major) else { formError = "金額格式錯誤"; return }
+              let minor = try? MoneyScale.minor(fromMajor: major) else { formError = T("金額格式錯誤"); return }
         let saved = BudgetItem(id: item?.id ?? UUID().uuidString, ledgerId: store.activeLedgerId, periodKey: periodKey,
                                categoryId: categoryId, amountMinor: minor, isDaily: isDaily,
                                ruleUnit: isDaily ? unit : nil, ruleValues: isDaily ? values.sorted() : [])
@@ -308,7 +308,7 @@ struct AutoSaveList: View {
         NavigationView {
             List {
                 Section {
-                    row("整期結餘", .total, "")
+                    row(T("整期結餘"), .total, "")
                     ForEach(store.book.budgetItems(ledgerId: store.activeLedgerId, periodKey: periodKey)) {
                         row(store.name(ofCategory: $0.categoryId), .item, $0.id)
                     }
@@ -316,12 +316,12 @@ struct AutoSaveList: View {
                         row($0.name, .pool, $0.id)
                     }
                 } footer: {
-                    Text("固定預算在期間結束後轉帳；日均預算每天結算前一天。轉出帳戶餘額不足時，下次開啟 App 再試。")
+                    Text(T("固定預算在期間結束後轉帳；日均預算每天結算前一天。轉出帳戶餘額不足時，下次開啟 App 再試。"))
                 }
             }
-            .navigationTitle("結餘自動轉帳")
+            .navigationTitle(T("結餘自動轉帳"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(T("關閉")) { dismiss() } } }
         }
         .navigationViewStyle(.stack)
     }
@@ -334,7 +334,7 @@ struct AutoSaveList: View {
             HStack {
                 Text(title)
                 Spacer()
-                Text(current.map { "存到 \(store.name(ofAccount: $0.targetAccountId))" } ?? "關閉")
+                Text(current.map { T("存到 \(store.name(ofAccount: $0.targetAccountId))") } ?? T("關閉"))
                     .foregroundColor(.secondary)
             }
         }
@@ -353,9 +353,9 @@ struct AutoSaveForm: View {
 
     var body: some View {
         Form {
-            AccountPicker(title: "轉出帳戶", selection: $source)
-            AccountPicker(title: "轉入帳戶", selection: $target)
-            Button("啟用") {
+            AccountPicker(title: T("轉出帳戶"), selection: $source)
+            AccountPicker(title: T("轉入帳戶"), selection: $target)
+            Button(T("啟用")) {
                 var rule = draft
                 rule.sourceAccountId = source
                 rule.targetAccountId = target
@@ -367,14 +367,14 @@ struct AutoSaveForm: View {
                 }
             }
             if current != nil {
-                Button("關閉自動轉帳", role: .destructive) {
+                Button(T("關閉自動轉帳"), role: .destructive) {
                     store.run { $0.deleteBudgetSaveRule(id: draft.id) }
                     dismiss()
                 }
             }
             if let formError { Text(formError).foregroundColor(.red) }
         }
-        .navigationTitle("自動轉帳")
+        .navigationTitle(T("自動轉帳"))
         .onAppear {
             if source.isEmpty { source = current?.sourceAccountId ?? "" }
             if target.isEmpty { target = current?.targetAccountId ?? "" }

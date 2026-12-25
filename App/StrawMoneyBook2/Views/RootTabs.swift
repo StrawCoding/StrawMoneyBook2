@@ -8,19 +8,19 @@ struct RootTabs: View {
     var body: some View {
         TabView(selection: $tab) {
             HomeView()
-                .tabItem { Label { Text("首頁") } icon: { Image(uiImage: FA.image("fa-house", side: 22)) } }
+                .tabItem { Label { Text(T("首頁")) } icon: { Image(uiImage: FA.image("fa-house", side: 22)) } }
                 .tag(0)
             AnalysisView()
-                .tabItem { Label { Text("分析") } icon: { Image(uiImage: FA.image("fa-chart-pie", side: 22)) } }
+                .tabItem { Label { Text(T("分析")) } icon: { Image(uiImage: FA.image("fa-chart-pie", side: 22)) } }
                 .tag(1)
             AccountsView()
-                .tabItem { Label { Text("資產") } icon: { Image(uiImage: FA.image("fa-wallet", side: 22)) } }
+                .tabItem { Label { Text(T("資產")) } icon: { Image(uiImage: FA.image("fa-wallet", side: 22)) } }
                 .tag(2)
             FeaturesView()
-                .tabItem { Label { Text("功能") } icon: { Image(uiImage: FA.image("fa-grip", side: 22)) } }
+                .tabItem { Label { Text(T("功能")) } icon: { Image(uiImage: FA.image("fa-grip", side: 22)) } }
                 .tag(3)
             SettingsView()
-                .tabItem { Label { Text("設定") } icon: { Image(uiImage: FA.image("fa-gear", side: 22)) } }
+                .tabItem { Label { Text(T("設定")) } icon: { Image(uiImage: FA.image("fa-gear", side: 22)) } }
                 .tag(4)
         }
         .onReceive(NotificationCenter.default.publisher(for: .goHome)) { _ in tab = 0 }
@@ -42,41 +42,41 @@ struct FeaturesView: View {
     var body: some View {
         NavigationView {
             List {
-                Section("一般功能") {
+                Section(T("一般功能")) {
                     Group {
-                    Button { showingBudget = true } label: { FALabel("預算", "fa-chart-pie") }
+                    Button { showingBudget = true } label: { FALabel(T("預算"), "fa-chart-pie") }
                         .sheet(isPresented: $showingBudget) { BudgetView() }
-                    Button { showingCalendar = true } label: { FALabel("交易日曆", "fa-calendar") }
+                    Button { showingCalendar = true } label: { FALabel(T("交易日曆"), "fa-calendar") }
                         .sheet(isPresented: $showingCalendar) { CalendarView() }
-                    Button { showingSearch = true } label: { FALabel("搜尋交易", "fa-magnifying-glass") }
+                    Button { showingSearch = true } label: { FALabel(T("搜尋交易"), "fa-magnifying-glass") }
                         .sheet(isPresented: $showingSearch) { SearchView() }
-                    Button { showingLoans = true } label: { FALabel("借貸", "fa-hand-holding-dollar") }
+                    Button { showingLoans = true } label: { FALabel(T("借貸"), "fa-hand-holding-dollar") }
                         .sheet(isPresented: $showingLoans) { LoansView() }
-                    Button { showingClaims = true } label: { FALabel("報銷與請款單", "fa-receipt") }
+                    Button { showingClaims = true } label: { FALabel(T("報銷與請款單"), "fa-receipt") }
                         .sheet(isPresented: $showingClaims) { ClaimsView() }
-                    Button { showingJars = true } label: { FALabel("存錢筒", "fa-piggy-bank") }
+                    Button { showingJars = true } label: { FALabel(T("存錢筒"), "fa-piggy-bank") }
                         .sheet(isPresented: $showingJars) { JarsView() }
                     }
                     Group {
-                    Button { showingSecurities = true } label: { FALabel("證券", "fa-chart-line") }
+                    Button { showingSecurities = true } label: { FALabel(T("證券"), "fa-chart-line") }
                         .sheet(isPresented: $showingSecurities) { SecuritiesView() }
-                    Button { showingCards = true } label: { FALabel("信用卡", "fa-credit-card") }
+                    Button { showingCards = true } label: { FALabel(T("信用卡"), "fa-credit-card") }
                         .sheet(isPresented: $showingCards) { CardsView() }
-                    Button { showingSubscriptions = true } label: { FALabel("訂閱追蹤", "fa-clock-rotate-left") }
+                    Button { showingSubscriptions = true } label: { FALabel(T("訂閱追蹤"), "fa-clock-rotate-left") }
                         .sheet(isPresented: $showingSubscriptions) { SubscriptionsView() }
-                    Button { showingTextEntry = true } label: { FALabel("AI 記帳", "fa-wand-magic-sparkles") }
+                    Button { showingTextEntry = true } label: { FALabel(T("AI 記帳"), "fa-wand-magic-sparkles") }
                         .sheet(isPresented: $showingTextEntry) { TextEntryView() }
                     }
                 }
-                Section("進階功能") {
-                    NavigationLink { CloudSyncView() } label: { FALabel("帳本同步與共享", "fa-users") }
-                    NavigationLink { DataView() } label: { FALabel("備份與匯入", "fa-cloud-arrow-up") }
+                Section(T("進階功能")) {
+                    NavigationLink { CloudSyncView() } label: { FALabel(T("帳本同步與共享"), "fa-users") }
+                    NavigationLink { DataView() } label: { FALabel(T("備份與匯入"), "fa-cloud-arrow-up") }
                 }
-                Section("尚未移植") {
-                    Text("電子發票、銀行同步（需要外部服務）").foregroundColor(.secondary)
+                Section(T("尚未移植")) {
+                    Text(T("電子發票、銀行同步（需要外部服務）")).foregroundColor(.secondary)
                 }
             }
-            .navigationTitle("功能")
+            .navigationTitle(T("功能"))
             .navigationBarTitleDisplayMode(.inline)
         }
         .navigationViewStyle(.stack)

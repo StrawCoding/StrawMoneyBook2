@@ -15,15 +15,15 @@ struct RemoteBackupView: View {
 
     var body: some View {
         Form {
-            Section("伺服器") {
-                field(kind == .webdav ? "https://example.com/dav/backup/" : "主機名稱", $address, "address")
+            Section(T("伺服器")) {
+                field(kind == .webdav ? "https://example.com/dav/backup/" : T("主機名稱"), $address, "address")
                     .keyboardType(.URL)
                 if kind == .sftp {
-                    field("連接埠", $port, "port").keyboardType(.numberPad)
-                    field("資料夾（可空白）", $folder, "folder")
+                    field(T("連接埠"), $port, "port").keyboardType(.numberPad)
+                    field(T("資料夾（可空白）"), $folder, "folder")
                 }
-                field("帳號", $user, "user")
-                SecureField("密碼", text: Binding(
+                field(T("帳號"), $user, "user")
+                SecureField(T("密碼"), text: Binding(
                     get: { password },
                     set: { password = $0; Secrets.save($0, account: "password.\(kind.rawValue)") }))
             }

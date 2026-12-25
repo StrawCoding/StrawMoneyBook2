@@ -3,6 +3,8 @@ import XCTest
 final class SmokeTests: XCTestCase {
     func testTabsAndQuickAdd() {
         let app = XCUIApplication()
+        // The labels below are the Chinese ones, whatever the simulator language is.
+        app.launchArguments += ["-language", "zh"]
         app.launch()
         // A fresh install goes through the welcome steps and the intro first.
         if app.buttons["下一步"].waitForExistence(timeout: 10) {

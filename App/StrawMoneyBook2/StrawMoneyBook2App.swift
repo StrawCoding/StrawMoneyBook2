@@ -7,6 +7,7 @@ struct StrawMoneyBook2App: App {
     @StateObject private var store = BookStore()
     @StateObject private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AppLanguage.key) private var language = AppLanguage.system.rawValue
 
     init() {
         let defaults = UserDefaults.standard
@@ -28,7 +29,7 @@ struct StrawMoneyBook2App: App {
                 } else if lock.locked {
                     VStack(spacing: 16) {
                         Image(systemName: "lock.fill").font(.largeTitle)
-                        Button("解鎖") { lock.unlock() }
+                        Button(T("解鎖")) { lock.unlock() }
                     }
                     .onAppear { if scenePhase == .active { lock.unlock() } }
                 } else if store.needsSetup {
@@ -39,6 +40,9 @@ struct StrawMoneyBook2App: App {
                     tabs
                 }
             }
+            // A new language rebuilds every screen.
+            .id(language)
+            .environment(\.locale, AppLanguage.locale)
             .environmentObject(store)
             .environmentObject(store.membership)
             .environmentObject(store.cloud)
@@ -81,11 +85,11 @@ struct StrawMoneyBook2App: App {
 
     private var tabs: some View {
         RootTabs()
-            .alert("錯誤", isPresented: Binding(
+            .alert(T("錯誤"), isPresented: Binding(
                 get: { store.lastError != nil },
                 set: { if !$0 { store.clearError() } }
             )) {
-                Button("好") { store.clearError() }
+                Button(T("好")) { store.clearError() }
             } message: {
                 Text(store.lastError ?? "")
             }
@@ -98,9 +102,9 @@ private struct LoadFailureView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Text("無法開啟帳本").font(.title2.bold())
+            Text(T("無法開啟帳本")).font(.title2.bold())
             Text(message)
-            Text("原始帳本檔沒有被修改。請先不要刪除 App，更新版本後再試一次。")
+            Text(T("原始帳本檔沒有被修改。請先不要刪除 App，更新版本後再試一次。"))
                 .foregroundStyle(.secondary)
         }
         .multilineTextAlignment(.center)

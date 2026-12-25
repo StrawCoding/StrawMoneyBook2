@@ -51,18 +51,18 @@ final class GoogleDrive: NSObject, ASWebAuthenticationPresentationContextProvidi
         let callback: URL = try await withCheckedThrowingContinuation { done in
             let session = ASWebAuthenticationSession(url: url.url!, callbackURLScheme: Self.scheme) { result, error in
                 if let result { done.resume(returning: result) }
-                else { done.resume(throwing: error ?? RemoteError("登入已取消")) }
+                else { done.resume(throwing: error ?? RemoteError(T("登入已取消"))) }
             }
             session.presentationContextProvider = self
             self.session = session
-            if !session.start() { done.resume(throwing: RemoteError("無法開啟登入畫面")) }
+            if !session.start() { done.resume(throwing: RemoteError(T("無法開啟登入畫面"))) }
         }
         let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
         guard items.first(where: { $0.name == "state" })?.value == state,
-              let code = items.first(where: { $0.name == "code" })?.value else { throw RemoteError("Google 授權失敗") }
+              let code = items.first(where: { $0.name == "code" })?.value else { throw RemoteError(T("Google 授權失敗")) }
         let reply = try await token(["grant_type": "authorization_code", "code": code,
                                      "code_verifier": verifier, "redirect_uri": Self.redirect])
-        guard let refresh = reply["refresh_token"] as? String else { throw RemoteError("Google 沒有提供長期授權") }
+        guard let refresh = reply["refresh_token"] as? String else { throw RemoteError(T("Google 沒有提供長期授權")) }
         Secrets.save(refresh, account: Self.keychainAccount)
     }
 
@@ -76,9 +76,9 @@ final class GoogleDrive: NSObject, ASWebAuthenticationPresentationContextProvidi
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             if json["error"] as? String == "invalid_grant" {
                 Secrets.save("", account: Self.keychainAccount)
-                throw RemoteError("Google 授權已失效，請重新登入")
+                throw RemoteError(T("Google 授權已失效，請重新登入"))
             }
-            throw RemoteError("Google 授權失敗：\(json["error_description"] as? String ?? "未知錯誤")")
+            throw RemoteError(T("Google 授權失敗：\(json["error_description"] as? String ?? T("未知錯誤"))"))
         }
         return json
     }
@@ -87,9 +87,9 @@ final class GoogleDrive: NSObject, ASWebAuthenticationPresentationContextProvidi
 
     private func call(_ url: String, method: String = "GET", type: String? = nil, body: Data? = nil) async throws -> Data {
         let refresh = Secrets.load(account: Self.keychainAccount)
-        guard !refresh.isEmpty else { throw RemoteError("請先登入 Google") }
+        guard !refresh.isEmpty else { throw RemoteError(T("請先登入 Google")) }
         let reply = try await token(["grant_type": "refresh_token", "refresh_token": refresh])
-        guard let access = reply["access_token"] as? String else { throw RemoteError("Google 授權失敗") }
+        guard let access = reply["access_token"] as? String else { throw RemoteError(T("Google 授權失敗")) }
         var request = URLRequest(url: URL(string: url)!, timeoutInterval: 60)
         request.httpMethod = method
         request.httpBody = body
@@ -100,7 +100,7 @@ final class GoogleDrive: NSObject, ASWebAuthenticationPresentationContextProvidi
         guard (200..<300).contains(code) else {
             let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let detail = (json?["error"] as? [String: Any])?["message"] as? String
-            throw RemoteError("Google Drive 回應 \(code)\(detail.map { "：\($0)" } ?? "")")
+            throw RemoteError(T("Google Drive 回應 \(code)\(detail.map { T("：\($0)") } ?? "")"))
         }
         return data
     }

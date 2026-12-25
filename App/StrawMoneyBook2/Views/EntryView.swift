@@ -42,16 +42,16 @@ struct EntryView: View {
                                 Text(formError).font(.footnote).foregroundColor(theme.danger)
                             }
                             if let editing, editing.id.hasPrefix("refund-") {
-                                Button("刪除退款", role: .destructive) { confirmingDelete = true }
+                                Button(T("刪除退款"), role: .destructive) { confirmingDelete = true }
                             } else if let editing, store.book.isManaged(editing.id) {
-                                Text("這筆由借貸、請款單或證券管理，請到該功能內修改")
+                                Text(T("這筆由借貸、請款單或證券管理，請到該功能內修改"))
                                     .font(.footnote).foregroundColor(theme.muted)
                             } else if editing != nil {
                                 if (editing?.kind == .expense || editing?.kind == .income)
                                     && editing.map({ store.book.refund(of: $0.id) == nil }) == true {
-                                    Button("退款") { refunding = editing }
+                                    Button(T("退款")) { refunding = editing }
                                 }
-                                Button("刪除", role: .destructive) { confirmingDelete = true }
+                                Button(T("刪除"), role: .destructive) { confirmingDelete = true }
                             }
                         }
                     }
@@ -60,13 +60,13 @@ struct EntryView: View {
                 }
                 .padding(12)
             }
-            .navigationTitle(editing == nil ? "快速新增" : "編輯交易")
+            .navigationTitle(editing == nil ? T("快速新增") : T("編輯交易"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(T("取消")) { dismiss() } } }
             .sheet(isPresented: $showingExtra) { extraSheet }
             .sheet(item: $refunding) { RefundForm(source: $0) }
-            .confirmationDialog("刪除這筆交易？", isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button("刪除", role: .destructive) {
+            .confirmationDialog(T("刪除這筆交易？"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+                Button(T("刪除"), role: .destructive) {
                     if let id = editing?.id, store.deleteTransaction(id: id) { dismiss() }
                 }
             }
@@ -95,7 +95,7 @@ struct EntryView: View {
         HStack(spacing: 8) {
             if editing == nil {
                 Button { showingAI = true } label: {
-                    Text("AI 記帳")
+                    Text(T("AI 記帳"))
                         .fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity, minHeight: 38)
                         .background(Capsule().fill(theme.button))
@@ -105,7 +105,7 @@ struct EntryView: View {
                 // AI bookkeeping finished: close this sheet too and land on the home page.
                 .onReceive(NotificationCenter.default.publisher(for: .goHome)) { _ in dismiss() }
             }
-            ForEach([(TransactionKind.expense, "支出"), (.income, "收入"), (.transfer, "轉帳")], id: \.0) { item in
+            ForEach([(TransactionKind.expense, T("支出")), (.income, T("收入")), (.transfer, T("轉帳"))], id: \.0) { item in
                 Button {
                     if kind != item.0 { kind = item.0; categoryId = "" }
                 } label: {
@@ -123,7 +123,7 @@ struct EntryView: View {
     private var amountCard: some View {
         Card {
             VStack(alignment: .trailing, spacing: 2) {
-                Text("金額（元）").font(.caption).foregroundColor(theme.muted)
+                Text(T("金額（元）")).font(.caption).foregroundColor(theme.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(expression.isEmpty ? "0" : expression)
                     .font(.system(size: 34, weight: .bold, design: .rounded))
@@ -141,16 +141,16 @@ struct EntryView: View {
         Card {
             VStack(spacing: 10) {
                 HStack {
-                    DatePicker("交易時間", selection: $date).labelsHidden()
+                    DatePicker(T("交易時間"), selection: $date).labelsHidden()
                     Spacer()
-                    Button("附加資訊") { showingExtra = true }.foregroundColor(theme.primary)
+                    Button(T("附加資訊")) { showingExtra = true }.foregroundColor(theme.primary)
                 }
                 if kind == .transfer {
-                    accountPicker("轉出帳戶", $accountId)
-                    accountPicker("轉入帳戶", $peerAccountId)
+                    accountPicker(T("轉出帳戶"), $accountId)
+                    accountPicker(T("轉入帳戶"), $peerAccountId)
                 } else {
-                    accountPicker("帳戶", $accountId)
-                    GroupedPicker(title: "分類", selection: $categoryId,
+                    accountPicker(T("帳戶"), $accountId)
+                    GroupedPicker(title: T("分類"), selection: $categoryId,
                                   groups: categoryGroups(store.categories(kind: kind == .income ? .income : .expense)))
                 }
             }
@@ -172,7 +172,7 @@ struct EntryView: View {
             }
             HStack(spacing: 6) {
                 keyButton("⌫") { if !expression.isEmpty { expression.removeLast() } }
-                    .accessibilityLabel("倒退")
+                    .accessibilityLabel(T("倒退"))
                 keyButton("=") { if let value { expression = plain(value) } }
             }
         }
@@ -193,12 +193,12 @@ struct EntryView: View {
         HStack(spacing: 8) {
             if editing == nil {
                 Button { save(close: false) } label: {
-                    Text("再記").fontWeight(.bold).frame(maxWidth: .infinity, minHeight: 46)
+                    Text(T("再記")).fontWeight(.bold).frame(maxWidth: .infinity, minHeight: 46)
                         .background(Capsule().fill(theme.button)).foregroundColor(theme.text)
                 }
             }
             Button { save(close: true) } label: {
-                Text(editing == nil ? "建立交易" : "儲存").fontWeight(.bold)
+                Text(editing == nil ? T("建立交易") : T("儲存")).fontWeight(.bold)
                     .frame(maxWidth: .infinity, minHeight: 46)
                     .background(Capsule().fill(theme.primary)).foregroundColor(theme.onPrimary)
             }
@@ -208,22 +208,22 @@ struct EntryView: View {
     private var extraSheet: some View {
         NavigationView {
             Form {
-                Section("備註") { TextField("備註", text: $extras.note) }
+                Section(T("備註")) { TextField(T("備註"), text: $extras.note) }
                 if kind != .transfer {
-                    Section("附加項目") {
+                    Section(T("附加項目")) {
                         ForEach($addonRows) { $row in
                             HStack {
                                 Button(row.isMinus ? "−" : "+") { row.isMinus.toggle() }
                                     .buttonStyle(.bordered)
-                                    .accessibilityLabel(row.isMinus ? "減" : "加")
+                                    .accessibilityLabel(row.isMinus ? T("減") : T("加"))
                                 Text(row.name)
-                                TextField("金額", text: $row.amount)
+                                TextField(T("金額"), text: $row.amount)
                                     .keyboardType(.decimalPad)
                                     .multilineTextAlignment(.trailing)
                             }
                         }
                         .onDelete { addonRows.remove(atOffsets: $0) }
-                        Menu("新增附加項目") {
+                        Menu(T("新增附加項目")) {
                             ForEach(store.addons) { addon in
                                 Button(addon.name) {
                                     addonRows.append(AddonRow(
@@ -235,14 +235,14 @@ struct EntryView: View {
                     }
                 }
                 Section {
-                    if kind == .expense { Toggle("報銷", isOn: $extras.isReimbursable) }
-                    Toggle("紀錄預算", isOn: $extras.includeInBudget)
-                    Toggle("紀錄收支", isOn: $extras.includeInAnalysis)
+                    if kind == .expense { Toggle(T("報銷"), isOn: $extras.isReimbursable) }
+                    Toggle(T("紀錄預算"), isOn: $extras.includeInBudget)
+                    Toggle(T("紀錄收支"), isOn: $extras.includeInAnalysis)
                 }
             }
-            .navigationTitle("附加資訊")
+            .navigationTitle(T("附加資訊"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { showingExtra = false } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T("完成")) { showingExtra = false } } }
         }
         .navigationViewStyle(.stack)
     }
@@ -256,7 +256,7 @@ struct EntryView: View {
             total += (row.isMinus ? -1 : 1) * Double(minor) / 100
             parts.append("\(row.name) \(row.isMinus ? "-" : "+")\(MoneyFormat.text(minor))")
         }
-        return (total, parts.joined(separator: "、"))
+        return (total, parts.joined(separator: T("、")))
     }
 
     private func press(_ key: String) {
@@ -298,20 +298,20 @@ struct EntryView: View {
     }
 
     private func save(close: Bool) {
-        guard let amount = value, amount > 0 else { formError = "請輸入大於 0 的金額"; return }
-        guard !accountId.isEmpty else { formError = "請選擇帳戶"; return }
+        guard let amount = value, amount > 0 else { formError = T("請輸入大於 0 的金額"); return }
+        guard !accountId.isEmpty else { formError = T("請選擇帳戶"); return }
         if kind == .transfer {
-            guard !peerAccountId.isEmpty else { formError = "請選擇轉入帳戶"; return }
+            guard !peerAccountId.isEmpty else { formError = T("請選擇轉入帳戶"); return }
         } else if categoryId.isEmpty {
-            formError = "請選擇分類"
+            formError = T("請選擇分類")
             return
         }
-        guard let (total, addonText) = totalWithAddons(amount) else { formError = "請填寫附加項目金額"; return }
-        guard total > 0 else { formError = "加上附加項目後金額需大於 0"; return }
+        guard let (total, addonText) = totalWithAddons(amount) else { formError = T("請填寫附加項目金額"); return }
+        guard total > 0 else { formError = T("加上附加項目後金額需大於 0"); return }
         var details = extras
         details.time = DayKeys.time(for: date)
         if !addonText.isEmpty {
-            let line = "附加項目：\(addonText)"
+            let line = T("附加項目：\(addonText)")
             details.note = details.note.isEmpty ? line : details.note + "\n" + line
         }
         let ok = store.saveTransaction(
@@ -352,16 +352,16 @@ struct RefundForm: View {
     @State private var date = Date()
 
     var body: some View {
-        SheetForm(title: "退款", save: {
-            guard let value = amount.isEmpty ? abs(source.amountMinor) : positiveMinor(amount) else { return "金額格式錯誤" }
+        SheetForm(title: T("退款"), save: {
+            guard let value = amount.isEmpty ? abs(source.amountMinor) : positiveMinor(amount) else { return T("金額格式錯誤") }
             return store.formResult(store.run {
                 try $0.addRefund(of: source.id, amountMinor: value, accountId: accountId, dayKey: DayKeys.key(for: date))
             })
         }) {
-            TextField("退款金額（空白＝\(MoneyFormat.text(abs(source.amountMinor)))）", text: $amount)
+            TextField(T("退款金額（空白＝\(MoneyFormat.text(abs(source.amountMinor)))）"), text: $amount)
                 .keyboardType(.decimalPad)
-            AccountPicker(title: "退款帳戶", selection: $accountId)
-            DatePicker("日期", selection: $date, displayedComponents: .date)
+            AccountPicker(title: T("退款帳戶"), selection: $accountId)
+            DatePicker(T("日期"), selection: $date, displayedComponents: .date)
         }
         .onAppear { if accountId.isEmpty { accountId = source.accountId } }
     }

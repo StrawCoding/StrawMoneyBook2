@@ -37,6 +37,17 @@ extension LedgerBook {
         }
     }
 
+    /// Renames the seeded categories, groups and add-on items of a new ledger into the display language.
+    public mutating func renameSeeded(ledgerId: String, _ translate: (String) -> String) {
+        for i in categories.indices where categories[i].ledgerId == ledgerId {
+            categories[i].name = translate(categories[i].name)
+            categories[i].group = categories[i].group.map(translate)
+        }
+        var list = addons ?? []
+        for i in list.indices where list[i].ledgerId == ledgerId { list[i].name = translate(list[i].name) }
+        if !list.isEmpty { addons = list }
+    }
+
     /// Runs once for files written before format 7. Ledgers made by the very first build had only
     /// three bare categories, so they get the full default set; other ledgers keep their categories.
     public mutating func upgradeDefaults() {

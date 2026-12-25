@@ -28,20 +28,20 @@ struct SearchView: View {
                     LazyVStack(spacing: 10) {
                         Card {
                             VStack(spacing: 8) {
-                                TextField("搜尋備註、分類、帳戶或金額", text: $keyword)
+                                TextField(T("搜尋備註、分類、帳戶或金額"), text: $keyword)
                                     .disableAutocorrection(true)
-                                Toggle("限定日期範圍", isOn: $useDates)
+                                Toggle(T("限定日期範圍"), isOn: $useDates)
                                 if useDates {
-                                    DatePicker("開始日期", selection: $start, displayedComponents: .date)
-                                    DatePicker("結束日期", selection: $end, displayedComponents: .date)
+                                    DatePicker(T("開始日期"), selection: $start, displayedComponents: .date)
+                                    DatePicker(T("結束日期"), selection: $end, displayedComponents: .date)
                                 }
                             }
                             .foregroundColor(theme.text)
                         }
-                        Text("共 \(results.count) 筆").font(.footnote).foregroundColor(theme.muted)
+                        Text(T("共 \(results.count) 筆")).font(.footnote).foregroundColor(theme.muted)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if results.isEmpty {
-                            Text("找不到符合的交易").foregroundColor(theme.muted)
+                            Text(T("找不到符合的交易")).foregroundColor(theme.muted)
                         }
                         ForEach(results) { tx in
                             Button {
@@ -59,18 +59,18 @@ struct SearchView: View {
                     .padding(16)
                 }
             }
-            .navigationTitle("搜尋交易")
+            .navigationTitle(T("搜尋交易"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(T("關閉")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(selecting ? "完成" : "選取") { selecting.toggle(); selected = [] }
+                    Button(selecting ? T("完成") : T("選取")) { selecting.toggle(); selected = [] }
                 }
                 ToolbarItemGroup(placement: .bottomBar) {
                     if selecting {
-                        Button("全選") { selected = Set(results.map(\.id)) }
+                        Button(T("全選")) { selected = Set(results.map(\.id)) }
                         Spacer()
-                        Menu("改分類") {
+                        Menu(T("改分類")) {
                             ForEach(categoryGroups(store.categories(kind: .expense) + store.categories(kind: .income))) { group in
                                 Section(group.title) {
                                     ForEach(group.options) { category in
@@ -83,21 +83,21 @@ struct SearchView: View {
                         }
                         .disabled(selected.isEmpty)
                         Spacer()
-                        Button("批次編輯") { batchEditing = true }
+                        Button(T("批次編輯")) { batchEditing = true }
                             .disabled(selected.isEmpty)
                             .sheet(isPresented: $batchEditing) {
                                 BatchEditForm(ids: selected) { finish($0) }
                             }
                         Spacer()
-                        Button("刪除 \(selected.count)", role: .destructive) { confirming = true }.disabled(selected.isEmpty)
+                        Button(T("刪除 \(selected.count)"), role: .destructive) { confirming = true }.disabled(selected.isEmpty)
                     }
                 }
             }
-            .confirmationDialog("刪除 \(selected.count) 筆交易？", isPresented: $confirming, titleVisibility: .visible) {
-                Button("刪除", role: .destructive) { finish(store.deleteTransactions(selected)) }
+            .confirmationDialog(T("刪除 \(selected.count) 筆交易？"), isPresented: $confirming, titleVisibility: .visible) {
+                Button(T("刪除"), role: .destructive) { finish(store.deleteTransactions(selected)) }
             }
             .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-                Button("好", role: .cancel) {}
+                Button(T("好"), role: .cancel) {}
             }
             .sheet(item: $editing) { EntryView(editing: $0) }
         }
@@ -105,7 +105,7 @@ struct SearchView: View {
     }
 
     private func finish(_ skipped: Int?) {
-        if let skipped, skipped > 0 { message = "有 \(skipped) 筆類型不符或由其他功能管理，未變更" }
+        if let skipped, skipped > 0 { message = T("有 \(skipped) 筆類型不符或由其他功能管理，未變更") }
         selected = []
     }
 }
@@ -123,7 +123,7 @@ struct BatchEditForm: View {
     @State private var note = ""
 
     var body: some View {
-        SheetForm(title: "批次編輯 \(ids.count) 筆", save: {
+        SheetForm(title: T("批次編輯 \(ids.count) 筆"), save: {
             func flag(_ value: Int) -> Bool? { value == 0 ? nil : value == 1 }
             let edit: NoteEdit? = noteMode == 1 ? .replace(note) : noteMode == 2 ? .append(note)
                 : noteMode == 3 ? .clear : nil
@@ -135,24 +135,24 @@ struct BatchEditForm: View {
             done(skipped)
             return nil
         }) {
-            choice("可報銷", $reimbursable)
-            choice("計入預算", $inBudget)
-            choice("紀錄收支", $inAnalysis)
-            Picker("備註", selection: $noteMode) {
-                Text("不變").tag(0)
-                Text("取代").tag(1)
-                Text("附加在後").tag(2)
-                Text("清除").tag(3)
+            choice(T("可報銷"), $reimbursable)
+            choice(T("計入預算"), $inBudget)
+            choice(T("紀錄收支"), $inAnalysis)
+            Picker(T("備註"), selection: $noteMode) {
+                Text(T("不變")).tag(0)
+                Text(T("取代")).tag(1)
+                Text(T("附加在後")).tag(2)
+                Text(T("清除")).tag(3)
             }
-            if noteMode == 1 || noteMode == 2 { TextField("備註內容", text: $note) }
+            if noteMode == 1 || noteMode == 2 { TextField(T("備註內容"), text: $note) }
         }
     }
 
     private func choice(_ title: String, _ value: Binding<Int>) -> some View {
         Picker(title, selection: value) {
-            Text("不變").tag(0)
-            Text("是").tag(1)
-            Text("否").tag(2)
+            Text(T("不變")).tag(0)
+            Text(T("是")).tag(1)
+            Text(T("否")).tag(2)
         }
     }
 }

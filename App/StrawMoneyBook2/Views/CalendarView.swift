@@ -30,14 +30,14 @@ struct CalendarView: View {
                         Card {
                             VStack(spacing: 8) {
                                 HStack {
-                                    step("chevron.left", "上個月", shownYear, shownMonth, -1)
+                                    step("chevron.left", T("上個月"), shownYear, shownMonth, -1)
                                     Spacer()
-                                    Text("\(String(shownYear)) 年 \(shownMonth) 月").font(.headline).foregroundColor(theme.text)
+                                    Text(T("\(String(shownYear)) 年 \(shownMonth) 月")).font(.headline).foregroundColor(theme.text)
                                     Spacer()
-                                    step("chevron.right", "下個月", shownYear, shownMonth, 1)
+                                    step("chevron.right", T("下個月"), shownYear, shownMonth, 1)
                                 }
                                 LazyVGrid(columns: columns, spacing: 4) {
-                                    ForEach(["日", "一", "二", "三", "四", "五", "六"], id: \.self) {
+                                    ForEach(weekdayNames(sundayFirst: true), id: \.self) {
                                         Text($0).font(.caption).foregroundColor(theme.muted)
                                     }
                                 }
@@ -54,7 +54,7 @@ struct CalendarView: View {
                             }
                         }
                         HStack {
-                            Text("\(day.description) 的交易").font(.headline).foregroundColor(theme.text)
+                            Text(T("\(day.description) 的交易")).font(.headline).foregroundColor(theme.text)
                             Spacer()
                             if let income = group?.incomeMinor, income > 0 {
                                 Text("+\(MoneyFormat.text(income))").foregroundColor(theme.ok)
@@ -68,15 +68,15 @@ struct CalendarView: View {
                                 Button { editing = tx } label: { TransactionCard(tx: tx) }
                             }
                         } else {
-                            Text("這一天沒有交易").font(.footnote).foregroundColor(theme.muted)
+                            Text(T("這一天沒有交易")).font(.footnote).foregroundColor(theme.muted)
                         }
                     }
                     .padding(16)
                 }
             }
-            .navigationTitle("交易日曆")
+            .navigationTitle(T("交易日曆"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(T("關閉")) { dismiss() } } }
             .sheet(item: $editing) { EntryView(editing: $0) }
         }
         .navigationViewStyle(.stack)

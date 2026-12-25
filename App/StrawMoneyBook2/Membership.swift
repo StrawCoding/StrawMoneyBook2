@@ -52,7 +52,7 @@ final class Membership: ObservableObject {
             products = try await Product.products(for: [Self.monthlyId, Self.lifetimeId])
             trialEligible = await monthly?.subscription?.isEligibleForIntroOffer ?? false
         } catch {
-            message = "目前無法連線 App Store，請稍後再試"
+            message = T("目前無法連線 App Store，請稍後再試")
         }
     }
 
@@ -63,16 +63,16 @@ final class Membership: ObservableObject {
         do {
             switch try await product.purchase() {
             case .success(let result):
-                guard case .verified(let transaction) = result else { message = "訂閱失敗"; return }
+                guard case .verified(let transaction) = result else { message = T("訂閱失敗"); return }
                 await transaction.finish()
                 await refresh()
-                message = product.id == Self.lifetimeId ? "已開通永久會員" : "已開通 1 個月會員"
-            case .userCancelled: message = "你已取消購買"
-            case .pending: message = "購買等待核准中"
-            @unknown default: message = "訂閱失敗"
+                message = product.id == Self.lifetimeId ? T("已開通永久會員") : T("已開通 1 個月會員")
+            case .userCancelled: message = T("你已取消購買")
+            case .pending: message = T("購買等待核准中")
+            @unknown default: message = T("訂閱失敗")
             }
         } catch {
-            message = "訂閱失敗：\(error.localizedDescription)"
+            message = T("訂閱失敗：\(L(error.localizedDescription))")
         }
     }
 
@@ -82,9 +82,9 @@ final class Membership: ObservableObject {
         do {
             try await AppStore.sync()
             await refresh()
-            message = isMember ? "已完成恢復購買" : "找不到可恢復的購買"
+            message = isMember ? T("已完成恢復購買") : T("找不到可恢復的購買")
         } catch {
-            message = "恢復購買失敗"
+            message = T("恢復購買失敗")
         }
     }
 

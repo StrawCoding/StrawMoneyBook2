@@ -32,7 +32,7 @@ final class BookStore: ObservableObject {
         } catch {
             book = LedgerBook()
             activeLedgerId = ""
-            loadFailure = error.localizedDescription
+            loadFailure = L(error.localizedDescription)
             return
         }
         // First launch: nothing is written until the welcome steps finish.
@@ -49,10 +49,11 @@ final class BookStore: ObservableObject {
         let ok = mutate { book in
             let ledger = try book.addLedger(name: name)
             newId = ledger.id
-            var profile = AccountProfile(name: account, group: group.isEmpty ? "現金" : group)
+            var profile = AccountProfile(name: account, group: group.isEmpty ? T("現金") : group)
             profile.currency = currency
             _ = try book.saveAccount(id: UUID().uuidString, ledgerId: ledger.id, profile: profile)
             book.seedDefaults(ledgerId: ledger.id)
+            book.renameSeeded(ledgerId: ledger.id, L)
         }
         if ok { activeLedgerId = newId }
         return ok
@@ -65,17 +66,17 @@ final class BookStore: ObservableObject {
         do {
             try change(&copy)
         } catch {
-            lastError = error.localizedDescription
+            lastError = L(error.localizedDescription)
             return false
         }
         if !unlimited && !membership.isMember, let feature = book.exceededLimit(by: copy) {
-            lastError = feature.limitMessage + "。可到「設定 → 會員權益」升級。"
+            lastError = L(feature.limitMessage) + T("。可到「設定 → 會員權益」升級。")
             return false
         }
         do {
             try LedgerFile.save(copy, to: fileURL)
         } catch {
-            lastError = "儲存失敗：\(error.localizedDescription)"
+            lastError = T("儲存失敗：\(L(error.localizedDescription))")
             return false
         }
         book = copy
@@ -105,7 +106,7 @@ final class BookStore: ObservableObject {
             try LedgerFile.save(copy, to: fileURL)
             book = copy
         } catch {
-            lastError = "儲存失敗：\(error.localizedDescription)"
+            lastError = T("儲存失敗：\(L(error.localizedDescription))")
         }
     }
 
@@ -235,8 +236,9 @@ final class BookStore: ObservableObject {
         let ok = mutate { book in
             let ledger = try book.addLedger(name: name)
             newId = ledger.id
-            _ = try book.addAccount(ledgerId: ledger.id, name: "現金")
+            _ = try book.addAccount(ledgerId: ledger.id, name: T("現金"))
             book.seedDefaults(ledgerId: ledger.id)
+            book.renameSeeded(ledgerId: ledger.id, L)
         }
         if ok { activeLedgerId = newId }
         return ok
@@ -332,7 +334,7 @@ final class BookStore: ObservableObject {
             runDue()
             return true
         } catch {
-            lastError = "還原失敗：\(error.localizedDescription)"
+            lastError = T("還原失敗：\(L(error.localizedDescription))")
             return false
         }
     }
@@ -352,7 +354,7 @@ final class BookStore: ObservableObject {
 
     func takeError() -> String {
         defer { clearError() }
-        return lastError ?? "操作失敗"
+        return lastError ?? T("操作失敗")
     }
 
     // MARK: - Queries used by views
@@ -362,7 +364,7 @@ final class BookStore: ObservableObject {
     var holdings: [Holding] { (book.holdings ?? []).filter { $0.ledgerId == activeLedgerId } }
     /// Row title: entries without a category show their note.
     func title(of tx: StrawCore.Transaction) -> String {
-        if tx.kind == .transfer { return "轉帳" }
+        if tx.kind == .transfer { return T("轉帳") }
         return tx.categoryId.isEmpty ? tx.note : name(ofCategory: tx.categoryId)
     }
 
@@ -404,7 +406,7 @@ final class BookStore: ObservableObject {
     func summary(in range: DayRange) -> PeriodSummary { book.summary(ledgerId: activeLedgerId, in: range) }
     func transactions(in range: DayRange) -> [StrawCore.Transaction] { book.transactions(ledgerId: activeLedgerId, in: range) }
     func balance(of account: Account) -> MinorAmount { book.balance(accountId: account.id) ?? account.openingMinor }
-    func name(ofCategory id: String) -> String { book.categories.first { $0.id == id }?.name ?? "未分類" }
+    func name(ofCategory id: String) -> String { book.categories.first { $0.id == id }?.name ?? T("未分類") }
     var activeLedgerName: String { book.ledgers.first { $0.id == activeLedgerId }?.name ?? "" }
     func icon(ofCategory id: String) -> String { book.categories.first { $0.id == id }?.icon ?? "tag.fill" }
     func name(ofAccount id: String) -> String { book.accounts.first { $0.id == id }?.name ?? "" }

@@ -112,7 +112,7 @@ enum RemoteBackup {
     private static func webdavRequest(_ target: RemoteTarget, password: String, name: String) throws -> URLRequest {
         guard let base = URL(string: target.address.trimmingCharacters(in: .whitespaces)),
               base.scheme?.lowercased() == "https", base.host != nil else {
-            throw RemoteError("WebDAV 網址需以 https:// 開頭")
+            throw RemoteError(T("WebDAV 網址需以 https:// 開頭"))
         }
         var request = URLRequest(url: name.isEmpty ? base : base.appendingPathComponent(name), timeoutInterval: 60)
         let auth = Data("\(target.user):\(password)".utf8).base64EncodedString()
@@ -129,7 +129,7 @@ enum RemoteBackup {
     private static func check(_ response: URLResponse) throws {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            throw RemoteError(code == 401 ? "帳號或密碼錯誤" : code == 404 ? "找不到資料夾或備份檔" : "伺服器回應 \(code)")
+            throw RemoteError(code == 401 ? T("帳號或密碼錯誤") : code == 404 ? T("找不到資料夾或備份檔") : T("伺服器回應 \(code)"))
         }
     }
 
@@ -170,7 +170,7 @@ private final class TrustOnFirstUse: NIOSSHClientServerAuthenticationDelegate {
         if known.isEmpty || known == print {
             validationCompletePromise.succeed(())
         } else {
-            validationCompletePromise.fail(RemoteError("伺服器金鑰與上次不同，已中止連線"))
+            validationCompletePromise.fail(RemoteError(T("伺服器金鑰與上次不同，已中止連線")))
         }
     }
 }

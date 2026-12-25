@@ -17,28 +17,28 @@ struct SecuritiesView: View {
 
         NavigationView {
             List {
-                Section("投資摘要") {
-                    Picker("未實現顯示", selection: Binding(
+                Section(T("投資摘要")) {
+                    Picker(T("未實現顯示"), selection: Binding(
                         get: { costMode },
                         set: { on in store.run { $0.setSecuritiesCostMode(on) } }
                     )) {
-                        Text("市值估價").tag(false)
-                        Text("只認成本").tag(true)
+                        Text(T("市值估價")).tag(false)
+                        Text(T("只認成本")).tag(true)
                     }
                     .pickerStyle(.segmented)
-                    line("總投入", invested)
-                    line("市值", market)
-                    if !costMode { line("市值與投入差額", market - invested, signed: true) }
-                    line("計入總資產", included)
+                    line(T("總投入"), invested)
+                    line(T("市值"), market)
+                    if !costMode { line(T("市值與投入差額"), market - invested, signed: true) }
+                    line(T("計入總資產"), included)
                 }
                 Section {
-                    if positions.isEmpty { Text("尚未新增有價證券").foregroundColor(.secondary) }
+                    if positions.isEmpty { Text(T("尚未新增有價證券")).foregroundColor(.secondary) }
                     ForEach(positions, id: \.0.id) { holding, position in
                         NavigationLink(destination: HoldingDetailView(holdingId: holding.id)) {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text("\(holding.symbol) \(holding.name)")
-                                    Text("\(position.quantity.formatted()) 股 · 投入 \(MoneyFormat.text(position.investedMinor))")
+                                    Text(T("\(position.quantity.formatted()) 股 · 投入 \(MoneyFormat.text(position.investedMinor))"))
                                         .font(.caption).foregroundColor(.secondary)
                                 }
                                 Spacer()
@@ -54,12 +54,12 @@ struct SecuritiesView: View {
                     }
                 }
             }
-            .navigationTitle("有價證券")
+            .navigationTitle(T("有價證券"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(T("關閉")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("新增標的")
+                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel(T("新增標的"))
                 }
             }
             .sheet(isPresented: $adding) { HoldingForm(holding: nil) }
@@ -92,25 +92,25 @@ struct HoldingDetailView: View {
             let position = holding.position(includeScheduled: true, costMode: store.book.securitiesCostMode ?? false)
             List {
                 Section {
-                    info("持有股數", "\(position.quantity.formatted()) 股")
-                    info("總投入", MoneyFormat.text(position.investedMinor))
-                    info("市值", MoneyFormat.text(position.displayValueMinor))
-                    info("市值與投入差額", MoneyFormat.text(position.deltaMinor, signed: true))
-                    info("手動市價", holding.priceMajor.map { "\($0.formatted())（\(holding.priceDay ?? "")）" } ?? "未設定，以均價估")
-                    info("交割帳戶", holding.settlementAccountId.map { store.name(ofAccount: $0) } ?? "未設定")
-                    info("列入資產", holding.countsInAssets ? "是" : "否")
-                    Button("編輯標的／更新市價") { editing = true }
+                    info(T("持有股數"), T("\(position.quantity.formatted()) 股"))
+                    info(T("總投入"), MoneyFormat.text(position.investedMinor))
+                    info(T("市值"), MoneyFormat.text(position.displayValueMinor))
+                    info(T("市值與投入差額"), MoneyFormat.text(position.deltaMinor, signed: true))
+                    info(T("手動市價"), holding.priceMajor.map { T("\($0.formatted())（\(holding.priceDay ?? "")）") } ?? T("未設定，以均價估"))
+                    info(T("交割帳戶"), holding.settlementAccountId.map { store.name(ofAccount: $0) } ?? T("未設定"))
+                    info(T("列入資產"), holding.countsInAssets ? T("是") : T("否"))
+                    Button(T("編輯標的／更新市價")) { editing = true }
                 }
                 Section {
-                    Button("買入") { trading = true }
-                    Button("賣出／回收") { trading = false }
+                    Button(T("買入")) { trading = true }
+                    Button(T("賣出／回收")) { trading = false }
                 }
-                Section("買賣／交割紀錄") {
-                    if holding.trades.isEmpty { Text("尚無買賣紀錄").foregroundColor(.secondary) }
+                Section(T("買賣／交割紀錄")) {
+                    if holding.trades.isEmpty { Text(T("尚無買賣紀錄")).foregroundColor(.secondary) }
                     ForEach(holding.trades.sorted { $0.dayKey > $1.dayKey }) { trade in row(holding, trade) }
                 }
                 Section {
-                    Button("刪除標的", role: .destructive) { confirming = true }
+                    Button(T("刪除標的"), role: .destructive) { confirming = true }
                 }
             }
             .navigationTitle("\(holding.symbol) \(holding.name)")
@@ -120,41 +120,41 @@ struct HoldingDetailView: View {
                 TradeForm(holding: holding, isBuy: trading ?? true)
             }
             .sheet(item: $rescheduling) { RescheduleForm(holdingId: holdingId, trade: $0) }
-            .confirmationDialog("確定刪除此標的與其流水？已入帳交割會一併回滾。", isPresented: $confirming,
+            .confirmationDialog(T("確定刪除此標的與其流水？已入帳交割會一併回滾。"), isPresented: $confirming,
                                 titleVisibility: .visible) {
-                Button("刪除", role: .destructive) {
+                Button(T("刪除"), role: .destructive) {
                     if store.run({ $0.deleteHolding(id: holdingId) }) { dismiss() }
                 }
             }
         } else {
-            Text("找不到證券標的").foregroundColor(.secondary)
+            Text(T("找不到證券標的")).foregroundColor(.secondary)
         }
     }
 
     private func row(_ holding: Holding, _ trade: SecurityTrade) -> some View {
-        let status = [TradeStatus.scheduled: "排程中", .confirmed: "已入帳", .cancelled: "已取消"][trade.status] ?? ""
+        let status = [TradeStatus.scheduled: T("排程中"), .confirmed: T("已入帳"), .cancelled: T("已取消")][trade.status] ?? ""
         let amount = trade.isBuy ? trade.buyPrincipalMinor : (trade.proceedsMinor ?? 0)
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("\(trade.isBuy ? "買入" : "賣出") \(trade.fundsOnly ? "（只記資金）" : "\(trade.quantity.formatted()) 股 @ \(trade.priceMajor.formatted())")")
+                Text("\(trade.isBuy ? T("買入") : T("賣出")) \(trade.fundsOnly ? T("（只記資金）") : T("\(trade.quantity.formatted()) 股 @ \(trade.priceMajor.formatted())"))")
                 Spacer()
                 Text(MoneyFormat.text(amount))
             }
-            Text("\(trade.dayKey) · 交割 \(trade.settleDay ?? trade.dayKey) · \(status)")
+            Text(T("\(trade.dayKey) · 交割 \(trade.settleDay ?? trade.dayKey) · \(status)"))
                 .font(.caption).foregroundColor(.secondary)
             HStack {
                 if trade.status == .scheduled {
-                    Button("提前確認") {
+                    Button(T("提前確認")) {
                         let day = store.today.description
                         store.run { try $0.confirmTrade(holdingId: holding.id, tradeId: trade.id, day: day) }
                     }
-                    Button("改期") { rescheduling = trade }
+                    Button(T("改期")) { rescheduling = trade }
                 }
                 Spacer()
                 if trade.status != .cancelled {
-                    Button("取消交割") { store.run { try $0.cancelTrade(holdingId: holding.id, tradeId: trade.id) } }
+                    Button(T("取消交割")) { store.run { try $0.cancelTrade(holdingId: holding.id, tradeId: trade.id) } }
                 }
-                Button("刪除", role: .destructive) {
+                Button(T("刪除"), role: .destructive) {
                     store.run { try $0.deleteTrade(holdingId: holding.id, tradeId: trade.id) }
                 }
             }
@@ -185,17 +185,17 @@ struct HoldingForm: View {
     @State private var loaded = false
 
     var body: some View {
-        SheetForm(title: holding == nil ? "新增標的" : "編輯標的", save: save) {
-            TextField("代碼", text: $symbol)
-            TextField("名稱", text: $name)
-            Picker("類型", selection: $assetClass) {
-                Text("股票").tag("stock")
+        SheetForm(title: holding == nil ? T("新增標的") : T("編輯標的"), save: save) {
+            TextField(T("代碼"), text: $symbol)
+            TextField(T("名稱"), text: $name)
+            Picker(T("類型"), selection: $assetClass) {
+                Text(T("股票")).tag("stock")
                 Text("ETF").tag("etf")
             }
             .pickerStyle(.segmented)
-            TextField("手動市價（選填）", text: $price).keyboardType(.decimalPad)
-            AccountPicker(title: "交割帳戶", selection: $accountId)
-            Toggle("列入資產", isOn: $include)
+            TextField(T("手動市價（選填）"), text: $price).keyboardType(.decimalPad)
+            AccountPicker(title: T("交割帳戶"), selection: $accountId)
+            Toggle(T("列入資產"), isOn: $include)
         }
         .onAppear {
             guard !loaded else { return }
@@ -213,7 +213,7 @@ struct HoldingForm: View {
     private func save() -> String? {
         var value: Double?
         if !price.isEmpty {
-            guard let parsed = Double(price) else { return "價格格式錯誤" }
+            guard let parsed = Double(price) else { return T("價格格式錯誤") }
             value = parsed
         }
         let ledgerId = store.activeLedgerId, day = store.today.description
@@ -249,44 +249,44 @@ struct TradeForm: View {
     }
 
     var body: some View {
-        SheetForm(title: isBuy ? "買入" : "賣出／回收", save: save) {
-            Picker("紀錄模式", selection: $funds) {
-                Text("完整持倉").tag(false)
-                Text("只記資金").tag(true)
+        SheetForm(title: isBuy ? T("買入") : T("賣出／回收"), save: save) {
+            Picker(T("紀錄模式"), selection: $funds) {
+                Text(T("完整持倉")).tag(false)
+                Text(T("只記資金")).tag(true)
             }
             .pickerStyle(.segmented)
             .onChange(of: funds) { _ in lotId = "" }
             if funds {
                 if isBuy {
-                    TextField("本金", text: $principal).keyboardType(.decimalPad)
+                    TextField(T("本金"), text: $principal).keyboardType(.decimalPad)
                 } else {
-                    TextField("回收金額", text: $gross).keyboardType(.decimalPad)
-                    TextField(lotId.isEmpty ? "對應本金" : "對應本金（空白＝該筆剩餘全部）", text: $principal)
+                    TextField(T("回收金額"), text: $gross).keyboardType(.decimalPad)
+                    TextField(lotId.isEmpty ? T("對應本金") : T("對應本金（空白＝該筆剩餘全部）"), text: $principal)
                         .keyboardType(.decimalPad)
                 }
             } else {
-                TextField("股數", text: $quantity).keyboardType(.decimalPad)
-                TextField("單價", text: $price).keyboardType(.decimalPad)
+                TextField(T("股數"), text: $quantity).keyboardType(.decimalPad)
+                TextField(T("單價"), text: $price).keyboardType(.decimalPad)
             }
-            TextField("手續費", text: $fee).keyboardType(.decimalPad)
-            Picker("手續費方式", selection: Binding(get: { intoCost ?? isBuy }, set: { intoCost = $0 })) {
-                Text("併入成本").tag(true)
-                Text("從回收扣").tag(false)
+            TextField(T("手續費"), text: $fee).keyboardType(.decimalPad)
+            Picker(T("手續費方式"), selection: Binding(get: { intoCost ?? isBuy }, set: { intoCost = $0 })) {
+                Text(T("併入成本")).tag(true)
+                Text(T("從回收扣")).tag(false)
             }
             if !isBuy {
-                Picker("對應買入（可選）", selection: $lotId) {
-                    Text("不對應（依平均成本）").tag("")
+                Picker(T("對應買入（可選）"), selection: $lotId) {
+                    Text(T("不對應（依平均成本）")).tag("")
                     ForEach(holding.openLots(funds: funds), id: \.buy.id) { lot in
-                        Text("\(lot.buy.dayKey) · \(funds ? "" : "剩 \(lot.quantity.formatted()) 股 · ")成本 \(MoneyFormat.text(lot.principalMinor))")
+                        Text(T("\(lot.buy.dayKey) · \(funds ? "" : T("剩 \(lot.quantity.formatted()) 股 · "))成本 \(MoneyFormat.text(lot.principalMinor))"))
                             .tag(lot.buy.id)
                     }
                 }
             }
-            DatePicker("成交日", selection: $date, displayedComponents: .date)
+            DatePicker(T("成交日"), selection: $date, displayedComponents: .date)
                 .onChange(of: date) { _ in settle = settlementDefault }
-            DatePicker("交割日", selection: $settle, displayedComponents: .date)
-            AccountPicker(title: "交割帳戶", selection: $accountId)
-            Text("交割日到了才扣款或入帳（預設成交後兩個交易日）。").font(.footnote).foregroundColor(.secondary)
+            DatePicker(T("交割日"), selection: $settle, displayedComponents: .date)
+            AccountPicker(title: T("交割帳戶"), selection: $accountId)
+            Text(T("交割日到了才扣款或入帳（預設成交後兩個交易日）。")).font(.footnote).foregroundColor(.secondary)
         }
         .onAppear {
             if accountId.isEmpty {
@@ -299,14 +299,14 @@ struct TradeForm: View {
     private func save() -> String? {
         func optionalMinor(_ text: String) -> MinorAmount?? { text.isEmpty ? .some(nil) : positiveMinor(text).map { $0 } }
         guard let feeMinor = optionalMinor(fee), let principalMinor = optionalMinor(principal),
-              let grossMinor = optionalMinor(gross) else { return "金額格式錯誤" }
-        guard !accountId.isEmpty else { return "請選擇交割帳戶" }
+              let grossMinor = optionalMinor(gross) else { return T("金額格式錯誤") }
+        guard !accountId.isEmpty else { return T("請選擇交割帳戶") }
         var input = TradeInput(isBuy: isBuy, fundsOnly: funds, feeMinor: feeMinor ?? 0, principalMinor: principalMinor,
                                grossMinor: grossMinor, sourceBuyId: lotId.isEmpty ? nil : lotId,
                                dayKey: DayKeys.key(for: date), settleDay: DayKeys.key(for: settle), accountId: accountId)
         input.feeIntoCost = intoCost
         if !funds {
-            guard let q = Double(quantity), let p = Double(price) else { return "股數或單價格式錯誤" }
+            guard let q = Double(quantity), let p = Double(price) else { return T("股數或單價格式錯誤") }
             input.quantity = q
             input.priceMajor = p
         }
@@ -323,12 +323,12 @@ struct RescheduleForm: View {
     @State private var date = Date()
 
     var body: some View {
-        SheetForm(title: "改期", save: {
+        SheetForm(title: T("改期"), save: {
             store.formResult(store.run {
                 try $0.rescheduleTrade(holdingId: holdingId, tradeId: trade.id, settleDay: DayKeys.key(for: date))
             })
         }) {
-            DatePicker("交割日", selection: $date, displayedComponents: .date)
+            DatePicker(T("交割日"), selection: $date, displayedComponents: .date)
         }
         .onAppear { date = trade.settleDay.flatMap { DayKeys.date(dayKey: $0, time: nil) } ?? Date() }
     }
