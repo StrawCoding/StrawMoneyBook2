@@ -13,25 +13,23 @@ struct SettingsView: View {
     var body: some View {
         NavigationView {
             Form {
-                Section("個人化") {
-                    Picker("主題", selection: $themeID) {
+                Section("帳本與記帳") {
+                    NavigationLink { LedgersView() } label: { FALabel("帳本管理", "fa-book") }
+                    NavigationLink { CategoriesView() } label: { FALabel("分類管理", "fa-tags") }
+                    NavigationLink { AddonsView() } label: { FALabel("附加項目", "fa-receipt") }
+                    NavigationLink { RulesView() } label: { FALabel("自動分類規則", "fa-wand-magic-sparkles") }
+                    NavigationLink { RatesView() } label: { FALabel("匯率", "fa-arrow-right-arrow-left") }
+                }
+                Section("資料與備份") {
+                    NavigationLink { DataView() } label: { FALabel("資料管理與備份", "fa-database") }
+                    NavigationLink { CloudSyncView() } label: { FALabel("帳本同步與共享", "fa-cloud-arrow-up") }
+                }
+                Section("介面與安全") {
+                    Picker(selection: $themeID) {
                         ForEach(Theme.all) { Text($0.name).tag($0.id) }
-                    }
-                }
-                Section("會員") {
-                    NavigationLink("會員權益") { MembershipView() }
-                }
-                Section("記帳") {
-                    NavigationLink("帳本") { LedgersView() }
-                    NavigationLink("分類") { CategoriesView() }
-                    NavigationLink("匯率") { RatesView() }
-                    NavigationLink("附加項目") { AddonsView() }
-                    NavigationLink("自動分類規則") { RulesView() }
-                    NavigationLink("備份與匯入") { DataView() }
-                    NavigationLink("帳本同步與共享") { CloudSyncView() }
-                }
-                Section("提醒與安全") {
-                    Toggle("每日記帳提醒", isOn: $dailyReminder)
+                    } label: { FALabel("主題", "fa-palette") }
+                    Toggle(isOn: $appLock) { FALabel("開啟 App 需驗證", "fa-shield-halved") }
+                    Toggle(isOn: $dailyReminder) { FALabel("每日記帳提醒", "fa-calendar-days") }
                     if dailyReminder {
                         DatePicker("提醒時間", selection: Binding(
                             get: { Calendar.current.date(from: DateComponents(hour: hour, minute: minute)) ?? Date() },
@@ -43,14 +41,13 @@ struct SettingsView: View {
                             }
                         ), displayedComponents: .hourAndMinute)
                     }
-                    Toggle("信用卡繳款提醒", isOn: $cardReminder)
-                    Toggle("開啟 App 需驗證", isOn: $appLock)
+                    Toggle(isOn: $cardReminder) { FALabel("信用卡繳款提醒", "fa-credit-card") }
                 }
                 Section {
-                    Toggle("依發薪日劃分期間", isOn: Binding(
+                    Toggle(isOn: Binding(
                         get: { store.activePayDay != nil },
                         set: { on in _ = store.setPayDay(on ? (store.activePayDay ?? 1) : nil) }
-                    ))
+                    )) { FALabel("依發薪日劃分期間", "fa-sliders") }
                     if let payDay = store.activePayDay {
                         Stepper("發薪日：每月 \(payDay) 日", value: Binding(
                             get: { payDay },
@@ -61,6 +58,19 @@ struct SettingsView: View {
                     Text("預算期間")
                 } footer: {
                     Text("關閉時以曆月計算。開啟後，期間從發薪日（含）起算，到下次發薪日前一天為止；29 到 31 日在短月會落在月底。")
+                }
+                Section {
+                    NavigationLink { MembershipView() } label: { FALabel("會員權益", "fa-money-check-dollar") }
+                    HStack {
+                        FALabel("版本資訊", "fa-circle-info")
+                        Spacer()
+                        Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                            .foregroundColor(.secondary)
+                    }
+                } header: {
+                    Text("會員與關於")
+                } footer: {
+                    Text("圖示：Font Awesome Free by Fonticons, Inc.（CC BY 4.0）。")
                 }
             }
             .navigationTitle("設定")

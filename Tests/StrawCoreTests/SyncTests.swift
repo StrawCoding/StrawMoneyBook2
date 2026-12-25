@@ -27,8 +27,19 @@ final class SyncTests: XCTestCase {
     }
 
     func testSMBIconNames() {
-        XCTAssertEqual(SMBIcon.symbol("fa-solid fa-utensils"), "fork.knife")
-        XCTAssertNil(SMBIcon.symbol("fa-solid fa-unknown"))
+        XCTAssertEqual(SMBIcon.name("fa-solid fa-utensils"), "fa-utensils")
+        XCTAssertNil(SMBIcon.name("fa-solid fa-unknown"))
+        for item in LedgerDefaults.categories { XCTAssertNotNil(FAIcons.data[item.icon], item.icon) }
+    }
+
+    func testEveryBundledIconParsesInsideItsBox() {
+        for (name, icon) in FAIcons.data {
+            guard let path = SVGPath.parse(icon.path), !path.isEmpty else { XCTFail(name); continue }
+            for case .line(let p) in path {
+                XCTAssertTrue(p.x >= -32 && p.x <= icon.width + 32 && p.y >= -64 && p.y <= icon.height + 64, name)
+            }
+        }
+        XCTAssertEqual(SVGPath.parse("M0 0a10 10 0 0120 0z")?.count, 4)
     }
 
     func testEditBeatsDeleteAndRemoteWinsConflicts() {

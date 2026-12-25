@@ -95,7 +95,7 @@ extension LedgerBook {
                          dayKey: dayKey, note: "\(loan.isLend ? "收回" : "歸還") \(loan.counterparty)")
         if interest > 0 {
             let category = ensureCategory(ledgerId: loan.ledgerId, name: "借貸利息",
-                                          kind: loan.isLend ? .income : .expense, icon: "percent")
+                                          kind: loan.isLend ? .income : .expense, icon: "fa-percent")
             append(Transaction(id: "int-\(id)", ledgerId: loan.ledgerId, accountId: accountId, categoryId: category,
                                kind: loan.isLend ? .income : .expense, amountMinor: loan.isLend ? interest : -interest,
                                dayKey: dayKey, note: "借貸利息：\(loan.counterparty)",

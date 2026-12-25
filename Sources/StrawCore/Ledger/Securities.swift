@@ -259,7 +259,7 @@ extension LedgerBook {
         if pnl != 0 {
             let kind: CategoryKind = pnl > 0 ? .income : .expense
             let category = ensureCategory(ledgerId: holding.ledgerId, name: "投資損益", kind: kind,
-                                          icon: "chart.line.uptrend.xyaxis")
+                                          icon: "fa-chart-line")
             append(Transaction(id: "pnl-\(tradeId)", ledgerId: holding.ledgerId, accountId: trade.accountId,
                                categoryId: category, kind: pnl > 0 ? .income : .expense, amountMinor: pnl, dayKey: day,
                                note: "證券交割 \(holding.symbol) 損益", includeInBudget: false, includeInAnalysis: true))

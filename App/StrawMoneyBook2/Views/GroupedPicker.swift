@@ -26,12 +26,12 @@ private func grouped<T>(_ items: [T], title: (T) -> String, option: (T) -> PickO
     return order.map { PickGroup(title: $0, options: members[$0] ?? []) }
 }
 
-let accountIcons = ["banknote.fill", "building.columns.fill", "creditcard.fill", "wallet.pass.fill",
-                    "iphone", "tram.fill", "cart.fill", "gift.fill", "bitcoinsign.circle.fill",
-                    "dollarsign.circle.fill", "briefcase.fill", "house.fill"]
+let accountIcons = ["fa-wallet", "fa-money-bill-wave", "fa-building-columns", "fa-credit-card", "fa-piggy-bank",
+                    "fa-mobile-screen-button", "fa-coins", "fa-sack-dollar", "fa-landmark", "fa-chart-line",
+                    "fa-vault", "fa-house"]
 
 func accountIcon(_ account: Account) -> String {
-    account.icon ?? (account.accountKind == .credit ? "creditcard.fill" : "banknote.fill")
+    account.icon ?? (account.accountKind == .credit ? "fa-credit-card" : "fa-wallet")
 }
 
 /// Same group names as the 資產 page.
@@ -46,7 +46,7 @@ func categoryGroups(_ categories: [LedgerCategory]) -> [PickGroup] {
     return grouped(categories, title: {
         let name = $0.group ?? "未分組"
         return mixed ? "\($0.kind == .income ? "收入" : "支出") · \(name)" : name
-    }, option: { PickOption(id: $0.id, name: $0.name, icon: $0.icon ?? "tag.fill") })
+    }, option: { PickOption(id: $0.id, name: $0.name, icon: $0.icon ?? "fa-tag") })
 }
 
 /// A form row that opens a list with group titles (SMB `CustomSelect`).

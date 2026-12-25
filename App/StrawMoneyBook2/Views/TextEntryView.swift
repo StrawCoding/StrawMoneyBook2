@@ -74,8 +74,17 @@ struct TextEntryView: View {
                 extras: TransactionExtras(note: draft.note))
             if !ok { left.append(draft) }
         }
-        message = left.isEmpty ? "已建立 \(drafts.count) 筆" : store.takeError()
-        if left.isEmpty { text = "" }
         drafts = left
+        if left.isEmpty {
+            // Everything saved: close and return to the home tab.
+            dismiss()
+            NotificationCenter.default.post(name: .goHome, object: nil)
+        } else {
+            message = store.takeError()
+        }
     }
+}
+
+extension Notification.Name {
+    static let goHome = Notification.Name("strawmb.goHome")
 }

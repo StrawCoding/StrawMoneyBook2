@@ -58,14 +58,6 @@ struct CategoryForm: View {
     @State private var pickingPhoto = false
     @State private var pickingFile = false
 
-    private static let icons = [
-        "tag.fill", "fork.knife", "cup.and.saucer.fill", "takeoutbag.and.cup.and.straw.fill", "cart.fill",
-        "bag.fill", "gift.fill", "gamecontroller.fill", "tv.fill", "music.note", "book.fill", "pencil",
-        "graduationcap.fill", "tram.fill", "car.fill", "bicycle", "airplane", "house.fill", "bolt.fill",
-        "drop.fill", "lightbulb.fill", "laptopcomputer", "iphone", "cross.case.fill", "heart.fill",
-        "pawprint.fill", "person.2.fill", "dollarsign.circle.fill", "banknote.fill", "briefcase.fill",
-    ]
-
     var body: some View {
         NavigationView {
             Form {
@@ -75,11 +67,12 @@ struct CategoryForm: View {
                 }
                 Section("圖示") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 10) {
-                        ForEach(Self.icons, id: \.self) { icon in
-                            Image(systemName: icon)
+                        ForEach(FAIcons.picker, id: \.self) { icon in
+                            CategoryIcon(icon: icon)
                                 .frame(width: 40, height: 36)
                                 .background(RoundedRectangle(cornerRadius: 8)
-                                    .fill(profile.icon == icon ? Color.accentColor.opacity(0.3) : Color.clear))
+                                    .fill(CategoryIcon.faName(profile.icon) == icon && CategoryIcon.image(profile.icon) == nil
+                                        ? Color.accentColor.opacity(0.3) : Color.clear))
                                 .onTapGesture { profile.icon = icon }
                         }
                     }

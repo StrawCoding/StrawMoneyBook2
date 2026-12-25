@@ -192,7 +192,7 @@ struct AccountRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: accountIcon(account)).foregroundColor(theme.primary).frame(width: 28)
+            CategoryIcon(icon: accountIcon(account)).foregroundColor(theme.primary).frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.name).foregroundColor(theme.text)
                 if !note.isEmpty { Text(note).font(.caption).foregroundColor(theme.muted) }

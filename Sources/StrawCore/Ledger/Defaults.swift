@@ -1,16 +1,16 @@
 import Foundation
 
-/// SMB `seed.service.js` and `addon-template.service.js` zh-TW defaults. Icons are SF Symbols.
+/// SMB `seed.service.js` and `addon-template.service.js` zh-TW defaults. Icons are SMB's Font Awesome names.
 public enum LedgerDefaults {
     public static let categories: [(name: String, kind: CategoryKind, group: String, icon: String)] = [
-        ("飲食", .expense, "飲食", "fork.knife"), ("早餐", .expense, "飲食", "cup.and.saucer.fill"),
-        ("午餐", .expense, "飲食", "takeoutbag.and.cup.and.straw.fill"), ("晚餐", .expense, "飲食", "fork.knife.circle"),
-        ("文具", .expense, "教育", "pencil"), ("書本", .expense, "教育", "book.fill"),
-        ("學費", .expense, "教育", "graduationcap.fill"), ("購物", .expense, "購物", "cart.fill"),
-        ("娛樂", .expense, "購物", "gamecontroller.fill"), ("生活用品", .expense, "購物", "lightbulb.fill"),
-        ("電子工具", .expense, "購物", "laptopcomputer"), ("交通", .expense, "其他", "tram.fill"),
-        ("醫療", .expense, "其他", "cross.case.fill"), ("請客", .expense, "其他", "person.2.fill"),
-        ("薪資", .income, "收入", "dollarsign.circle.fill"), ("零用錢", .income, "收入", "banknote.fill"),
+        ("飲食", .expense, "飲食", "fa-utensils"), ("早餐", .expense, "飲食", "fa-mug-hot"),
+        ("午餐", .expense, "飲食", "fa-burger"), ("晚餐", .expense, "飲食", "fa-bowl-food"),
+        ("文具", .expense, "教育", "fa-wand-magic-sparkles"), ("書本", .expense, "教育", "fa-book-open"),
+        ("學費", .expense, "教育", "fa-graduation-cap"), ("購物", .expense, "購物", "fa-cart-shopping"),
+        ("娛樂", .expense, "購物", "fa-gamepad"), ("生活用品", .expense, "購物", "fa-lightbulb"),
+        ("電子工具", .expense, "購物", "fa-laptop"), ("交通", .expense, "其他", "fa-train-subway"),
+        ("醫療", .expense, "其他", "fa-briefcase-medical"), ("請客", .expense, "其他", "fa-users"),
+        ("薪資", .income, "收入", "fa-sack-dollar"), ("零用錢", .income, "收入", "fa-hand-holding-dollar"),
     ]
 
     public static let addons: [(name: String, isMinus: Bool)] = [

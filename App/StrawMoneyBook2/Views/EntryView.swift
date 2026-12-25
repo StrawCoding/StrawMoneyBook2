@@ -102,6 +102,8 @@ struct EntryView: View {
                         .foregroundColor(theme.primary)
                 }
                 .sheet(isPresented: $showingAI) { TextEntryView() }
+                // AI bookkeeping finished: close this sheet too and land on the home page.
+                .onReceive(NotificationCenter.default.publisher(for: .goHome)) { _ in dismiss() }
             }
             ForEach([(TransactionKind.expense, "支出"), (.income, "收入"), (.transfer, "轉帳")], id: \.0) { item in
                 Button {

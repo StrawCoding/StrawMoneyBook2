@@ -256,7 +256,7 @@ extension LedgerBook {
             append(LedgerCategory(
                 id: id, ledgerId: ledgerId, name: text(row, "name"),
                 kind: text(row, "kind") == "income" ? .income : .expense,
-                icon: SMBIcon.symbol(text(row, "icon")),
+                icon: SMBIcon.name(text(row, "icon")),
                 group: categoryGroups[text(row, "group_id")], archived: flag(row, "is_archived"),
                 defaultReimbursable: flag(row, "default_is_reimbursable"),
                 defaultInBudget: flag(row, "default_include_in_budget"),

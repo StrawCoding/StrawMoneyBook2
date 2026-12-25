@@ -1,9 +1,10 @@
 import SwiftUI
 import UIKit
 import PhotosUI
+import StrawCore
 
-/// A category icon: an SF Symbol name, or "img:<base64 PNG>" for an imported picture.
-/// The picture lives in the category itself, so backup and sync carry it along.
+/// A category or account icon: an SMB Font Awesome name, or "img:<base64 PNG>" for an imported picture.
+/// The picture lives in the item itself, so backup and sync carry it along.
 struct CategoryIcon: View {
     let icon: String?
 
@@ -12,8 +13,14 @@ struct CategoryIcon: View {
             Image(uiImage: image).resizable().scaledToFit().frame(width: 22, height: 22)
                 .clipShape(RoundedRectangle(cornerRadius: 4))
         } else {
-            Image(systemName: icon?.hasPrefix("img:") == false ? icon! : "tag.fill")
+            Image(uiImage: FA.image(Self.faName(icon)))
         }
+    }
+
+    static func faName(_ icon: String?) -> String {
+        guard let icon else { return "fa-tag" }
+        if FAIcons.data[icon] != nil { return icon }
+        return SMBIcon.fromSymbol(icon) ?? "fa-tag"
     }
 
     private static let cache = NSCache<NSString, UIImage>()
@@ -67,6 +74,54 @@ struct PhotoPicker: UIViewControllerRepresentable {
                 guard let image = object as? UIImage else { return }
                 DispatchQueue.main.async { picked(image) }
             }
+        }
+    }
+}
+
+/// Draws the bundled Font Awesome paths as template images, so they tint like system icons.
+enum FA {
+    private static let cache = NSCache<NSString, UIImage>()
+
+    static func image(_ name: String, side: CGFloat = 19) -> UIImage {
+        let key = "\(name)@\(side)" as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+        guard let icon = FAIcons.data[name], let segments = SVGPath.parse(icon.path) else { return UIImage() }
+        let scale = side / CGFloat(max(icon.width, icon.height))
+        let size = CGSize(width: CGFloat(icon.width) * scale, height: CGFloat(icon.height) * scale)
+        func point(_ p: SVGPath.Point) -> CGPoint { CGPoint(x: CGFloat(p.x) * scale, y: CGFloat(p.y) * scale) }
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            let path = CGMutablePath()
+            for segment in segments {
+                switch segment {
+                case .move(let p): path.move(to: point(p))
+                case .line(let p): path.addLine(to: point(p))
+                case .curve(let a, let b, let p): path.addCurve(to: point(p), control1: point(a), control2: point(b))
+                case .close: path.closeSubpath()
+                }
+            }
+            context.cgContext.addPath(path)
+            context.cgContext.fillPath()
+        }.withRenderingMode(.alwaysTemplate)
+        cache.setObject(image, forKey: key)
+        return image
+    }
+}
+
+/// A list row with a Font Awesome icon, used by the 功能 and 設定 pages.
+struct FALabel: View {
+    let title: String
+    let icon: String
+
+    init(_ title: String, _ icon: String) {
+        self.title = title
+        self.icon = icon
+    }
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(uiImage: FA.image(icon)).foregroundColor(.accentColor)
         }
     }
 }

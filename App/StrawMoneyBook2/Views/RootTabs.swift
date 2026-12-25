@@ -3,19 +3,27 @@ import StrawCore
 
 /// SMB `nav-items.js`：首頁／分析／資產／功能／設定。
 struct RootTabs: View {
+    @State private var tab = 0
+
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             HomeView()
-                .tabItem { Label("首頁", systemImage: "house.fill") }
+                .tabItem { Label { Text("首頁") } icon: { Image(uiImage: FA.image("fa-house", side: 22)) } }
+                .tag(0)
             AnalysisView()
-                .tabItem { Label("分析", systemImage: "chart.pie.fill") }
+                .tabItem { Label { Text("分析") } icon: { Image(uiImage: FA.image("fa-chart-pie", side: 22)) } }
+                .tag(1)
             AccountsView()
-                .tabItem { Label("資產", systemImage: "wallet.pass.fill") }
+                .tabItem { Label { Text("資產") } icon: { Image(uiImage: FA.image("fa-wallet", side: 22)) } }
+                .tag(2)
             FeaturesView()
-                .tabItem { Label("功能", systemImage: "square.grid.2x2.fill") }
+                .tabItem { Label { Text("功能") } icon: { Image(uiImage: FA.image("fa-grip", side: 22)) } }
+                .tag(3)
             SettingsView()
-                .tabItem { Label("設定", systemImage: "gearshape.fill") }
+                .tabItem { Label { Text("設定") } icon: { Image(uiImage: FA.image("fa-gear", side: 22)) } }
+                .tag(4)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .goHome)) { _ in tab = 0 }
     }
 }
 
@@ -31,37 +39,41 @@ struct FeaturesView: View {
     @State private var showingClaims = false
     @State private var showingSecurities = false
     @State private var showingTextEntry = false
-    private let missing = ["電子發票（需財政部 API 金鑰）", "雲端同步與共享帳本"]
-
     var body: some View {
         NavigationView {
             List {
-                Section {
-                    Button { showingBudget = true } label: { Label("預算", systemImage: "chart.bar.fill") }
+                Section("一般功能") {
+                    Group {
+                    Button { showingBudget = true } label: { FALabel("預算", "fa-chart-pie") }
                         .sheet(isPresented: $showingBudget) { BudgetView() }
-                    Button { showingCalendar = true } label: { Label("交易日曆", systemImage: "calendar") }
+                    Button { showingCalendar = true } label: { FALabel("交易日曆", "fa-calendar") }
                         .sheet(isPresented: $showingCalendar) { CalendarView() }
-                    Button { showingSearch = true } label: { Label("搜尋交易", systemImage: "magnifyingglass") }
+                    Button { showingSearch = true } label: { FALabel("搜尋交易", "fa-magnifying-glass") }
                         .sheet(isPresented: $showingSearch) { SearchView() }
-                }
-                Section {
-                    Button { showingCards = true } label: { Label("信用卡", systemImage: "creditcard.fill") }
-                        .sheet(isPresented: $showingCards) { CardsView() }
-                    Button { showingSubscriptions = true } label: { Label("訂閱追蹤", systemImage: "repeat") }
-                        .sheet(isPresented: $showingSubscriptions) { SubscriptionsView() }
-                    Button { showingJars = true } label: { Label("存錢筒", systemImage: "archivebox.fill") }
-                        .sheet(isPresented: $showingJars) { JarsView() }
-                    Button { showingLoans = true } label: { Label("借貸", systemImage: "person.2.fill") }
+                    Button { showingLoans = true } label: { FALabel("借貸", "fa-hand-holding-dollar") }
                         .sheet(isPresented: $showingLoans) { LoansView() }
-                    Button { showingClaims = true } label: { Label("報銷與請款單", systemImage: "doc.text.fill") }
+                    Button { showingClaims = true } label: { FALabel("報銷與請款單", "fa-receipt") }
                         .sheet(isPresented: $showingClaims) { ClaimsView() }
-                    Button { showingSecurities = true } label: { Label("證券", systemImage: "chart.line.uptrend.xyaxis") }
+                    Button { showingJars = true } label: { FALabel("存錢筒", "fa-piggy-bank") }
+                        .sheet(isPresented: $showingJars) { JarsView() }
+                    }
+                    Group {
+                    Button { showingSecurities = true } label: { FALabel("證券", "fa-chart-line") }
                         .sheet(isPresented: $showingSecurities) { SecuritiesView() }
-                    Button { showingTextEntry = true } label: { Label("AI 記帳", systemImage: "text.bubble.fill") }
+                    Button { showingCards = true } label: { FALabel("信用卡", "fa-credit-card") }
+                        .sheet(isPresented: $showingCards) { CardsView() }
+                    Button { showingSubscriptions = true } label: { FALabel("訂閱追蹤", "fa-clock-rotate-left") }
+                        .sheet(isPresented: $showingSubscriptions) { SubscriptionsView() }
+                    Button { showingTextEntry = true } label: { FALabel("AI 記帳", "fa-wand-magic-sparkles") }
                         .sheet(isPresented: $showingTextEntry) { TextEntryView() }
+                    }
+                }
+                Section("進階功能") {
+                    NavigationLink { CloudSyncView() } label: { FALabel("帳本同步與共享", "fa-users") }
+                    NavigationLink { DataView() } label: { FALabel("備份與匯入", "fa-cloud-arrow-up") }
                 }
                 Section("尚未移植") {
-                    ForEach(missing, id: \.self) { Text($0).foregroundColor(.secondary) }
+                    Text("電子發票、銀行同步（需要外部服務）").foregroundColor(.secondary)
                 }
             }
             .navigationTitle("功能")
