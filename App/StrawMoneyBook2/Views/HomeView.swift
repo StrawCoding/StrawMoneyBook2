@@ -186,7 +186,7 @@ struct HomeView: View {
 
     private func row(_ tx: StrawCore.Transaction) -> some View {
         let isTransfer = tx.kind == .transfer
-        let title = isTransfer ? "轉帳" : store.name(ofCategory: tx.categoryId)
+        let title = store.title(of: tx)
         let account = isTransfer
             ? "\(store.name(ofAccount: tx.accountId)) → \(store.name(ofAccount: tx.peerAccountId ?? ""))"
             : store.name(ofAccount: tx.accountId)

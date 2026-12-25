@@ -27,7 +27,10 @@ struct FeaturesView: View {
     @State private var showingCards = false
     @State private var showingSubscriptions = false
     @State private var showingJars = false
-    private let missing = ["借貸", "報銷", "請款單", "證券", "AI 記帳", "電子發票"]
+    @State private var showingLoans = false
+    @State private var showingClaims = false
+    @State private var showingSecurities = false
+    private let missing = ["AI 記帳", "電子發票"]
 
     var body: some View {
         NavigationView {
@@ -47,6 +50,12 @@ struct FeaturesView: View {
                         .sheet(isPresented: $showingSubscriptions) { SubscriptionsView() }
                     Button { showingJars = true } label: { Label("存錢筒", systemImage: "archivebox.fill") }
                         .sheet(isPresented: $showingJars) { JarsView() }
+                    Button { showingLoans = true } label: { Label("借貸", systemImage: "person.2.fill") }
+                        .sheet(isPresented: $showingLoans) { LoansView() }
+                    Button { showingClaims = true } label: { Label("報銷與請款單", systemImage: "doc.text.fill") }
+                        .sheet(isPresented: $showingClaims) { ClaimsView() }
+                    Button { showingSecurities = true } label: { Label("證券", systemImage: "chart.line.uptrend.xyaxis") }
+                        .sheet(isPresented: $showingSecurities) { SecuritiesView() }
                 }
                 Section("尚未移植") {
                     ForEach(missing, id: \.self) { Text($0).foregroundColor(.secondary) }

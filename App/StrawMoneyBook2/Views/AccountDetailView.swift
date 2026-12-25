@@ -97,7 +97,7 @@ struct AccountDetailView: View {
                 Card {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(tx.kind == .transfer ? "轉帳" : store.name(ofCategory: tx.categoryId))
+                            Text(store.title(of: tx))
                                 .foregroundColor(theme.text)
                             Text([tx.dayKey, tx.time, tx.note.isEmpty ? nil : tx.note].compactMap { $0 }.joined(separator: "  "))
                                 .font(.caption).foregroundColor(theme.muted).lineLimit(1)

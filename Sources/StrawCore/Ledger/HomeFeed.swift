@@ -76,7 +76,7 @@ public enum HomeFeed {
             let items = byDay[day]!
             var income: MinorAmount = 0
             var expense: MinorAmount = 0
-            for tx in items where tx.kind != .transfer {
+            for tx in items where tx.kind.isFlow {
                 if tx.amountMinor >= 0 { income = saturatingAdd(income, tx.amountMinor) }
                 else { expense = saturatingAdd(expense, tx.amountMinor == .min ? .max : -tx.amountMinor) }
             }

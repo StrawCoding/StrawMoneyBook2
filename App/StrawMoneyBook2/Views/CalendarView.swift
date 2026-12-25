@@ -116,7 +116,7 @@ struct TransactionCard: View {
                 Image(systemName: transfer ? "arrow.left.arrow.right" : store.icon(ofCategory: tx.categoryId))
                     .foregroundColor(theme.primary).frame(width: 28)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(transfer ? "轉帳" : store.name(ofCategory: tx.categoryId)).foregroundColor(theme.text)
+                    Text(store.title(of: tx)).foregroundColor(theme.text)
                     Text([tx.dayKey, tx.time, tx.note.isEmpty ? nil : tx.note].compactMap { $0 }.joined(separator: "  "))
                         .font(.caption).foregroundColor(theme.muted).lineLimit(1)
                 }

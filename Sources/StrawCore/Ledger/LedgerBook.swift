@@ -13,6 +13,10 @@ public enum CategoryKind: String, Codable, Equatable {
 
 public enum TransactionKind: String, Codable, Equatable, CaseIterable {
     case expense, income, transfer
+    /// Signed cash movement from loans, claims or securities: not income, not expense.
+    case adjust
+
+    public var isFlow: Bool { self == .expense || self == .income }
 }
 
 /// Optional details of a transaction (SMB quick-add "附加資訊").
@@ -158,7 +162,7 @@ public enum LedgerBookError: Error, Equatable, CustomStringConvertible, Localize
 
 /// The whole local data set. Pure value type: UI and storage live outside StrawCore.
 public struct LedgerBook: Codable, Equatable {
-    public static let currentVersion = 4
+    public static let currentVersion = 5
     /// Largest single amount: 100,000,000,000.00.
     public static let maxAmountMinor: MinorAmount = 10_000_000_000_000
 
@@ -171,6 +175,12 @@ public struct LedgerBook: Codable, Equatable {
     public internal(set) var budgetItems: [BudgetItem]? = nil
     public internal(set) var subscriptions: [Subscription]? = nil
     public internal(set) var jars: [SavingsJar]? = nil
+    public internal(set) var loans: [Loan]? = nil
+    public internal(set) var claims: [ClaimSheet]? = nil
+    public internal(set) var holdings: [Holding]? = nil
+
+    mutating func append(_ transaction: Transaction) { transactions.append(transaction) }
+    mutating func removeTransaction(id: String) { transactions.removeAll { $0.id == id } }
 
     public init() {}
 
@@ -338,6 +348,7 @@ public struct LedgerBook: Codable, Equatable {
         let tx = try makeTransaction(
             id: id, ledgerId: ledgerId, kind: kind, accountId: accountId, peerAccountId: peerAccountId,
             categoryId: categoryId, amountMajor: amountMajor, dayKey: dayKey, extras: extras)
+        try requireUnmanaged(id)
         if let index = transactions.firstIndex(where: { $0.id == id }) {
             guard transactions[index].ledgerId == ledgerId else { throw LedgerBookError.wrongLedger("交易") }
             transactions[index] = tx
@@ -353,6 +364,7 @@ public struct LedgerBook: Codable, Equatable {
     ) throws -> Transaction {
         try requireLedger(ledgerId)
         _ = try requireAccount(accountId, ledgerId: ledgerId)
+        guard kind != .adjust else { throw StrawCoreError("此類交易由借貸、請款或證券產生") }
         var peer: String?
         var usedCategory = ""
         if kind == .transfer {
@@ -381,7 +393,18 @@ public struct LedgerBook: Codable, Equatable {
             includeInAnalysis: extras.includeInAnalysis, isReimbursable: kind == .expense && extras.isReimbursable)
     }
 
+    /// Entries created by loans, claims or securities (or listed on a claim sheet) change only there.
+    public func isManaged(_ id: String) -> Bool {
+        transactions.contains { $0.id == id && ($0.kind == .adjust || $0.id.hasPrefix("int-")) }
+            || (claims ?? []).contains { $0.transactionIds.contains(id) }
+    }
+
+    private func requireUnmanaged(_ id: String) throws {
+        if isManaged(id) { throw StrawCoreError("這筆交易由借貸、請款單或證券管理，請到該功能內修改") }
+    }
+
     public mutating func deleteTransaction(id: String) throws {
+        try requireUnmanaged(id)
         guard let index = transactions.firstIndex(where: { $0.id == id }) else {
             throw LedgerBookError.notFound("交易")
         }
@@ -415,7 +438,7 @@ public struct LedgerBook: Codable, Equatable {
     public func summary(ledgerId: String, in range: DayRange) -> PeriodSummary {
         var income: MinorAmount = 0
         var expense: MinorAmount = 0
-        for tx in transactions where tx.ledgerId == ledgerId && tx.kind != .transfer && range.contains(tx.dayKey) {
+        for tx in transactions where tx.ledgerId == ledgerId && tx.kind.isFlow && range.contains(tx.dayKey) {
             if tx.amountMinor >= 0 {
                 income = saturatingAdd(income, tx.amountMinor)
             } else {

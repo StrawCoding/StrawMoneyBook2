@@ -210,7 +210,58 @@ final class BookStore: ObservableObject {
         return mutate { _ = $0.copyBudget(ledgerId: ledgerId, from: source, to: target) }
     }
 
+    @discardableResult
+    func addLoan(counterparty: String, isLend: Bool, amount: MinorAmount, day: String, accountId: String, note: String) -> Bool {
+        let ledgerId = activeLedgerId
+        return mutate { try $0.addLoan(ledgerId: ledgerId, counterparty: counterparty, isLend: isLend,
+                                       principalMinor: amount, dayKey: day, accountId: accountId, note: note) }
+    }
+    @discardableResult
+    func repayLoan(id: String, principal: MinorAmount, interest: MinorAmount, day: String, accountId: String) -> Bool {
+        mutate { try $0.repayLoan(loanId: id, principalMinor: principal, interestMinor: interest, dayKey: day, accountId: accountId) }
+    }
+    @discardableResult
+    func deleteLoan(id: String) -> Bool { mutate { $0.deleteLoan(id: id) } }
+    @discardableResult
+    func createClaim(title: String, transactionIds: [String]) -> Bool {
+        let ledgerId = activeLedgerId, day = today.description
+        return mutate { try $0.createClaim(ledgerId: ledgerId, title: title, transactionIds: transactionIds, day: day) }
+    }
+    @discardableResult
+    func payClaim(id: String, accountId: String, day: String) -> Bool {
+        mutate { try $0.payClaim(id: id, accountId: accountId, day: day) }
+    }
+    @discardableResult
+    func deleteClaim(id: String) -> Bool { mutate { $0.deleteClaim(id: id) } }
+    @discardableResult
+    func addHolding(symbol: String, name: String) -> Bool {
+        let ledgerId = activeLedgerId
+        return mutate { try $0.addHolding(ledgerId: ledgerId, symbol: symbol, name: name) }
+    }
+    @discardableResult
+    func trade(holdingId: String, isBuy: Bool, quantity: Double, price: Double, fee: MinorAmount,
+               day: String, accountId: String) -> Bool {
+        mutate { try $0.trade(holdingId: holdingId, isBuy: isBuy, quantity: quantity, priceMajor: price,
+                              feeMinor: fee, dayKey: day, accountId: accountId) }
+    }
+    @discardableResult
+    func setPrice(holdingId: String, price: Double) -> Bool {
+        let day = today.description
+        return mutate { try $0.setPrice(holdingId: holdingId, priceMajor: price, day: day) }
+    }
+    @discardableResult
+    func deleteHolding(id: String) -> Bool { mutate { $0.deleteHolding(id: id) } }
+
     // MARK: - Queries used by views
+
+    var loans: [Loan] { (book.loans ?? []).filter { $0.ledgerId == activeLedgerId } }
+    var claims: [ClaimSheet] { (book.claims ?? []).filter { $0.ledgerId == activeLedgerId } }
+    var holdings: [Holding] { (book.holdings ?? []).filter { $0.ledgerId == activeLedgerId } }
+    /// Row title: entries without a category show their note.
+    func title(of tx: StrawCore.Transaction) -> String {
+        if tx.kind == .transfer { return "轉帳" }
+        return tx.categoryId.isEmpty ? tx.note : name(ofCategory: tx.categoryId)
+    }
 
     var subscriptions: [Subscription] { (book.subscriptions ?? []).filter { $0.ledgerId == activeLedgerId } }
     var jars: [SavingsJar] {

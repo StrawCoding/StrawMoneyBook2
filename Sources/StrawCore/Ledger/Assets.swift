@@ -62,7 +62,7 @@ extension Account {
 }
 
 extension LedgerBook {
-    /// SMB `calculateAssetSummary` for the parts SMB2 has: no loans, securities or reimbursements yet.
+    /// SMB `calculateAssetSummary`: total = disposable + receivable - payable + unreimbursed + securities.
     /// As in SMB, liabilities are shown separately and are not subtracted from the total.
     public func assetSummary(ledgerId: String) -> AssetSummary {
         var disposable: MinorAmount = 0
@@ -76,7 +76,15 @@ extension LedgerBook {
                 disposable = saturatingAdd(disposable, value)
             }
         }
-        return AssetSummary(totalMinor: disposable, disposableMinor: disposable, liabilityMinor: liability)
+        var total = disposable
+        for loan in (loans ?? []) where loan.ledgerId == ledgerId {
+            total = saturatingAdd(total, loan.isLend ? loan.outstandingMinor : -loan.outstandingMinor)
+        }
+        total = saturatingAdd(total, unreimbursedMinor(ledgerId: ledgerId))
+        for holding in (holdings ?? []) where holding.ledgerId == ledgerId {
+            total = saturatingAdd(total, holding.marketValueMinor)
+        }
+        return AssetSummary(totalMinor: total, disposableMinor: disposable, liabilityMinor: liability)
     }
 
     /// Newest first, each with the account balance right after it.

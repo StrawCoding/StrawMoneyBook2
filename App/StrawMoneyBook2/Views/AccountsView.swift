@@ -33,6 +33,9 @@ struct AccountsView: View {
         }
     }
 
+    @State private var showingLoans = false
+    @State private var showingSecurities = false
+
     var body: some View {
         NavigationView {
             ZStack {
@@ -95,13 +98,20 @@ struct AccountsView: View {
     private var drillList: some View {
         Card {
             VStack(spacing: 12) {
-                ForEach(["借出", "借入", "證券"], id: \.self) { item in
-                    HStack {
-                        Text(item).foregroundColor(theme.text)
-                        Spacer()
-                        Text("尚未移植").font(.footnote).foregroundColor(theme.muted)
-                    }
-                }
+                drill("借出／借入") { showingLoans = true }
+                    .sheet(isPresented: $showingLoans) { LoansView() }
+                drill("證券") { showingSecurities = true }
+                    .sheet(isPresented: $showingSecurities) { SecuritiesView() }
+            }
+        }
+    }
+
+    private func drill(_ title: String, open: @escaping () -> Void) -> some View {
+        Button(action: open) {
+            HStack {
+                Text(title).foregroundColor(theme.text)
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundColor(theme.muted)
             }
         }
     }

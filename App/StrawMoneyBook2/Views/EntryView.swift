@@ -38,7 +38,10 @@ struct EntryView: View {
                             if let formError {
                                 Text(formError).font(.footnote).foregroundColor(theme.danger)
                             }
-                            if editing != nil {
+                            if let editing, store.book.isManaged(editing.id) {
+                                Text("這筆由借貸、請款單或證券管理，請到該功能內修改")
+                                    .font(.footnote).foregroundColor(theme.muted)
+                            } else if editing != nil {
                                 Button("刪除", role: .destructive) { confirmingDelete = true }
                             }
                         }
