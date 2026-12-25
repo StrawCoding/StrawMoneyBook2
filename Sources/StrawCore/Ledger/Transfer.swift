@@ -19,7 +19,7 @@ public struct ImportReport: Equatable {
             .filter { $0.1 > 0 }.map { "、\($0.0) \($0.1)" }.joined()
         return "帳本 \(ledgers)、帳戶 \(accounts)、交易 \(transactions)" + extras
             + (skipped > 0 ? "，略過 \(skipped)" : "")
-            + (droppedClaimLines > 0 ? "，請款單中 \(droppedClaimLines) 筆手動或代收明細未匯入" : "")
+            + (droppedClaimLines > 0 ? "，請款單中 \(droppedClaimLines) 筆收入或代收明細未匯入" : "")
     }
 }
 

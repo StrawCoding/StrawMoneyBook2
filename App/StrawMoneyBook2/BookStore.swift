@@ -216,9 +216,9 @@ final class BookStore: ObservableObject {
     }
 
     @discardableResult
-    func createClaim(title: String, transactionIds: [String]) -> Bool {
+    func createClaim(title: String, transactionIds: [String], lines: [ClaimLine] = []) -> Bool {
         let ledgerId = activeLedgerId, day = today.description
-        return mutate { try $0.createClaim(ledgerId: ledgerId, title: title, transactionIds: transactionIds, day: day) }
+        return mutate { try $0.createClaim(ledgerId: ledgerId, title: title, transactionIds: transactionIds, lines: lines, day: day) }
     }
     @discardableResult
     func payClaim(id: String, accountId: String, day: String) -> Bool {

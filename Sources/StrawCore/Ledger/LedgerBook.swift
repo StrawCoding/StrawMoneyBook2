@@ -185,6 +185,7 @@ public struct LedgerBook: Codable, Equatable {
     public internal(set) var jars: [SavingsJar]? = nil
     public internal(set) var loans: [Loan]? = nil
     public internal(set) var claims: [ClaimSheet]? = nil
+    public internal(set) var advances: [Advance]? = nil
     public internal(set) var holdings: [Holding]? = nil
     public internal(set) var budgetPools: [BudgetPool]? = nil
     public internal(set) var addons: [AddonTemplate]? = nil

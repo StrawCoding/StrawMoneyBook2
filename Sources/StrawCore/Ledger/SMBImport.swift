@@ -36,6 +36,7 @@ struct SMBLinks {
     var loanPayments: [String: String] = [:]
     var trades: [String: String] = [:]
     var claims: [String: String] = [:]
+    var advances: [String: String] = [:]
     var claimPayments: [String: String] = [:]
     /// SMB transaction id → id to use here.
     var transactions: [String: String] = [:]
@@ -67,6 +68,12 @@ struct SMBLinks {
                 let old = smb.text(row, column)
                 if !old.isEmpty { transactions[old] = prefix + id }
             }
+        }
+        for row in smb.rows("reimbursement_advances") {
+            let id = UUID().uuidString
+            advances[smb.text(row, "id")] = id
+            let old = smb.text(row, "source_tx_id")
+            if !old.isEmpty { transactions[old] = "adv-\(id)" }
         }
         for row in smb.rows("reimbursements") { claims[smb.text(row, "id")] = UUID().uuidString }
         for row in smb.rows("reimbursement_payments") {
@@ -258,6 +265,16 @@ extension LedgerBook {
                 accountId: accountIds[smb.text(item, "accountId")])]
         }
 
+        // Advances
+        for row in smb.rows("reimbursement_advances") {
+            guard let id = links.advances[smb.text(row, "id")], let account = accountIds[smb.text(row, "account_id")],
+                  let amount = smb.int(row, "amount_minor"), amount > 0,
+                  let day = smb.day(row, "received_at") else { report.skipped += 1; continue }
+            advances = (advances ?? []) + [Advance(
+                id: id, ledgerId: ledgerId, accountId: account, amountMinor: amount,
+                usedMinor: min(amount, max(0, smb.int(row, "used_minor") ?? 0)), dayKey: day, note: smb.text(row, "note"))]
+        }
+
         // Claim sheets
         let items = Dictionary(grouping: smb.rows("reimbursement_items"), by: { smb.text($0, "reimbursement_id") })
         let claimPayments = Dictionary(grouping: smb.rows("reimbursement_payments"), by: { smb.text($0, "reimbursement_id") })
@@ -265,9 +282,14 @@ extension LedgerBook {
             let old = smb.text(row, "id")
             guard let id = links.claims[old] else { continue }
             var ids: [String] = []
+            var lines: [ClaimLine] = []
             for item in items[old] ?? [] {
-                // Manual lines and advances have no transaction and no place here yet.
+                let amount = smb.int(item, "amount_minor") ?? 0
                 if let tx = transactionIds[smb.text(item, "transaction_id")] { ids.append(tx) }
+                else if smb.text(item, "source_type") == "manual", smb.text(item, "entry_type") != "income", amount > 0 {
+                    lines.append(ClaimLine(title: smb.text(item, "description"), amountMinor: amount))
+                }
+                // Income and advance lines have no place here.
                 else { report.droppedClaimLines += 1 }
             }
             let paid: [ClaimPayment] = (claimPayments[old] ?? []).compactMap { p in
@@ -278,6 +300,7 @@ extension LedgerBook {
             var sheet = ClaimSheet(id: id, ledgerId: ledgerId, title: smb.text(row, "title"),
                                    createdDay: smb.day(row, "created_at") ?? today, transactionIds: ids)
             sheet.payments = paid.isEmpty ? nil : paid
+            sheet.lines = lines.isEmpty ? nil : lines
             let status = smb.text(row, "status")
             if status == "paid" {
                 sheet.paidDay = smb.day(row, "paid_at") ?? paid.last?.dayKey ?? sheet.createdDay

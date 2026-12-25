@@ -7,6 +7,10 @@ struct ClaimsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var picked: Set<String> = []
     @State private var title = ""
+    @State private var lines: [ClaimLine] = []
+    @State private var lineTitle = ""
+    @State private var lineAmount = ""
+    @State private var addingAdvance = false
     @State private var paying: ClaimSheet?
     @State private var deleting: ClaimSheet?
 
@@ -19,13 +23,57 @@ struct ClaimsView: View {
                         Text("記帳時在附加資訊開啟「可報銷」，就會出現在這裡").font(.footnote).foregroundColor(.secondary)
                     }
                     ForEach(open) { tx in expenseRow(tx) }
-                    if !picked.isEmpty {
+                }
+                Section("手動明細") {
+                    ForEach(lines) { line in
+                        HStack {
+                            Text(line.title)
+                            Spacer()
+                            Text(MoneyFormat.text(line.amountMinor))
+                        }
+                    }
+                    .onDelete { lines.remove(atOffsets: $0) }
+                    HStack {
+                        TextField("項目", text: $lineTitle)
+                        TextField("金額", text: $lineAmount).keyboardType(.decimalPad).frame(width: 90)
+                        Button("加入") {
+                            guard let value = positiveMinor(lineAmount) else { return }
+                            lines.append(ClaimLine(title: lineTitle, amountMinor: value))
+                            lineTitle = ""
+                            lineAmount = ""
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(lineTitle.isEmpty || positiveMinor(lineAmount) == nil)
+                    }
+                    if !picked.isEmpty || !lines.isEmpty {
                         TextField("請款單名稱", text: $title)
-                        Button("建立請款單（\(picked.count) 筆）") {
-                            if store.createClaim(title: title, transactionIds: Array(picked)) { picked = []; title = "" }
+                        Button("建立請款單（\(picked.count + lines.count) 筆）") {
+                            if store.createClaim(title: title, transactionIds: Array(picked), lines: lines) {
+                                picked = []
+                                lines = []
+                                title = ""
+                            }
                         }
                         .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
+                }
+                Section("代收款（收款時可沖銷）") {
+                    ForEach((store.book.advances ?? []).filter { $0.ledgerId == store.activeLedgerId }) { advance in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(advance.note.isEmpty ? "代收" : advance.note)
+                                Text("\(advance.dayKey) · \(store.name(ofAccount: advance.accountId))")
+                                    .font(.caption).foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Text("剩 \(MoneyFormat.text(advance.availableMinor))")
+                        }
+                        .swipeActions {
+                            Button("刪除", role: .destructive) { store.run { try $0.deleteAdvance(id: advance.id) } }
+                        }
+                    }
+                    Button("新增代收款") { addingAdvance = true }
+                        .sheet(isPresented: $addingAdvance) { AdvanceForm() }
                 }
                 Section("請款單") {
                     if store.claims.isEmpty { Text("還沒有請款單").foregroundColor(.secondary) }
@@ -70,7 +118,7 @@ struct ClaimsView: View {
         let paid = store.book.claimPaid(sheet)
         if paid > 0 { return "部分收款 · 剩餘 \(MoneyFormat.text(store.book.claimRemaining(sheet)))" }
         let names = ["draft": "草稿", "submitted": "已送出", "in_review": "審核中", "approved": "已核准", "rejected": "已退回"]
-        return "\(names[sheet.status ?? "draft"] ?? "草稿") · \(sheet.transactionIds.count) 筆"
+        return "\(names[sheet.status ?? "draft"] ?? "草稿") · \(sheet.transactionIds.count + (sheet.lines?.count ?? 0)) 筆"
     }
 
     private func nextSteps(_ status: String) -> [(String, String)] {
@@ -107,19 +155,50 @@ struct PayClaimForm: View {
     @State private var accountId = ""
     @State private var date = Date()
     @State private var amount = ""
+    @State private var useAdvances = false
 
     var body: some View {
-        SheetForm(title: "收款", save: {
+        let available = (store.book.advances ?? []).filter { $0.ledgerId == sheet.ledgerId && $0.availableMinor > 0 }
+        return SheetForm(title: "收款", save: {
             guard !accountId.isEmpty else { return "請選擇帳戶" }
             guard let value = amount.isEmpty ? store.book.claimRemaining(sheet) : positiveMinor(amount) else { return "金額格式錯誤" }
             return store.formResult(store.run {
-                try $0.payClaim(id: sheet.id, accountId: accountId, day: DayKeys.key(for: date), amountMinor: value)
+                try $0.payClaim(id: sheet.id, accountId: accountId, day: DayKeys.key(for: date), amountMinor: value,
+                                advanceIds: useAdvances ? available.map(\.id) : [])
             })
         }) {
             Text("\(sheet.title)　剩餘 \(MoneyFormat.text(store.book.claimRemaining(sheet)))")
             TextField("入帳金額（空白＝全部）", text: $amount).keyboardType(.decimalPad)
             AccountPicker(title: "收款帳戶", selection: $accountId)
+            if !available.isEmpty {
+                Toggle("用代收款沖銷（可用 \(MoneyFormat.text(available.reduce(0) { $0 + $1.availableMinor }))）", isOn: $useAdvances)
+            }
             DatePicker("日期", selection: $date, displayedComponents: .date)
+        }
+    }
+}
+
+struct AdvanceForm: View {
+    @EnvironmentObject private var store: BookStore
+    @State private var accountId = ""
+    @State private var date = Date()
+    @State private var amount = ""
+    @State private var note = ""
+
+    var body: some View {
+        SheetForm(title: "新增代收款", save: {
+            guard !accountId.isEmpty else { return "請選擇帳戶" }
+            guard let value = positiveMinor(amount) else { return "金額格式錯誤" }
+            let ledgerId = store.activeLedgerId
+            return store.formResult(store.run {
+                try $0.addAdvance(ledgerId: ledgerId, accountId: accountId, amountMinor: value,
+                                  day: DayKeys.key(for: date), note: note)
+            })
+        }) {
+            TextField("金額", text: $amount).keyboardType(.decimalPad)
+            AccountPicker(title: "入帳帳戶", selection: $accountId)
+            DatePicker("日期", selection: $date, displayedComponents: .date)
+            TextField("備註", text: $note)
         }
     }
 }

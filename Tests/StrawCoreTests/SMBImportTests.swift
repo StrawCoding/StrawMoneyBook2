@@ -48,7 +48,7 @@ final class SMBImportTests: XCTestCase {
         var book = LedgerBook()
         let report = try book.importSMBBackup(try backup(), timeZone: TimeZone(identifier: "Asia/Taipei")!)
         XCTAssertEqual([report.loans, report.holdings, report.budgets, report.subscriptions, report.claims,
-                        report.droppedClaimLines], [1, 1, 1, 1, 1, 1])
+                        report.droppedClaimLines], [1, 1, 1, 1, 1, 0])
         let account = try XCTUnwrap(book.accounts.first)
         XCTAssertEqual(book.balance(accountId: account.id), 400_000)
         XCTAssertEqual(book.transactions.count, 5)
@@ -56,6 +56,23 @@ final class SMBImportTests: XCTestCase {
         XCTAssertEqual(book.holdings?.first?.position(includeScheduled: false).marketValueMinor, 250_000)
         XCTAssertEqual(book.ledgers.last?.payDay, 5)
         XCTAssertNotNil(book.claims?.first?.paidDay)
+    }
+
+    func testAdvanceCoversClaimAndComesBackOnDelete() throws {
+        var book = LedgerBook()
+        _ = try book.importSMBBackup(try backup(), timeZone: TimeZone(identifier: "Asia/Taipei")!)
+        let account = try XCTUnwrap(book.accounts.first)
+        try book.addAdvance(id: "a", ledgerId: account.ledgerId, accountId: account.id, amountMinor: 3_000, day: "2026-04-01")
+        try book.createClaim(id: "c", ledgerId: account.ledgerId, title: "雜支", transactionIds: [],
+                             lines: [ClaimLine(title: "停車", amountMinor: 5_000)], day: "2026-04-02")
+        try book.payClaim(id: "c", accountId: account.id, day: "2026-04-03", advanceIds: ["a"])
+        XCTAssertEqual(book.balance(accountId: account.id), 405_000)
+        XCTAssertEqual(book.advances?.first?.availableMinor, 0)
+        XCTAssertThrowsError(try book.deleteAdvance(id: "a"))
+        book.deleteClaim(id: "c")
+        XCTAssertEqual(book.advances?.first?.availableMinor, 3_000)
+        try book.deleteAdvance(id: "a")
+        XCTAssertEqual(book.balance(accountId: account.id), 400_000)
     }
 
     func testDeletingImportedRecordsRemovesTheirCashRows() throws {
