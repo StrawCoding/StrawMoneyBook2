@@ -62,4 +62,13 @@ final class AuditFixTests: XCTestCase {
         XCTAssertEqual(mine.loans?.first?.paidPrincipalMinor, 60_000)
         XCTAssertEqual(mine.loans?.first?.remainingMinor, 40_000)
     }
+
+    func testNewJarsStayOutOfAssets() throws {
+        var b = try book()
+        try b.saveJar(SavingsJar(id: "jar", ledgerId: "L"), name: "旅費")
+        XCTAssertEqual(b.accounts.first { $0.id == "jar" }?.countsInAssets, false)
+        try b.saveJar(SavingsJar(id: "jar", ledgerId: "L"), name: "旅費", includeInAssets: true)
+        try b.saveJar(SavingsJar(id: "jar", ledgerId: "L"), name: "旅行")
+        XCTAssertEqual(b.accounts.first { $0.id == "jar" }?.countsInAssets, true)
+    }
 }

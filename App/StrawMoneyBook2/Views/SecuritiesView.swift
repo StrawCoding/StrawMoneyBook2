@@ -269,7 +269,7 @@ struct TradeForm: View {
                 TextField(T("單價"), text: $price).keyboardType(.decimalPad)
             }
             TextField(T("手續費"), text: $fee).keyboardType(.decimalPad)
-            Picker(T("手續費方式"), selection: Binding(get: { intoCost ?? isBuy }, set: { intoCost = $0 })) {
+            Picker(T("手續費方式"), selection: Binding(get: { intoCost ?? true }, set: { intoCost = $0 })) {
                 Text(T("併入成本")).tag(true)
                 Text(T("從回收扣")).tag(false)
             }

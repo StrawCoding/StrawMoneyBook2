@@ -926,4 +926,5 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 刪除這筆入帳？現金、代收沖銷與借款還款會一併回沖。|Delete this receipt? The cash, advance offsets and loan repayments are reversed too.|この入金を削除しますか？現金・立替相殺・貸付返済も取り消されます。
 對應買入|Buy to close|対応する買付
 請選擇要平倉的買入交易|Choose the buy to close|決済する買付を選んでください
+列入總資產|Include in total assets|総資産に含める
 """#

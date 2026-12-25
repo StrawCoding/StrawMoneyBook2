@@ -142,6 +142,7 @@ struct JarForm: View {
     @State private var name = ""
     @State private var target = ""
     @State private var auto = false
+    @State private var inAssets = false
     @State private var sourceId = ""
     @State private var autoAmount = ""
     @State private var draft = ScheduleDraft()
@@ -155,6 +156,7 @@ struct JarForm: View {
                     TextField(T("名稱"), text: $name)
                     TextField(T("目標金額（選填）"), text: $target).keyboardType(.decimalPad)
                     Toggle(T("自動存錢"), isOn: $auto)
+                    Toggle(T("列入總資產"), isOn: $inAssets)
                 }
                 if auto {
                     Section {
@@ -176,6 +178,7 @@ struct JarForm: View {
                 loaded = true
                 guard let jar else { return }
                 name = store.name(ofAccount: jar.id)
+                inAssets = store.book.accounts.first { $0.id == jar.id }?.countsInAssets ?? false
                 target = jar.targetMinor.map(editableAmount) ?? ""
                 if let rule = jar.autoRule {
                     auto = true
@@ -201,7 +204,7 @@ struct JarForm: View {
             result.autoAmountMinor = value
             result.autoRule = draft.rule(previous: jar?.autoRule, today: store.today)
         }
-        if store.saveJar(result, name: name) {
+        if store.saveJar(result, name: name, includeInAssets: inAssets) {
             dismiss()
         } else {
             formError = store.lastError

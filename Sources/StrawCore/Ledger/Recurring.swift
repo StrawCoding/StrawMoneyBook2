@@ -120,7 +120,7 @@ extension LedgerBook {
     }
 
     /// Creates the jar account when needed and stores its goal and auto-save rule.
-    public mutating func saveJar(_ jar: SavingsJar, name: String) throws {
+    public mutating func saveJar(_ jar: SavingsJar, name: String, includeInAssets: Bool? = nil) throws {
         if let target = jar.targetMinor { try validate(amount: target) }
         if let rule = jar.autoRule {
             guard let source = jar.autoSourceAccountId, source != jar.id,
@@ -137,6 +137,9 @@ extension LedgerBook {
         }
         var profile = accounts.first { $0.id == jar.id }?.profile ?? AccountProfile(name: name, group: "存錢筒")
         profile.name = name
+        // SMB: a new jar stays out of total assets unless asked otherwise.
+        let isNew = !accounts.contains { $0.id == jar.id }
+        profile.includeInAssets = includeInAssets ?? (isNew ? false : profile.includeInAssets)
         try saveAccount(id: jar.id, ledgerId: jar.ledgerId, profile: profile)
         var list = jars ?? []
         if let i = list.firstIndex(where: { $0.id == jar.id }) { list[i] = jar } else { list.append(jar) }

@@ -327,10 +327,13 @@ extension LedgerBook {
                let from = accountIds[text(out, "account_id")], let to = accountIds[text(into, "account_id")],
                let sent = int(out, "amount_minor"), let received = int(into, "amount_minor"),
                case (let day?, let time) = Self.localDayTime(text(out, "occurred_at"), timeZone: timeZone) {
+                // Between currencies the two legs are both real amounts, not an amount and a fee.
+                let crosses = accounts.first { $0.id == from }?.currencyCode != accounts.first { $0.id == to }?.currencyCode
                 append(Transaction(id: UUID().uuidString, ledgerId: ledgerId, accountId: from, categoryId: "",
-                                   kind: .transfer, amountMinor: received, dayKey: day, note: text(out, "note"),
-                                   time: time, peerAccountId: to))
-                if received + sent != 0 {
+                                   kind: .transfer, amountMinor: crosses ? abs(sent) : received, dayKey: day,
+                                   note: text(out, "note"), time: time, peerAccountId: to,
+                                   peerAmountMinor: crosses ? received : nil))
+                if !crosses && received + sent != 0 {
                     append(Transaction(id: UUID().uuidString, ledgerId: ledgerId, accountId: from, categoryId: "",
                                        kind: .adjust, amountMinor: received + sent, dayKey: day, note: "轉帳手續費"))
                 }

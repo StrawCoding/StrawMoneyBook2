@@ -125,8 +125,8 @@ final class BookStore: ObservableObject {
     }
 
     @discardableResult
-    func saveJar(_ jar: SavingsJar, name: String) -> Bool {
-        let ok = mutate { try $0.saveJar(jar, name: name) }
+    func saveJar(_ jar: SavingsJar, name: String, includeInAssets: Bool) -> Bool {
+        let ok = mutate { try $0.saveJar(jar, name: name, includeInAssets: includeInAssets) }
         if ok { runDue() }
         return ok
     }

@@ -84,11 +84,23 @@ struct EntryView: View {
                 // New entries take the category's defaults; edits keep what was saved.
                 guard editing == nil, let profile = store.book.categories.first(where: { $0.id == id })?.profile else { return }
                 extras.isReimbursable = profile.defaultReimbursable
-                extras.includeInBudget = profile.defaultInBudget
-                extras.includeInAnalysis = profile.defaultInAnalysis
+                // A reimbursable expense is money to get back, so it starts outside budget and statistics.
+                extras.includeInBudget = profile.defaultInBudget && !profile.defaultReimbursable
+                extras.includeInAnalysis = profile.defaultInAnalysis && !profile.defaultReimbursable
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    /// Turning 報銷 on switches both records off; turning it off goes back to the category's defaults.
+    /// Either can still be changed by hand afterwards.
+    private var reimbursable: Binding<Bool> {
+        Binding(get: { extras.isReimbursable }, set: { on in
+            let profile = store.book.categories.first { $0.id == categoryId }?.profile
+            extras.isReimbursable = on
+            extras.includeInBudget = !on && (profile?.defaultInBudget ?? true)
+            extras.includeInAnalysis = !on && (profile?.defaultInAnalysis ?? true)
+        })
     }
 
     private var typeButtons: some View {
@@ -235,7 +247,7 @@ struct EntryView: View {
                     }
                 }
                 Section {
-                    if kind == .expense { Toggle(T("報銷"), isOn: $extras.isReimbursable) }
+                    if kind == .expense { Toggle(T("報銷"), isOn: reimbursable) }
                     Toggle(T("紀錄預算"), isOn: $extras.includeInBudget)
                     Toggle(T("紀錄收支"), isOn: $extras.includeInAnalysis)
                 }
