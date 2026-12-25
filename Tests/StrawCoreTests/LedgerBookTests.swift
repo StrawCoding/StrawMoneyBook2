@@ -9,8 +9,8 @@ final class LedgerBookTests: XCTestCase {
         let ledger: Ledger
         let cash: Account
         let card: Account
-        let food: Category
-        let salary: Category
+        let food: LedgerCategory
+        let salary: LedgerCategory
     }
 
     private func makeFixture() throws -> Fixture {

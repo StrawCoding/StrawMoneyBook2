@@ -94,7 +94,7 @@ final class BookStore: ObservableObject {
     // MARK: - Queries used by views
 
     var activeAccounts: [Account] { book.accounts(ledgerId: activeLedgerId) }
-    func categories(kind: CategoryKind) -> [Category] { book.categories(ledgerId: activeLedgerId, kind: kind) }
+    func categories(kind: CategoryKind) -> [LedgerCategory] { book.categories(ledgerId: activeLedgerId, kind: kind) }
     func summary(in range: DayRange) -> PeriodSummary { book.summary(ledgerId: activeLedgerId, in: range) }
     func transactions(in range: DayRange) -> [Transaction] { book.transactions(ledgerId: activeLedgerId, in: range) }
     func balance(of account: Account) -> MinorAmount { book.balance(accountId: account.id) ?? account.openingMinor }

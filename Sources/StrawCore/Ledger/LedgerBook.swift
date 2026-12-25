@@ -24,7 +24,7 @@ public struct Account: Codable, Equatable, Identifiable {
     public var openingMinor: MinorAmount
 }
 
-public struct Category: Codable, Equatable, Identifiable {
+public struct LedgerCategory: Codable, Equatable, Identifiable {
     public let id: String
     public let ledgerId: String
     public var name: String
@@ -96,7 +96,7 @@ public struct LedgerBook: Codable, Equatable {
     public var version: Int = LedgerBook.currentVersion
     public private(set) var ledgers: [Ledger] = []
     public private(set) var accounts: [Account] = []
-    public private(set) var categories: [Category] = []
+    public private(set) var categories: [LedgerCategory] = []
     public private(set) var transactions: [Transaction] = []
 
     public init() {}
@@ -123,9 +123,9 @@ public struct LedgerBook: Codable, Equatable {
     @discardableResult
     public mutating func addCategory(
         ledgerId: String, name: String, kind: CategoryKind, id: String = UUID().uuidString
-    ) throws -> Category {
+    ) throws -> LedgerCategory {
         try requireLedger(ledgerId)
-        let category = Category(id: id, ledgerId: ledgerId, name: try Self.cleanName(name), kind: kind)
+        let category = LedgerCategory(id: id, ledgerId: ledgerId, name: try Self.cleanName(name), kind: kind)
         categories.append(category)
         return category
     }
@@ -197,7 +197,7 @@ public struct LedgerBook: Codable, Equatable {
     }
 
     public func accounts(ledgerId: String) -> [Account] { accounts.filter { $0.ledgerId == ledgerId } }
-    public func categories(ledgerId: String, kind: CategoryKind? = nil) -> [Category] {
+    public func categories(ledgerId: String, kind: CategoryKind? = nil) -> [LedgerCategory] {
         categories.filter { $0.ledgerId == ledgerId && (kind == nil || $0.kind == kind) }
     }
 
@@ -213,7 +213,7 @@ public struct LedgerBook: Codable, Equatable {
         return account
     }
 
-    private func requireCategory(_ id: String, ledgerId: String) throws -> Category {
+    private func requireCategory(_ id: String, ledgerId: String) throws -> LedgerCategory {
         guard let category = categories.first(where: { $0.id == id }) else { throw LedgerBookError.notFound("分類") }
         guard category.ledgerId == ledgerId else { throw LedgerBookError.wrongLedger("分類") }
         return category
