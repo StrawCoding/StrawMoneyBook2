@@ -36,7 +36,8 @@ final class BookStore: ObservableObject {
         let ledger = try! fresh.addLedger(name: "個人")
         _ = try! fresh.addAccount(ledgerId: ledger.id, name: "現金")
         for seed in BookStore.seedCategories {
-            _ = try! fresh.addCategory(ledgerId: ledger.id, name: seed.0, kind: seed.1, icon: seed.2)
+            _ = try! fresh.saveCategory(ledgerId: ledger.id, profile: CategoryProfile(
+                name: seed.0, kind: seed.1, group: BookStore.seedGroup(seed.0, seed.1), icon: seed.2))
         }
         book = fresh
         activeLedgerId = ledger.id
@@ -55,6 +56,14 @@ final class BookStore: ObservableObject {
         ("交通", .expense, "tram.fill"), ("醫療", .expense, "cross.case.fill"), ("請客", .expense, "person.2.fill"),
         ("薪資", .income, "dollarsign.circle.fill"), ("零用錢", .income, "banknote.fill"),
     ]
+
+    private static func seedGroup(_ name: String, _ kind: CategoryKind) -> String {
+        if kind == .income { return "收入" }
+        if ["飲食", "早餐", "午餐", "晚餐"].contains(name) { return "飲食" }
+        if ["文具", "書本", "學費"].contains(name) { return "教育" }
+        if ["購物", "娛樂", "生活用品", "電子工具"].contains(name) { return "購物" }
+        return "其他"
+    }
 
     /// Runs a mutation on a copy and commits it only after it has been saved.
     private func mutate(_ change: (inout LedgerBook) throws -> Void) -> Bool {
@@ -107,6 +116,19 @@ final class BookStore: ObservableObject {
     }
 
     @discardableResult
+    func saveCategory(id: String?, profile: CategoryProfile) -> Bool {
+        let ledgerId = activeLedgerId
+        return mutate {
+            _ = try $0.saveCategory(id: id ?? UUID().uuidString, ledgerId: ledgerId, profile: profile)
+        }
+    }
+
+    @discardableResult
+    func setArchived(_ archived: Bool, categoryId: String) -> Bool {
+        mutate { try $0.setArchived(archived, categoryId: categoryId) }
+    }
+
+    @discardableResult
     func addCategory(name: String, kind: CategoryKind) -> Bool {
         let ledgerId = activeLedgerId
         return mutate { _ = try $0.addCategory(ledgerId: ledgerId, name: name, kind: kind) }
@@ -142,7 +164,15 @@ final class BookStore: ObservableObject {
     var activeAccounts: [Account] { book.accounts(ledgerId: activeLedgerId).filter { !$0.isArchived } }
     var archivedAccounts: [Account] { book.accounts(ledgerId: activeLedgerId).filter { $0.isArchived } }
     var assetSummary: AssetSummary { book.assetSummary(ledgerId: activeLedgerId) }
-    func categories(kind: CategoryKind) -> [LedgerCategory] { book.categories(ledgerId: activeLedgerId, kind: kind) }
+    func categories(kind: CategoryKind) -> [LedgerCategory] {
+        book.categories(ledgerId: activeLedgerId, kind: kind).filter { !$0.isArchived }
+    }
+    func archivedCategories(kind: CategoryKind) -> [LedgerCategory] {
+        book.categories(ledgerId: activeLedgerId, kind: kind).filter { $0.isArchived }
+    }
+    func search(_ keyword: String, from: CivilDate?, to: CivilDate?) -> [StrawCore.Transaction] {
+        book.search(ledgerId: activeLedgerId, keyword: keyword, from: from, to: to)
+    }
     func summary(in range: DayRange) -> PeriodSummary { book.summary(ledgerId: activeLedgerId, in: range) }
     func transactions(in range: DayRange) -> [StrawCore.Transaction] { book.transactions(ledgerId: activeLedgerId, in: range) }
     func balance(of account: Account) -> MinorAmount { book.balance(accountId: account.id) ?? account.openingMinor }

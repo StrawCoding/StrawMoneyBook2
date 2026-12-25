@@ -11,7 +11,7 @@ struct RootTabs: View {
                 .tabItem { Label("分析", systemImage: "chart.pie.fill") }
             AccountsView()
                 .tabItem { Label("資產", systemImage: "wallet.pass.fill") }
-            NotPortedView(title: "功能", items: ["預算", "日曆", "搜尋交易", "信用卡", "訂閱", "借貸", "報銷",
+            NotPortedView(title: "功能", items: ["預算", "信用卡", "訂閱", "借貸", "報銷",
                                                 "請款單", "存錢筒", "證券", "AI 記帳", "電子發票"])
                 .tabItem { Label("功能", systemImage: "square.grid.2x2.fill") }
             SettingsView()

@@ -58,6 +58,13 @@ struct EntryView: View {
                 }
             }
             .onAppear(perform: load)
+            .onChange(of: categoryId) { id in
+                // New entries take the category's defaults; edits keep what was saved.
+                guard editing == nil, let profile = store.book.categories.first(where: { $0.id == id })?.profile else { return }
+                extras.isReimbursable = profile.defaultReimbursable
+                extras.includeInBudget = profile.defaultInBudget
+                extras.includeInAnalysis = profile.defaultInAnalysis
+            }
         }
         .navigationViewStyle(.stack)
     }

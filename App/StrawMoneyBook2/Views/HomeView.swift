@@ -150,12 +150,15 @@ struct HomeView: View {
 
     @ViewBuilder
     private func feed(_ rows: [StrawCore.Transaction]) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("交易紀錄").font(.title3.weight(.bold)).foregroundColor(theme.text)
-            Text("\(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay)) 共 \(rows.count) 筆")
-                .font(.footnote).foregroundColor(theme.muted)
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("交易紀錄").font(.title3.weight(.bold)).foregroundColor(theme.text)
+                Text("\(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay)) 共 \(rows.count) 筆")
+                    .font(.footnote).foregroundColor(theme.muted)
+            }
+            Spacer()
+            HomeTools()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 4)
 
         if rows.isEmpty {
@@ -208,6 +211,23 @@ struct HomeView: View {
                 .monospacedDigit()
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// 交易紀錄右上角：搜尋與日曆（SMB `HomeTransactionFeed.vue`）。
+private struct HomeTools: View {
+    @State private var searching = false
+    @State private var calendar = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button { searching = true } label: { Image(systemName: "magnifyingglass").frame(width: 40, height: 36) }
+                .accessibilityLabel("搜尋交易")
+                .sheet(isPresented: $searching) { SearchView() }
+            Button { calendar = true } label: { Image(systemName: "calendar").frame(width: 40, height: 36) }
+                .accessibilityLabel("交易日曆")
+                .sheet(isPresented: $calendar) { CalendarView() }
+        }
     }
 }
 

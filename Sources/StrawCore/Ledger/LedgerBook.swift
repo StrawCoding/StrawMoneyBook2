@@ -70,6 +70,11 @@ public struct LedgerCategory: Codable, Equatable, Identifiable {
     public var kind: CategoryKind
     /// SF Symbol name; nil for categories created before icons existed.
     public var icon: String? = nil
+    public var group: String? = nil
+    public var archived: Bool? = nil
+    public var defaultReimbursable: Bool? = nil
+    public var defaultInBudget: Bool? = nil
+    public var defaultInAnalysis: Bool? = nil
 }
 
 public struct Transaction: Codable, Equatable, Identifiable {
@@ -234,6 +239,40 @@ public struct LedgerBook: Codable, Equatable {
         let category = LedgerCategory(id: id, ledgerId: ledgerId, name: try Self.cleanName(name), kind: kind, icon: icon)
         categories.append(category)
         return category
+    }
+
+    /// Creates the category, or updates it when `id` already exists.
+    @discardableResult
+    public mutating func saveCategory(
+        id: String = UUID().uuidString, ledgerId: String, profile: CategoryProfile
+    ) throws -> LedgerCategory {
+        try requireLedger(ledgerId)
+        let group = profile.group.trimmingCharacters(in: .whitespacesAndNewlines)
+        var category = LedgerCategory(id: id, ledgerId: ledgerId, name: try Self.cleanName(profile.name),
+                                      kind: profile.kind, icon: profile.icon)
+        category.group = group.isEmpty ? nil : group
+        category.defaultReimbursable = profile.kind == .expense && profile.defaultReimbursable
+        category.defaultInBudget = profile.defaultInBudget
+        category.defaultInAnalysis = profile.defaultInAnalysis
+        if let index = categories.firstIndex(where: { $0.id == id }) {
+            guard categories[index].ledgerId == ledgerId else { throw LedgerBookError.wrongLedger("分類") }
+            guard categories[index].kind == profile.kind else {
+                throw LedgerBookError.kindMismatch(category: categories[index].kind,
+                                                   transaction: profile.kind == .income ? .income : .expense)
+            }
+            category.archived = categories[index].archived
+            categories[index] = category
+        } else {
+            categories.append(category)
+        }
+        return category
+    }
+
+    public mutating func setArchived(_ archived: Bool, categoryId: String) throws {
+        guard let index = categories.firstIndex(where: { $0.id == categoryId }) else {
+            throw LedgerBookError.notFound("分類")
+        }
+        categories[index].archived = archived
     }
 
     /// Sets the budget period mode for a ledger. Pass nil for calendar months.
