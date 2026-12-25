@@ -960,4 +960,17 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 匯入發票|Import invoices|請求の取り込み
 請選擇發票|Choose invoices|請求を選んでください
 {0} · 已匯入|{0} · imported|{0} · 取り込み済み
+分析報表|Analysis report|分析レポート
+報表期間|Period|対象期間
+匯出時間|Exported|出力日
+收入分析|Income analysis|収入の分析
+支出分析|Expense analysis|支出の分析
+收入合計|Total income|収入合計
+支出合計|Total expense|支出合計
+預算達成|Budget progress|予算の達成状況
+帳戶占比|Account share|口座の割合
+帳戶合計|Accounts total|口座合計
+交易明細|Transactions|取引明細
+調整|Adjustment|調整
+已花 {0}|Spent {0}|支出済み {0}
 """#

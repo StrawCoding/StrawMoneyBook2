@@ -15,6 +15,18 @@ struct HomeView: View {
     @State private var editing: StrawCore.Transaction?
 
     private var anchor: CivilDate { picked ?? store.today }
+    /// The day the budget card describes. A picked day is shown as is; browsing months or years keeps
+    /// today's day number (SMB `useHomeBudgetSummaryMetrics`).
+    private var budgetDay: CivilDate {
+        if mode == .all { return store.today }
+        if mode == .day { return anchor }
+        let period = store.budgetPeriod(containing: anchor).range
+        if period.contains(store.today.description) { return store.today }
+        let same = CivilDate(year: anchor.year, month: anchor.month,
+                             day: min(store.today.day, CivilDate.daysIn(year: anchor.year, month: anchor.month)))
+        return period.contains(same.description) ? same : anchor
+    }
+
     private var range: DayRange { HomeFeed.range(mode, anchor: anchor, payDay: store.activePayDay) }
 
     var body: some View {
@@ -106,7 +118,7 @@ struct HomeView: View {
     }
 
     private var budgetCard: some View {
-        BudgetSummaryCard(day: mode == .month ? anchor : store.today)
+        BudgetSummaryCard(day: budgetDay)
     }
 
     private func flowCard(_ summary: PeriodSummary) -> some View {

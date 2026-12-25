@@ -1,7 +1,7 @@
 import SwiftUI
 import StrawCore
 
-/// 分析，依 SMB `analysis.vue`：期間、支出／收入、圓環圖、分類占比（PDF 報表尚未移植）。
+/// 分析，依 SMB `analysis.vue`：期間、支出／收入、圓環圖、分類占比；PDF 報表在 `AnalysisPDF`。
 struct AnalysisView: View {
     @EnvironmentObject private var store: BookStore
     @Environment(\.theme) private var theme
@@ -95,12 +95,11 @@ struct AnalysisView: View {
                     }
                 }
                 Button("PDF") {
-                    let title = T("\(kind == .expense ? T("支出") : T("收入"))分析 \(L(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay)))")
-                    let lines = [(T("合計"), MoneyFormat.text(result.total))] + result.shares.map {
-                        (T("\(name($0.categoryId))（\($0.count) 筆，\(String(format: "%.1f%%", $0.ratio * 100))）"),
-                         MoneyFormat.text($0.amountMinor))
-                    }
-                    report = ReportPDF.write(title: title, lines: lines).map { DataView.SharedFile(url: $0) }
+                    report = AnalysisPDF.write(
+                        store: store, title: T("分析報表"),
+                        period: L(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay)), range: range,
+                        budgetKey: mode == .month ? store.budgetPeriod(containing: anchor).key : nil
+                    ).map { DataView.SharedFile(url: $0) }
                 }
             }
             .sheet(item: $report) { ShareSheet(url: $0.url) }

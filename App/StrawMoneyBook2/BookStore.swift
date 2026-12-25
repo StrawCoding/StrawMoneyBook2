@@ -407,6 +407,9 @@ final class BookStore: ObservableObject {
         let period = budgetPeriod(containing: day)
         return book.budgetOverview(ledgerId: activeLedgerId, periodKey: period.key, range: period.range)
     }
+    func dailyBudget(on day: CivilDate) -> DailyBudget.DayMetrics {
+        book.dailyBudget(ledgerId: activeLedgerId, periodKey: budgetPeriod(containing: day).key, day: day)
+    }
     var todayBudget: DailyBudget.DayMetrics {
         book.dailyBudget(ledgerId: activeLedgerId, periodKey: budgetPeriod(containing: today).key, day: today)
     }

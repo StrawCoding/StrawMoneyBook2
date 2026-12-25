@@ -12,16 +12,16 @@ struct BudgetSummaryCard: View {
 
     var body: some View {
         let overview = store.budgetOverview(containing: day)
-        let today = store.todayBudget
-        let period = store.budgetPeriod(containing: store.today)
+        let period = store.budgetPeriod(containing: day)
+        let today = store.dailyBudget(on: day)
         let pools = store.book.budgetPools(ledgerId: store.activeLedgerId, periodKey: period.key)
-            .map { store.book.poolStats($0, range: period.range, day: store.today) }
+            .map { store.book.poolStats($0, range: period.range, day: day) }
         let budget = daily ? pools.reduce(today.plannedMinor) { $0 + $1.todayAllowanceMinor } : overview.budgetMinor
         let spent = daily ? pools.reduce(today.spentOnDayMinor) { $0 + $1.spentOnDayMinor } : overview.spentMinor
         let remain = daily ? pools.reduce(today.remainMinor) { $0 + $1.todayRemainMinor } : overview.remainMinor
         let ratio = budget > 0 ? Double(spent) / Double(budget) : 0
         let reserved = store.book.reservedMinor(ledgerId: store.activeLedgerId, periodKey: period.key, range: period.range,
-                                                day: store.today, includeDay: !daily)
+                                                day: day, includeDay: !daily)
 
         Card {
             VStack(spacing: 8) {
@@ -40,6 +40,9 @@ struct BudgetSummaryCard: View {
                     .foregroundColor(remain < 0 ? theme.danger : theme.text)
                     .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                 Text(T("剩餘 · 已用 \(Int((ratio * 100).rounded()))%")).font(.footnote).foregroundColor(theme.muted)
+                if daily && day != store.today {
+                    Text(day.description).font(.footnote).foregroundColor(theme.muted)
+                }
                 BudgetBar(ratio: ratio)
                 if reserved > 0 {
                     Text(T("保留 \(MoneyFormat.text(reserved))")).font(.footnote).foregroundColor(theme.muted)
@@ -52,7 +55,7 @@ struct BudgetSummaryCard: View {
                 .font(.footnote).foregroundColor(theme.muted).monospacedDigit()
             }
         }
-        .sheet(isPresented: $showing) { BudgetView() }
+        .sheet(isPresented: $showing) { BudgetView(day: day) }
     }
 }
 
@@ -78,6 +81,11 @@ struct BudgetView: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var picked: CivilDate?
+
+    init(day: CivilDate? = nil) {
+        _picked = State(initialValue: day)
+    }
+
     @State private var adding = false
     @State private var editing: BudgetItem?
     @State private var addingPool = false
