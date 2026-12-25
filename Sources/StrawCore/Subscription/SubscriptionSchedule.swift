@@ -1,7 +1,8 @@
 /// Subscription charge-date math. Port of SMB `utils/subscription-schedule.js`.
 ///
-/// Note (matches SMB): without a `chargeDay`, monthly steps take the day from the previously
-/// computed date, so a 31st clamped to 28 in February keeps charging on the 28th afterwards.
+/// Deliberate divergence from SMB v1.7.8: when no `chargeDay` is set, the charge day is anchored to
+/// the start date's day. SMB drifts (1/31 -> 2/28 -> 3/28 -> ... stays on the 28th); SMB2 returns to
+/// 3/31. The raw single-step `addInterval(from:)` still reproduces SMB exactly for parity tests.
 public enum SubscriptionUnit: String, Equatable {
     case day, month, year
 
@@ -44,18 +45,21 @@ public enum SubscriptionSchedule {
         return fallback.day
     }
 
-    /// One interval step from `base`. SMB `addSubscriptionInterval`.
+    /// One interval step from `base`. Exact SMB `addSubscriptionInterval` when `anchorDay` is nil.
+    /// With `anchorDay`, the target day comes from the anchor (clamped to the month) instead of `base`.
     public static func addInterval(
         from base: CivilDate,
         value: Int,
         unit: SubscriptionUnit,
-        chargeDay: Int? = nil
+        chargeDay: Int? = nil,
+        anchorDay: Int? = nil
     ) -> CivilDate {
         let step = max(1, value)
         switch unit {
         case .year:
             let nextYear = base.year + step
-            let day = clamp(base.day, toMax: CivilDate.daysIn(year: nextYear, month: base.month))
+            let wanted = anchorDay ?? base.day
+            let day = clamp(wanted, toMax: CivilDate.daysIn(year: nextYear, month: base.month))
             return CivilDate(year: nextYear, month: base.month, day: day)
         case .day:
             return base.adding(days: step)
@@ -63,11 +67,17 @@ public enum SubscriptionSchedule {
             let total = base.year * 12 + (base.month - 1) + step
             let nextYear = total / 12
             let month = total % 12 + 1
-            let wanted = chargeDay.map(Double.init)
+            let wanted = (chargeDay ?? anchorDay).map(Double.init)
             let day = clamp(normalizeChargeDay(wanted, fallback: base),
                             toMax: CivilDate.daysIn(year: nextYear, month: month))
             return CivilDate(year: nextYear, month: month, day: day)
         }
+    }
+
+    /// Step used by the schedule functions: anchored to the start date unless the user set a charge day.
+    private static func scheduleStep(_ current: CivilDate, _ item: SubscriptionItem) -> CivilDate {
+        addInterval(from: current, value: item.intervalValue, unit: item.unit,
+                    chargeDay: item.chargeDay, anchorDay: item.startDate.day)
     }
 
     private static func clamp(_ day: Int, toMax maxDay: Int) -> Int {
@@ -79,7 +89,7 @@ public enum SubscriptionSchedule {
         var next = item.startDate
         var guardCount = 0
         while next <= today && guardCount < maxSteps {
-            next = addInterval(from: next, value: item.intervalValue, unit: item.unit, chargeDay: item.chargeDay)
+            next = scheduleStep(next, item)
             guardCount += 1
         }
         return next
@@ -93,7 +103,7 @@ public enum SubscriptionSchedule {
         var guardCount = 0
         while next <= today && guardCount < maxSteps {
             dates.append(next)
-            next = addInterval(from: next, value: item.intervalValue, unit: item.unit, chargeDay: item.chargeDay)
+            next = scheduleStep(next, item)
             guardCount += 1
         }
         return dates

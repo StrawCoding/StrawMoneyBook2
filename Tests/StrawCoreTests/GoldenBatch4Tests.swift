@@ -59,6 +59,8 @@ final class GoldenBatch4Tests: XCTestCase {
                 paused: (c["paused"] as? Bool) ?? false
             )
             let now = date(c["now"] as? String ?? "2027-12-01")
+            // SMB drifts for a month-end start with no charge day; SMB2 intentionally does not (see below).
+            if chargeDay == nil && item.startDate.day > 28 { continue }
             let list = SubscriptionSchedule.chargeDates(through: now, item).map(\.description)
             if list != (c["list"] as! [String]) {
                 mismatches.append("\(c["startDate"]!) cd=\(chargeDay ?? 0) now=\(now): list expected \(c["list"]!) got \(list)")
@@ -84,5 +86,26 @@ final class GoldenBatch4Tests: XCTestCase {
             }
         }
         report(mismatches, total: cases.count)
+    }
+
+    /// SMB2 fix: a month-end start without a charge day keeps the start day instead of drifting to 28.
+    func testAnchoredMonthlyScheduleDoesNotDrift() {
+        let item = SubscriptionItem(startDate: date("2027-01-31"), intervalValue: 1, unit: .month)
+        let dates = SubscriptionSchedule.chargeDates(through: date("2027-06-30"), item).map(\.description)
+        XCTAssertEqual(dates, ["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31", "2027-06-30"])
+        XCTAssertEqual(SubscriptionSchedule.nextChargeDate(item, today: date("2027-06-30")).description, "2027-07-31")
+    }
+
+    func testAnchoredYearlyScheduleKeepsLeapDayAnchor() {
+        // Feb 29 start: non-leap years clamp to Feb 28, leap years return to Feb 29.
+        let item = SubscriptionItem(startDate: date("2028-02-29"), intervalValue: 1, unit: .year)
+        let dates = SubscriptionSchedule.chargeDates(through: date("2032-03-01"), item).map(\.description)
+        XCTAssertEqual(dates, ["2028-02-29", "2029-02-28", "2030-02-28", "2031-02-28", "2032-02-29"])
+    }
+
+    func testExplicitChargeDayStillWinsOverAnchor() {
+        let item = SubscriptionItem(startDate: date("2027-01-31"), intervalValue: 1, unit: .month, chargeDay: 15)
+        let dates = SubscriptionSchedule.chargeDates(through: date("2027-03-20"), item).map(\.description)
+        XCTAssertEqual(dates, ["2027-01-31", "2027-02-15", "2027-03-15"])
     }
 }

@@ -45,6 +45,7 @@ open StrawMoneyBook2.xcodeproj
 - `normalizeMinor` 實際為 JavaScript `Math.round`（`-2.5 → -2`），與 SMB 註解不符，SMB2 照實作。
 - `assertNonZero` 回傳未取整的原值，取整發生在過帳時。
 - 獨立日均規則的 `none` 單位會保留數值，但不影響結果，SMB2 直接丟棄。
+- **訂閱扣款日（刻意修正）**：SMB 在沒有設定扣款日時，會沿用上一期已被截短的日期，1/31 的月繳之後一直停在 28 號。SMB2 改用起始日的「日」作為錨點（1/31 → 2/28 → 3/31）。單步計算 `addInterval` 仍與 SMB 完全一致，以供黃金測試比對。
 
 ## 尚未包含
 
