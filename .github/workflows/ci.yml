@@ -22,7 +22,7 @@ jobs:
       - name: Pick an available iPhone simulator
         run: |
           # Device names differ between runner images; use the first available iPhone by UDID.
-          UDID="$(xcrun simctl list devices available | grep -E '^\s+iPhone ' | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}')"
+          UDID="$(xcrun simctl list devices available | grep -E '^ +iPhone ' | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}')"
           if [ -z "$UDID" ]; then
             echo "::error::No available iPhone simulator found"
             xcrun simctl list devices available
