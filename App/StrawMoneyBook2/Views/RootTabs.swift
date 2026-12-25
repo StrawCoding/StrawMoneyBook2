@@ -65,6 +65,7 @@ struct FeaturesView: View {
                 }
             }
             .navigationTitle("功能")
+            .navigationBarTitleDisplayMode(.inline)
         }
         .navigationViewStyle(.stack)
     }

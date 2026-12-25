@@ -50,6 +50,7 @@ struct AnalysisView: View {
                 }
             }
             .navigationTitle("分析")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 Button("PDF") {
                     let title = "\(kind == .expense ? "支出" : "收入")分析 \(HomeFeed.title(mode, anchor: anchor, payDay: store.activePayDay))"

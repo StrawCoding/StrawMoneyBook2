@@ -70,8 +70,12 @@ struct SearchView: View {
                         Button("全選") { selected = Set(results.map(\.id)) }
                         Spacer()
                         Menu("改分類") {
-                            ForEach(store.categories(kind: .expense) + store.categories(kind: .income)) { category in
-                                Button(category.name) { finish(store.recategorize(selected, to: category.id)) }
+                            ForEach(categoryGroups(store.categories(kind: .expense) + store.categories(kind: .income))) { group in
+                                Section(group.title) {
+                                    ForEach(group.options) { category in
+                                        Button(category.name) { finish(store.recategorize(selected, to: category.id)) }
+                                    }
+                                }
                             }
                         }
                         .disabled(selected.isEmpty)

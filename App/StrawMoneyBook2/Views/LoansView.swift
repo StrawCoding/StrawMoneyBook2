@@ -63,10 +63,7 @@ struct AccountPicker: View {
     @EnvironmentObject private var store: BookStore
 
     var body: some View {
-        Picker(title, selection: $selection) {
-            Text("請選擇").tag("")
-            ForEach(store.activeAccounts) { Text($0.name).tag($0.id) }
-        }
+        GroupedPicker(title: title, selection: $selection, groups: accountGroups(store.activeAccounts))
     }
 }
 

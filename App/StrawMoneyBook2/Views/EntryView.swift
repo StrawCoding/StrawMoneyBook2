@@ -17,6 +17,7 @@ struct EntryView: View {
     @State private var date = Date()
     @State private var extras = TransactionExtras()
     @State private var showingExtra = false
+    @State private var showingAI = false
     @State private var confirmingDelete = false
     @State private var formError: String?
     @State private var loaded = false
@@ -83,6 +84,16 @@ struct EntryView: View {
 
     private var typeButtons: some View {
         HStack(spacing: 8) {
+            if editing == nil {
+                Button { showingAI = true } label: {
+                    Text("AI 記帳")
+                        .fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(Capsule().fill(theme.button))
+                        .foregroundColor(theme.primary)
+                }
+                .sheet(isPresented: $showingAI) { TextEntryView() }
+            }
             ForEach([(TransactionKind.expense, "支出"), (.income, "收入"), (.transfer, "轉帳")], id: \.0) { item in
                 Button {
                     if kind != item.0 { kind = item.0; categoryId = "" }
@@ -128,27 +139,15 @@ struct EntryView: View {
                     accountPicker("轉入帳戶", $peerAccountId)
                 } else {
                     accountPicker("帳戶", $accountId)
-                    pickerRow("分類", selection: $categoryId,
-                              options: store.categories(kind: kind == .income ? .income : .expense).map { ($0.id, $0.name) })
+                    GroupedPicker(title: "分類", selection: $categoryId,
+                                  groups: categoryGroups(store.categories(kind: kind == .income ? .income : .expense)))
                 }
             }
         }
     }
 
     private func accountPicker(_ title: String, _ selection: Binding<String>) -> some View {
-        pickerRow(title, selection: selection, options: store.activeAccounts.map { ($0.id, $0.name) })
-    }
-
-    private func pickerRow(_ title: String, selection: Binding<String>, options: [(String, String)]) -> some View {
-        HStack {
-            Text(title).foregroundColor(theme.muted)
-            Spacer()
-            Picker(title, selection: selection) {
-                Text("請選擇").tag("")
-                ForEach(options, id: \.0) { Text($0.1).tag($0.0) }
-            }
-            .pickerStyle(.menu)
-        }
+        GroupedPicker(title: title, selection: selection, groups: accountGroups(store.activeAccounts))
     }
 
     private var keypad: some View {

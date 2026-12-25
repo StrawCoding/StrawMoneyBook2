@@ -50,6 +50,7 @@ struct AccountsView: View {
                 }
             }
             .navigationTitle("資產")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 Button { adding = true } label: { Image(systemName: "plus") }
                     .accessibilityLabel("新增帳戶")
@@ -58,7 +59,7 @@ struct AccountsView: View {
             .alert("總資產說明", isPresented: $showingInfo) {
                 Button("好", role: .cancel) {}
             } message: {
-                Text("總資產為列入資產的現金帳戶正餘額合計，負債另外顯示、不扣除。借貸、報銷與證券尚未移植，暫未計入。")
+                Text("總資產＝列入資產的現金帳戶正餘額＋借出未收回－借入未還＋待報銷＋證券市值。信用卡等負債另外顯示、不扣除。")
             }
         }
         .navigationViewStyle(.stack)

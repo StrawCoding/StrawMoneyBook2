@@ -221,10 +221,7 @@ struct BudgetForm: View {
         NavigationView {
             Form {
                 Section {
-                    Picker("分類", selection: $categoryId) {
-                        Text("請選擇").tag("")
-                        ForEach(store.categories(kind: .expense)) { Text($0.name).tag($0.id) }
-                    }
+                    GroupedPicker(title: "分類", selection: $categoryId, groups: categoryGroups(store.categories(kind: .expense)))
                     Picker("金額方式", selection: $isDaily) {
                         Text("固定金額").tag(false)
                         Text("日均").tag(true)

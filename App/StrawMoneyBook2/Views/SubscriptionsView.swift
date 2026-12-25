@@ -64,14 +64,8 @@ struct SubscriptionForm: View {
                 Section {
                     TextField("名稱", text: $name)
                     TextField("金額", text: $amount).keyboardType(.decimalPad)
-                    Picker("帳戶", selection: $accountId) {
-                        Text("請選擇").tag("")
-                        ForEach(store.activeAccounts) { Text($0.name).tag($0.id) }
-                    }
-                    Picker("分類", selection: $categoryId) {
-                        Text("請選擇").tag("")
-                        ForEach(store.categories(kind: .expense)) { Text($0.name).tag($0.id) }
-                    }
+                    GroupedPicker(title: "帳戶", selection: $accountId, groups: accountGroups(store.activeAccounts))
+                    GroupedPicker(title: "分類", selection: $categoryId, groups: categoryGroups(store.categories(kind: .expense)))
                     TextField("備註（選填）", text: $note)
                 }
                 ScheduleSection(draft: $draft)

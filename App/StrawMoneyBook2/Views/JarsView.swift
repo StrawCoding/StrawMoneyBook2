@@ -95,10 +95,7 @@ struct MoveMoneyForm: View {
     var body: some View {
         NavigationView {
             Form {
-                Picker(fixedIsDestination ? "轉出帳戶" : "轉入帳戶", selection: $otherId) {
-                    Text("請選擇").tag("")
-                    ForEach(store.activeAccounts.filter { $0.id != fixedAccountId }) { Text($0.name).tag($0.id) }
-                }
+                GroupedPicker(title: fixedIsDestination ? "轉出帳戶" : "轉入帳戶", selection: $otherId, groups: accountGroups(store.activeAccounts.filter { $0.id != fixedAccountId }))
                 TextField("金額", text: $amount).keyboardType(.decimalPad)
                 DatePicker("日期", selection: $date, displayedComponents: .date)
                 if let formError { Text(formError).foregroundColor(.red) }
@@ -160,10 +157,7 @@ struct JarForm: View {
                 }
                 if auto {
                     Section {
-                        Picker("轉出帳戶", selection: $sourceId) {
-                            Text("請選擇").tag("")
-                            ForEach(store.activeAccounts.filter { $0.id != jar?.id }) { Text($0.name).tag($0.id) }
-                        }
+                        GroupedPicker(title: "轉出帳戶", selection: $sourceId, groups: accountGroups(store.activeAccounts.filter { $0.id != jar?.id }))
                         TextField("每次金額", text: $autoAmount).keyboardType(.decimalPad)
                     }
                     ScheduleSection(draft: $draft)

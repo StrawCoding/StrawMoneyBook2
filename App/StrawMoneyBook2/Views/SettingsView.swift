@@ -60,6 +60,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("設定")
+            .navigationBarTitleDisplayMode(.inline)
             .onChange(of: dailyReminder) { apply($0) { dailyReminder = false } }
             .onChange(of: cardReminder) { apply($0) { cardReminder = false } }
         }

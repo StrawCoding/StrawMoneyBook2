@@ -89,14 +89,8 @@ struct RulesView: View {
         Form {
             Section {
                 TextField("關鍵字", text: $keyword)
-                Picker("分類", selection: $categoryId) {
-                    Text("請選擇").tag("")
-                    ForEach(store.categories(kind: .expense) + store.categories(kind: .income)) { Text($0.name).tag($0.id) }
-                }
-                Picker("帳戶（選填）", selection: $accountId) {
-                    Text("不指定").tag("")
-                    ForEach(store.activeAccounts) { Text($0.name).tag($0.id) }
-                }
+                GroupedPicker(title: "分類", selection: $categoryId, groups: categoryGroups(store.categories(kind: .expense) + store.categories(kind: .income)))
+                GroupedPicker(title: "帳戶（選填）", selection: $accountId, groups: accountGroups(store.activeAccounts), emptyLabel: "不指定")
                 Button("新增規則") {
                     if store.saveRule(keyword: keyword, categoryId: categoryId,
                                       accountId: accountId.isEmpty ? nil : accountId) {
@@ -140,8 +134,9 @@ struct PoolForm: View {
             }
             .pickerStyle(.segmented)
             TextField("金額", text: $amount).keyboardType(.decimalPad)
-            Section("共用的分類") {
-                ForEach(store.categories(kind: .expense)) { category in
+            ForEach(categoryGroups(store.categories(kind: .expense))) { group in
+              Section("共用的分類 · \(group.title)") {
+                ForEach(group.options) { category in
                     Button {
                         if picked.contains(category.id) { picked.remove(category.id) } else { picked.insert(category.id) }
                     } label: {
@@ -152,6 +147,7 @@ struct PoolForm: View {
                         }
                     }
                 }
+              }
             }
             if let pool {
                 Button("刪除額度池", role: .destructive) {
