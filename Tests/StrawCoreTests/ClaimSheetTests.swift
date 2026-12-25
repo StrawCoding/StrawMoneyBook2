@@ -105,4 +105,45 @@ final class ClaimSheetTests: XCTestCase {
         try book.setClaimStatus(id: sheet.id, to: "draft")
         XCTAssertEqual(book.assetSummary(ledgerId: sheet.ledgerId).totalMinor, before)
     }
+
+    func testReceiptsCanBeCorrectedAndRemoved() throws {
+        var (book, _) = try imported()
+        let id = try XCTUnwrap(book.claims?.first).id
+        let account = try XCTUnwrap(book.accounts.first).id
+        let start = try XCTUnwrap(book.balance(accountId: account))
+        try book.payClaim(id: id, accountId: account, day: "2026-03-04", amountMinor: 40_000, paymentId: "p1")
+        try book.payClaim(id: id, accountId: account, day: "2026-03-05", paymentId: "p2", note: "尾款")
+        XCTAssertNotNil(book.claims?.first?.paidDay)
+
+        try book.updateClaimPayment(claimId: id, paymentId: "p1", accountId: account, day: "2026-03-06",
+                                    amountMinor: 10_000)
+        var sheet = try XCTUnwrap(book.claims?.first)
+        XCTAssertNil(sheet.paidDay)
+        XCTAssertEqual(book.claimPaid(sheet), 25_000)
+        XCTAssertEqual(book.balance(accountId: account), start + 25_000)
+        XCTAssertEqual(book.claimPaymentNote(claimId: id, paymentId: "p2"), "尾款")
+
+        XCTAssertThrowsError(try book.updateClaimPayment(claimId: id, paymentId: "p1", accountId: account,
+                                                         day: "2026-03-06", amountMinor: 999_999))
+        try book.deleteClaimPayment(claimId: id, paymentId: "p2")
+        sheet = try XCTUnwrap(book.claims?.first)
+        XCTAssertEqual(sheet.payments?.map(\.id), ["p1"])
+        XCTAssertEqual(book.balance(accountId: account), start + 10_000)
+        XCTAssertEqual(book.advances?.count ?? 0, 0)
+    }
+
+    /// A reduced 本次請款金額 decides which expenses a partial receipt has reached.
+    func testPartialReceiptUsesThisClaimsAmounts() throws {
+        var (book, _) = try imported()
+        let sheet = try XCTUnwrap(book.claims?.first)
+        let account = try XCTUnwrap(book.accounts.first).id
+        let category = try XCTUnwrap(book.categories.first { $0.kind == .expense }).id
+        try book.saveTransaction(id: "t2", ledgerId: sheet.ledgerId, kind: .expense, accountId: account,
+                                 categoryId: category, amountMajor: 500, dayKey: "2026-03-03",
+                                 extras: TransactionExtras(isReimbursable: true))
+        try book.updateClaim(id: sheet.id, title: "三月", transactionIds: sheet.transactionIds + ["t2"], lines: [],
+                             amounts: [sheet.transactionIds[0]: 30_000])
+        try book.payClaim(id: sheet.id, accountId: account, day: "2026-03-04", amountMinor: 50_000)
+        XCTAssertFalse(book.pendingReimbursements(ledgerId: sheet.ledgerId).contains { $0.id == "t2" })
+    }
 }

@@ -107,7 +107,8 @@ enum ClaimPDF {
     private static func background() {
         guard let context = UIGraphicsGetCurrentContext() else { return }
         box(CGRect(origin: .zero, size: page), radius: 0, fill: .white, to: hex(0xF8FAFC))
-        let colors = [hex(0x3B82F6, 0.10).cgColor, hex(0x3B82F6, 0).cgColor] as CFArray
+        // SMB's 10% blue glow. PDF gradients drop alpha, so both stops are already blended onto white.
+        let colors = [hex(0xECF3FE).cgColor, hex(0xFEFEFF).cgColor] as CFArray
         if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: nil) {
             context.drawRadialGradient(gradient, startCenter: CGPoint(x: page.width, y: 0), startRadius: 0,
                                        endCenter: CGPoint(x: page.width, y: 0), endRadius: 320, options: [])

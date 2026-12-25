@@ -149,6 +149,7 @@ struct ClaimDetailView: View {
     @State private var deleting = false
     @State private var restoring = false
     @State private var report: DataView.SharedFile?
+    @State private var correcting: ClaimPayment?
 
     var body: some View {
         if let sheet = store.claims.first(where: { $0.id == claimId }) {
@@ -206,15 +207,20 @@ struct ClaimDetailView: View {
             Section(T("入帳紀錄")) {
                 if (sheet.payments ?? []).isEmpty { Text(T("尚未入帳")).foregroundColor(.secondary) }
                 ForEach(sheet.payments ?? []) { payment in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(payment.dayKey)
-                            let account = store.name(ofAccount: payment.accountId)
-                            if !account.isEmpty { Badge(text: account) }
+                    Button { correcting = payment } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(payment.dayKey).foregroundColor(.primary)
+                                let account = store.name(ofAccount: payment.accountId)
+                                if !account.isEmpty { Badge(text: account) }
+                            }
+                            Spacer()
+                            Text(MoneyFormat.text(payment.amountMinor)).foregroundColor(.primary).monospacedDigit()
                         }
-                        Spacer()
-                        Text(MoneyFormat.text(payment.amountMinor)).monospacedDigit()
                     }
+                }
+                if !(sheet.payments ?? []).isEmpty {
+                    Text(T("點一筆紀錄可修改或刪除")).font(.footnote).foregroundColor(.secondary)
                 }
             }
         }
@@ -223,6 +229,10 @@ struct ClaimDetailView: View {
         .sheet(item: $paying) { PayClaimForm(sheet: $0) }
         .sheet(item: $editing) { ClaimForm(sheet: $0, preselected: []) }
         .sheet(item: $report) { ClaimPreview(url: $0.url) }
+        .sheet(item: $correcting) { payment in
+            ClaimPaymentEditor(claimId: claimId, payment: payment,
+                               note: store.book.claimPaymentNote(claimId: claimId, paymentId: payment.id))
+        }
         .confirmationDialog(T("確定要刪除請款單「\(sheet.title)」？"), isPresented: $deleting, titleVisibility: .visible) {
             Button(T("刪除"), role: .destructive) {
                 if store.run({ try $0.deleteClaim(id: claimId) }) { dismiss() }
@@ -241,7 +251,7 @@ struct ClaimDetailView: View {
                 Text(item.displayTitle)
                 HStack(spacing: 4) {
                     Badge(text: store.claimCategoryName(item))
-                    Badge(text: item.typeLabel)
+                    if item.typeLabel != store.claimCategoryName(item) { Badge(text: item.typeLabel) }
                     Badge(text: item.sourceLabel)
                 }
                 if let day = item.dayKey { Text(day).font(.caption).foregroundColor(.secondary) }
@@ -690,6 +700,70 @@ struct PayClaimForm: View {
             try $0.payClaim(id: sheet.id, accountId: accountId, day: DayKeys.key(for: date), amountMinor: value,
                             advanceIds: Array(advanceIds), note: note)
         }
+        if let message = store.formResult(ok) { formError = message } else { dismiss() }
+    }
+}
+
+/// 修改或刪除一筆入帳紀錄。
+struct ClaimPaymentEditor: View {
+    let claimId: String
+    let payment: ClaimPayment
+
+    @EnvironmentObject private var store: BookStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var accountId: String
+    @State private var date: Date
+    @State private var amount: String
+    @State private var note: String
+    @State private var deleting = false
+    @State private var formError: String?
+
+    init(claimId: String, payment: ClaimPayment, note: String) {
+        self.claimId = claimId
+        self.payment = payment
+        _accountId = State(initialValue: payment.accountId)
+        _date = State(initialValue: DayKeys.date(dayKey: payment.dayKey, time: nil) ?? Date())
+        _amount = State(initialValue: editableAmount(payment.amountMinor))
+        _note = State(initialValue: note)
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(T("入帳金額")) { TextField(T("金額"), text: $amount).keyboardType(.decimalPad) }
+                Section {
+                    AccountPicker(title: T("入帳帳戶"), selection: $accountId)
+                    DatePicker(T("日期"), selection: $date, displayedComponents: .date)
+                    TextField(T("入帳備註"), text: $note)
+                }
+                if let formError { Text(formError).foregroundColor(.red) }
+                Button(T("刪除這筆入帳"), role: .destructive) { deleting = true }
+            }
+            .navigationTitle(T("修改入帳"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(T("取消")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(T("儲存"), action: save) }
+            }
+            .confirmationDialog(T("刪除這筆入帳？現金、代收沖銷與借款還款會一併回沖。"), isPresented: $deleting,
+                                titleVisibility: .visible) {
+                Button(T("刪除"), role: .destructive) {
+                    finish(store.run { try $0.deleteClaimPayment(claimId: claimId, paymentId: payment.id) })
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func save() {
+        guard let value = positiveMinor(amount) else { formError = T("金額格式錯誤"); return }
+        finish(store.run {
+            try $0.updateClaimPayment(claimId: claimId, paymentId: payment.id, accountId: accountId,
+                                      day: DayKeys.key(for: date), amountMinor: value, note: note)
+        })
+    }
+
+    private func finish(_ ok: Bool) {
         if let message = store.formResult(ok) { formError = message } else { dismiss() }
     }
 }

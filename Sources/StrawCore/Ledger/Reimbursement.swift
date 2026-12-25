@@ -35,7 +35,7 @@ extension LedgerBook {
             var before: MinorAmount = 0
             for id in sheet.transactionIds where paid > before {
                 ids.insert(id)
-                if let tx = transactions.first(where: { $0.id == id }) { before = saturatingAdd(before, claimableMinor(tx)) }
+                if let tx = transactions.first(where: { $0.id == id }) { before = saturatingAdd(before, claimAmount(sheet, tx)) }
             }
         }
         return ids

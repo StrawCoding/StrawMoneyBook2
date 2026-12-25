@@ -919,4 +919,11 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 項目數|Items|項目数
 項目數：{0}|Items: {0}|項目数：{0}
 退回金額（選填，不可沖銷）|Amount to return (optional, not usable as offset)|返金額（任意・相殺不可）
+點一筆紀錄可修改或刪除|Tap a receipt to edit or delete it|入金記録をタップして編集・削除
+入帳備註|Receipt note|入金メモ
+刪除這筆入帳|Delete this receipt|この入金を削除
+修改入帳|Edit receipt|入金を編集
+刪除這筆入帳？現金、代收沖銷與借款還款會一併回沖。|Delete this receipt? The cash, advance offsets and loan repayments are reversed too.|この入金を削除しますか？現金・立替相殺・貸付返済も取り消されます。
+對應買入|Buy to close|対応する買付
+請選擇要平倉的買入交易|Choose the buy to close|決済する買付を選んでください
 """#

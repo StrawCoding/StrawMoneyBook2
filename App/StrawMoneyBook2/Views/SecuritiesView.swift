@@ -274,8 +274,9 @@ struct TradeForm: View {
                 Text(T("從回收扣")).tag(false)
             }
             if !isBuy {
-                Picker(T("對應買入（可選）"), selection: $lotId) {
-                    Text(T("不對應（依平均成本）")).tag("")
+                Picker(funds ? T("對應買入（可選）") : T("對應買入"), selection: $lotId) {
+                    // Funds records may stay unlinked; a position sell must close a buy.
+                    Text(funds ? T("不對應（依平均成本）") : T("請選擇")).tag("")
                     ForEach(holding.openLots(funds: funds), id: \.buy.id) { lot in
                         Text(T("\(lot.buy.dayKey) · \(funds ? "" : T("剩 \(lot.quantity.formatted()) 股 · "))成本 \(MoneyFormat.text(lot.principalMinor))"))
                             .tag(lot.buy.id)

@@ -302,6 +302,56 @@ extension LedgerBook {
         claims![i].paidAccountId = nil
     }
 
+    /// Corrects one receipt: every receipt is taken back and applied again in the same order,
+    /// so items, advances and loan repayments stay consistent. Fails as a whole.
+    public mutating func updateClaimPayment(claimId: String, paymentId: String, accountId: String, day: String,
+                                            amountMinor: MinorAmount, note: String? = nil) throws {
+        try checkAmount(amountMinor)
+        try replayClaimPayments(claimId: claimId, paymentId: paymentId, note: note) {
+            $0.accountId = accountId
+            $0.dayKey = day
+            $0.amountMinor = amountMinor
+            return true
+        }
+    }
+
+    public mutating func deleteClaimPayment(claimId: String, paymentId: String) throws {
+        try replayClaimPayments(claimId: claimId, paymentId: paymentId, note: nil) { _ in false }
+    }
+
+    /// The note on the cash entry of a receipt.
+    public func claimPaymentNote(claimId: String, paymentId: String) -> String {
+        transactions.first { $0.id == "claim-\(claimId)-\(paymentId)" }?.note ?? ""
+    }
+
+    private mutating func replayClaimPayments(claimId: String, paymentId: String, note: String?,
+                                              change: (inout ClaimPayment) -> Bool) throws {
+        var copy = self
+        guard let i = (copy.claims ?? []).firstIndex(where: { $0.id == claimId }),
+              (copy.claims![i].payments ?? []).contains(where: { $0.id == paymentId }) else {
+            throw LedgerBookError.notFound("入帳紀錄")
+        }
+        var notes: [String: String] = [:]
+        var payments: [ClaimPayment] = []
+        for var payment in copy.claims![i].payments ?? [] {
+            notes[payment.id] = copy.claimPaymentNote(claimId: claimId, paymentId: payment.id)
+            if payment.id == paymentId {
+                guard change(&payment) else { continue }
+                if let note { notes[payment.id] = note }
+            }
+            payments.append(payment)
+        }
+        let received = payments.reduce(MinorAmount(0)) { saturatingAdd($0, $1.amountMinor) }
+        guard received <= copy.claimTotal(copy.claims![i]) else { throw StrawCoreError("入帳金額不可超過剩餘未收") }
+        try copy.revertClaimPayments(at: i)
+        for payment in payments {
+            try copy.payClaim(id: claimId, accountId: payment.accountId, day: payment.dayKey,
+                              amountMinor: payment.amountMinor, advanceIds: (payment.advances ?? [:]).keys.sorted(),
+                              paymentId: payment.id, note: notes[payment.id])
+        }
+        self = copy
+    }
+
     public mutating func deleteClaim(id: String) throws {
         var copy = self
         guard let i = (copy.claims ?? []).firstIndex(where: { $0.id == id }) else { return }

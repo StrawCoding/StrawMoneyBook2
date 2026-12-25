@@ -232,8 +232,8 @@ extension LedgerBook {
                 }
                 trade.principalMinor = cost
             } else {
-                trade.principalMinor = input.quantity >= held.quantity - 1e-9 ? held.investedMinor
-                    : try Minor.normalize(Double(held.investedMinor) * input.quantity / held.quantity)
+                // SMB `security.repo.js`: a position sell always names the buy it closes.
+                throw StrawCoreError("請選擇要平倉的買入交易")
             }
         }
         holdings![i].trades.append(trade)
