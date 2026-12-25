@@ -448,11 +448,13 @@ public struct LedgerBook: Codable, Equatable {
     }
 
     public mutating func deleteTransaction(id: String) throws {
-        try requireUnmanaged(id)
+        // Refunds are read-only but removable, and go away with their source.
+        if !id.hasPrefix("refund-") { try requireUnmanaged(id) }
         guard let index = transactions.firstIndex(where: { $0.id == id }) else {
             throw LedgerBookError.notFound("交易")
         }
         transactions.remove(at: index)
+        removeTransaction(id: "refund-\(id)")
     }
 
     // MARK: - Queries

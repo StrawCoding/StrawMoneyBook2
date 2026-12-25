@@ -36,10 +36,14 @@ struct ClaimsView: View {
                                 Spacer()
                                 Text(MoneyFormat.text(store.book.claimTotal(sheet)))
                             }
-                            Text(sheet.paidDay.map { "已收款 \($0)" } ?? "未收款 · \(sheet.transactionIds.count) 筆")
-                                .font(.caption).foregroundColor(.secondary)
+                            Text(statusText(sheet)).font(.caption).foregroundColor(.secondary)
                             HStack {
-                                if sheet.paidDay == nil { Button("收款") { paying = sheet } }
+                                if sheet.paidDay == nil && sheet.status != "rejected" { Button("收款") { paying = sheet } }
+                                if store.book.claimPaid(sheet) == 0 {
+                                    ForEach(nextSteps(sheet.status ?? "draft"), id: \.0) { step in
+                                        Button(step.1) { store.run { try $0.setClaimStatus(id: sheet.id, to: step.0) } }
+                                    }
+                                }
                                 Spacer()
                                 Button("刪除", role: .destructive) { deleting = sheet }
                             }
@@ -59,6 +63,24 @@ struct ClaimsView: View {
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private func statusText(_ sheet: ClaimSheet) -> String {
+        if let day = sheet.paidDay { return "已收款 \(day)" }
+        let paid = store.book.claimPaid(sheet)
+        if paid > 0 { return "部分收款 · 剩餘 \(MoneyFormat.text(store.book.claimRemaining(sheet)))" }
+        let names = ["draft": "草稿", "submitted": "已送出", "in_review": "審核中", "approved": "已核准", "rejected": "已退回"]
+        return "\(names[sheet.status ?? "draft"] ?? "草稿") · \(sheet.transactionIds.count) 筆"
+    }
+
+    private func nextSteps(_ status: String) -> [(String, String)] {
+        switch status {
+        case "submitted": return [("in_review", "開始審核"), ("draft", "撤回")]
+        case "in_review": return [("approved", "核准"), ("rejected", "退回")]
+        case "approved": return [("rejected", "退回")]
+        case "rejected": return [("draft", "改回草稿")]
+        default: return [("submitted", "送出")]
+        }
     }
 
     private func expenseRow(_ tx: StrawCore.Transaction) -> some View {
@@ -84,13 +106,18 @@ struct PayClaimForm: View {
     @EnvironmentObject private var store: BookStore
     @State private var accountId = ""
     @State private var date = Date()
+    @State private var amount = ""
 
     var body: some View {
         SheetForm(title: "收款", save: {
             guard !accountId.isEmpty else { return "請選擇帳戶" }
-            return store.formResult(store.payClaim(id: sheet.id, accountId: accountId, day: DayKeys.key(for: date)))
+            guard let value = amount.isEmpty ? store.book.claimRemaining(sheet) : positiveMinor(amount) else { return "金額格式錯誤" }
+            return store.formResult(store.run {
+                try $0.payClaim(id: sheet.id, accountId: accountId, day: DayKeys.key(for: date), amountMinor: value)
+            })
         }) {
-            Text("\(sheet.title)　\(MoneyFormat.text(store.book.claimTotal(sheet)))")
+            Text("\(sheet.title)　剩餘 \(MoneyFormat.text(store.book.claimRemaining(sheet)))")
+            TextField("入帳金額（空白＝全部）", text: $amount).keyboardType(.decimalPad)
             AccountPicker(title: "收款帳戶", selection: $accountId)
             DatePicker("日期", selection: $date, displayedComponents: .date)
         }

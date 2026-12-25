@@ -18,6 +18,7 @@ struct EntryView: View {
     @State private var extras = TransactionExtras()
     @State private var showingExtra = false
     @State private var showingAI = false
+    @State private var refunding: StrawCore.Transaction?
     @State private var addonRows: [AddonRow] = []
     @State private var confirmingDelete = false
     @State private var formError: String?
@@ -40,10 +41,16 @@ struct EntryView: View {
                             if let formError {
                                 Text(formError).font(.footnote).foregroundColor(theme.danger)
                             }
-                            if let editing, store.book.isManaged(editing.id) {
+                            if let editing, editing.id.hasPrefix("refund-") {
+                                Button("刪除退款", role: .destructive) { confirmingDelete = true }
+                            } else if let editing, store.book.isManaged(editing.id) {
                                 Text("這筆由借貸、請款單或證券管理，請到該功能內修改")
                                     .font(.footnote).foregroundColor(theme.muted)
                             } else if editing != nil {
+                                if (editing?.kind == .expense || editing?.kind == .income)
+                                    && editing.map({ store.book.refund(of: $0.id) == nil }) == true {
+                                    Button("退款") { refunding = editing }
+                                }
                                 Button("刪除", role: .destructive) { confirmingDelete = true }
                             }
                         }
@@ -57,6 +64,7 @@ struct EntryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
             .sheet(isPresented: $showingExtra) { extraSheet }
+            .sheet(item: $refunding) { RefundForm(source: $0) }
             .confirmationDialog("刪除這筆交易？", isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button("刪除", role: .destructive) {
                     if let id = editing?.id, store.deleteTransaction(id: id) { dismiss() }
@@ -330,4 +338,29 @@ struct AddonRow: Identifiable {
     var name: String
     var isMinus: Bool
     var amount: String
+}
+
+/// 退款（SMB `createRefundAdjustment`）：可退部分或全部，一筆交易一次。
+struct RefundForm: View {
+    let source: StrawCore.Transaction
+
+    @EnvironmentObject private var store: BookStore
+    @State private var amount = ""
+    @State private var accountId = ""
+    @State private var date = Date()
+
+    var body: some View {
+        SheetForm(title: "退款", save: {
+            guard let value = amount.isEmpty ? abs(source.amountMinor) : positiveMinor(amount) else { return "金額格式錯誤" }
+            return store.formResult(store.run {
+                try $0.addRefund(of: source.id, amountMinor: value, accountId: accountId, dayKey: DayKeys.key(for: date))
+            })
+        }) {
+            TextField("退款金額（空白＝\(MoneyFormat.text(abs(source.amountMinor)))）", text: $amount)
+                .keyboardType(.decimalPad)
+            AccountPicker(title: "退款帳戶", selection: $accountId)
+            DatePicker("日期", selection: $date, displayedComponents: .date)
+        }
+        .onAppear { if accountId.isEmpty { accountId = source.accountId } }
+    }
 }

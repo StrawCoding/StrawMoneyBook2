@@ -145,14 +145,15 @@ extension LedgerBook {
         var subs = subscriptions ?? []
         for i in subs.indices {
             let sub = subs[i]
-            for date in sub.rule.due(through: today) {
+            // SMB charges only on the due day itself; missed days are not back-filled.
+            for date in sub.rule.due(through: today, limit: .max) where date == today {
                 let id = "sub-\(sub.id)-\(date)"
                 if !transactions.contains(where: { $0.id == id }) {
                     // A missing account or category stops this subscription; it is retried next time.
                     guard (try? saveTransaction(
                         id: id, ledgerId: sub.ledgerId, kind: .expense, accountId: sub.accountId,
                         categoryId: sub.categoryId, amountMajor: Double(sub.amountMinor) / 100, dayKey: date.description,
-                        extras: TransactionExtras(note: sub.note.isEmpty ? sub.name : sub.note))) != nil else { break }
+                        extras: TransactionExtras(note: "訂閱扣款：\(sub.name)" + (sub.note.isEmpty ? "" : "\n\(sub.note)")))) != nil else { break }
                     created += 1
                 }
                 subs[i].rule.doneThrough = date.description

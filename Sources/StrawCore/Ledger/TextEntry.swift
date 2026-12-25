@@ -121,6 +121,7 @@ extension LedgerBook {
 
     /// Deletes what may be deleted and returns how many were skipped as managed elsewhere.
     public mutating func deleteTransactions(ids: Set<String>) -> Int {
+        defer { for id in ids where !transactions.contains(where: { $0.id == id }) { removeTransaction(id: "refund-\(id)") } }
         var skipped = 0
         for id in ids where (try? deleteTransaction(id: id)) == nil { skipped += 1 }
         return skipped

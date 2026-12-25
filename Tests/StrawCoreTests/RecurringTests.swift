@@ -18,8 +18,10 @@ final class RecurringTests: XCTestCase {
         var b = try book()
         try b.saveSubscription(Subscription(id: "s", ledgerId: "L", name: "影音", amountMinor: 390_00,
                                             accountId: "A", categoryId: "C", rule: Recurrence(startDay: "2027-01-31")))
-        XCTAssertEqual(b.runDue(today: d("2027-03-31")), 3)
-        XCTAssertEqual(b.transactions.map(\.dayKey), ["2027-01-31", "2027-02-28", "2027-03-31"])
+        // Only the due day itself charges; a missed day is not back-filled.
+        XCTAssertEqual(b.runDue(today: d("2027-03-01")), 0)
+        XCTAssertEqual(b.runDue(today: d("2027-03-31")), 1)
+        XCTAssertEqual(b.transactions.map(\.dayKey), ["2027-03-31"])
         XCTAssertEqual(b.runDue(today: d("2027-03-31")), 0)
         try b.deleteTransaction(id: "sub-s-2027-03-31")
         XCTAssertEqual(b.runDue(today: d("2027-04-01")), 0)

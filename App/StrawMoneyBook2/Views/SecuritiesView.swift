@@ -238,6 +238,7 @@ struct TradeForm: View {
     @State private var principal = ""
     @State private var gross = ""
     @State private var lotId = ""
+    @State private var intoCost: Bool?
     @State private var accountId = ""
     @State private var date = Date()
     @State private var settle = Date()
@@ -267,7 +268,11 @@ struct TradeForm: View {
                 TextField("股數", text: $quantity).keyboardType(.decimalPad)
                 TextField("單價", text: $price).keyboardType(.decimalPad)
             }
-            TextField(isBuy ? "手續費（併入成本）" : "手續費與稅（從回收扣）", text: $fee).keyboardType(.decimalPad)
+            TextField("手續費", text: $fee).keyboardType(.decimalPad)
+            Picker("手續費方式", selection: Binding(get: { intoCost ?? isBuy }, set: { intoCost = $0 })) {
+                Text("併入成本").tag(true)
+                Text("從回收扣").tag(false)
+            }
             if !isBuy {
                 Picker("對應買入（可選）", selection: $lotId) {
                     Text("不對應（依平均成本）").tag("")
@@ -299,6 +304,7 @@ struct TradeForm: View {
         var input = TradeInput(isBuy: isBuy, fundsOnly: funds, feeMinor: feeMinor ?? 0, principalMinor: principalMinor,
                                grossMinor: grossMinor, sourceBuyId: lotId.isEmpty ? nil : lotId,
                                dayKey: DayKeys.key(for: date), settleDay: DayKeys.key(for: settle), accountId: accountId)
+        input.feeIntoCost = intoCost
         if !funds {
             guard let q = Double(quantity), let p = Double(price) else { return "股數或單價格式錯誤" }
             input.quantity = q

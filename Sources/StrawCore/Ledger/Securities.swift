@@ -104,6 +104,8 @@ public struct TradeInput {
     public var quantity = 0.0
     public var priceMajor = 0.0
     public var feeMinor: MinorAmount = 0
+    /// SMB `fee_mode`: nil uses into cost for buys and from proceeds for sells.
+    public var feeIntoCost: Bool?
     /// Funds mode: the amount bought, or the cost being recovered.
     public var principalMinor: MinorAmount?
     /// Funds mode sell: money recovered before fees.
@@ -201,9 +203,10 @@ extension LedgerBook {
         trade.statusRaw = TradeStatus.scheduled.rawValue
 
         if input.isBuy {
-            trade.principalMinor = input.fundsOnly ? gross : saturatingAdd(gross, input.feeMinor)
+            trade.principalMinor = input.fundsOnly ? gross
+                : saturatingAdd(gross, input.feeIntoCost ?? true ? input.feeMinor : 0)
         } else {
-            trade.proceedsMinor = max(0, gross - input.feeMinor)
+            trade.proceedsMinor = max(0, gross - (input.feeIntoCost ?? false ? 0 : input.feeMinor))
             let held = holding.position(includeScheduled: true)
             if !input.fundsOnly && input.quantity > held.quantity + 1e-9 {
                 throw StrawCoreError("賣出股數不可超過目前持倉")
