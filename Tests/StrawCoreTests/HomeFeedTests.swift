@@ -34,7 +34,7 @@ final class HomeFeedTests: XCTestCase {
         XCTAssertEqual(b.balance(accountId: "B"), 3_000)
         let all = HomeFeed.range(.all, anchor: d("2027-03-01"), payDay: nil)
         XCTAssertEqual(b.summary(ledgerId: "L", in: all).netMinor, 0)
-        XCTAssertEqual(HomeFeed.groups(b.transactions(ledgerId: "L", in: all)).first?.expenseMinor, 0)
+        XCTAssertEqual(HomeFeed.groups(b.transactions(ledgerId: "L", in: all), in: b).first?.expenseMinor, 0)
         XCTAssertThrowsError(try b.saveTransaction(ledgerId: "L", kind: .transfer, accountId: "A", peerAccountId: "A",
                                                    amountMajor: 1, dayKey: "2027-03-01"))
     }
@@ -50,7 +50,7 @@ final class HomeFeedTests: XCTestCase {
         let rows = b.transactions(ledgerId: "L", in: HomeFeed.range(.day, anchor: d("2027-03-01"), payDay: nil))
         XCTAssertEqual(rows.map(\.id), ["late", "early"])
         XCTAssertEqual(b.transactions.count, 2)
-        XCTAssertEqual(HomeFeed.groups(rows)[0].expenseMinor, 700)
+        XCTAssertEqual(HomeFeed.groups(rows, in: b)[0].expenseMinor, 700)
     }
 
     /// A file written by build 1.1 (version 1, no optional fields) must still load.

@@ -13,7 +13,7 @@ extension LedgerBook {
         let wanted: TransactionKind = kind == .income ? .income : .expense
         var sums: [String: (MinorAmount, Int)] = [:]
         var total: MinorAmount = 0
-        for tx in transactions where tx.ledgerId == ledgerId && tx.kind == wanted
+        for tx in netTransactions where tx.ledgerId == ledgerId && tx.kind == wanted
             && tx.includeInAnalysis != false && range.contains(tx.dayKey) {
             let magnitude = tx.baseMinor == .min ? .max : abs(tx.baseMinor)
             let old = sums[tx.accountId] ?? (0, 0)
@@ -34,7 +34,7 @@ extension LedgerBook {
         var changed = 0
         for i in transactions.indices where ids.contains(transactions[i].id) {
             var tx = transactions[i]
-            guard !isManaged(tx.id), !tx.id.hasPrefix("refund-") else { continue }
+            guard !isManaged(tx.id), tx.refundSourceId == nil else { continue }
             if let reimbursable, tx.kind == .expense { tx.isReimbursable = reimbursable }
             if let inBudget { tx.includeInBudget = inBudget }
             if let inAnalysis { tx.includeInAnalysis = inAnalysis }

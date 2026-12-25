@@ -59,7 +59,9 @@ public struct Advance: Codable, Equatable, Identifiable {
     public var usedMinor: MinorAmount
     public var dayKey: String
     public var note: String
-    public var availableMinor: MinorAmount { max(0, amountMinor - usedMinor) }
+    /// SMB `return_amount_minor`: the part to be paid back, which cannot offset anything.
+    public var returnMinor: MinorAmount? = nil
+    public var availableMinor: MinorAmount { max(0, amountMinor - usedMinor - (returnMinor ?? 0)) }
 }
 
 public struct ClaimPayment: Codable, Equatable, Identifiable {
@@ -79,12 +81,14 @@ extension LedgerBook {
     // MARK: Advances
 
     public mutating func addAdvance(id: String = UUID().uuidString, ledgerId: String, accountId: String,
-                                    amountMinor: MinorAmount, day: String, note: String = "") throws {
+                                    amountMinor: MinorAmount, day: String, note: String = "",
+                                    returnMinor: MinorAmount? = nil) throws {
         try checkAmount(amountMinor)
         try upsertAdjust(id: "adv-\(id)", ledgerId: ledgerId, accountId: accountId, signedMinor: amountMinor,
                          dayKey: day, note: note.isEmpty ? "代收" : "代收 \(note)")
         advances = (advances ?? []) + [Advance(id: id, ledgerId: ledgerId, accountId: accountId,
-                                               amountMinor: amountMinor, usedMinor: 0, dayKey: day, note: note)]
+                                               amountMinor: amountMinor, usedMinor: 0, dayKey: day, note: note,
+                                               returnMinor: returnMinor.flatMap { $0 > 0 ? $0 : nil })]
     }
 
     public mutating func deleteAdvance(id: String) throws {

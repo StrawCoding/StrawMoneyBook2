@@ -111,6 +111,8 @@ public struct Transaction: Codable, Equatable, Identifiable {
     public var rate: Double? = nil
     /// Amount received by a transfer between currencies.
     public var peerAmountMinor: MinorAmount? = nil
+    /// The entry this one refunds (SMB `external_ref_id` of a refund).
+    public var refundOf: String? = nil
 }
 
 /// Inclusive day range used for summaries.
@@ -459,12 +461,12 @@ public struct LedgerBook: Codable, Equatable {
 
     public mutating func deleteTransaction(id: String) throws {
         // Refunds are read-only but removable, and go away with their source.
-        if !id.hasPrefix("refund-") { try requireUnmanaged(id) }
+        if !transactions.contains(where: { $0.id == id && $0.refundSourceId != nil }) { try requireUnmanaged(id) }
         guard let index = transactions.firstIndex(where: { $0.id == id }) else {
             throw LedgerBookError.notFound("交易")
         }
         transactions.remove(at: index)
-        removeTransaction(id: "refund-\(id)")
+        transactions.removeAll { $0.refundSourceId == id }
     }
 
     // MARK: - Queries
@@ -492,17 +494,7 @@ public struct LedgerBook: Codable, Equatable {
     }
 
     public func summary(ledgerId: String, in range: DayRange) -> PeriodSummary {
-        var income: MinorAmount = 0
-        var expense: MinorAmount = 0
-        for tx in transactions where tx.ledgerId == ledgerId && tx.kind.isFlow && range.contains(tx.dayKey) {
-            let amount = tx.baseMinor
-            if amount >= 0 {
-                income = saturatingAdd(income, amount)
-            } else {
-                expense = saturatingAdd(expense, amount == .min ? .max : -amount)
-            }
-        }
-        return PeriodSummary(incomeMinor: income, expenseMinor: expense)
+        homeTotals(transactions.filter { $0.ledgerId == ledgerId && range.contains($0.dayKey) })
     }
 
     public func accounts(ledgerId: String) -> [Account] { accounts.filter { $0.ledgerId == ledgerId } }

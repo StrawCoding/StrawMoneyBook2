@@ -3,7 +3,7 @@ import Foundation
 // SMB `transaction.service.js` createRefundAdjustment.
 
 extension LedgerBook {
-    public func refund(of id: String) -> Transaction? { transactions.first { $0.id == "refund-\(id)" } }
+    public func refund(of id: String) -> Transaction? { transactions.first { $0.refundSourceId == id } }
 
     /// Money returned for an income or expense. It is not income and stays out of budget and analysis.
     public mutating func addRefund(of sourceId: String, amountMinor: MinorAmount? = nil, accountId: String? = nil,
@@ -28,6 +28,7 @@ extension LedgerBook {
                              note: "退款" + (source.note.isEmpty ? "" : "：\(source.note)"),
                              includeInBudget: false, includeInAnalysis: false)
         tx.rate = source.rate
+        tx.refundOf = sourceId
         append(tx)
     }
 }

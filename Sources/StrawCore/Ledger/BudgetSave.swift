@@ -68,7 +68,7 @@ extension LedgerBook {
     }
 
     private func spentForBudget(ledgerId: String, categories: Set<String>, in range: DayRange) -> MinorAmount {
-        transactions.reduce(0) { total, tx in
+        netTransactions.reduce(0) { total, tx in
             guard tx.ledgerId == ledgerId, tx.kind == .expense, tx.includeInBudget != false,
                   categories.contains(tx.categoryId), range.contains(tx.dayKey) else { return total }
             return saturatingAdd(total, tx.baseMinor == .min ? .max : -tx.baseMinor)
@@ -114,12 +114,12 @@ extension LedgerBook {
             guard let pool = pools.first(where: { $0.id == rule.refId }) else { return [] }
             amount = poolLeft(pool)
         case .total:
-            // Items and pools with their own rule are not counted twice.
+            // SMB adds up the category items only, never a pool's own amount, and skips what has its own rule.
             let ruled = Set((budgetSaveRules ?? []).filter { $0.scope != .total }.map(\.refId))
-            amount = items.filter { !ruled.contains($0.id) }
-                .reduce(pools.filter { !ruled.contains($0.id) }.reduce(0) { saturatingAdd($0, poolLeft($1)) }) {
-                    saturatingAdd($0, left($1.resolvedMinor(in: range), [$1.categoryId], range))
-                }
+            let inRuledPool = Set(pools.filter { ruled.contains($0.id) }.flatMap(\.categoryIds))
+            amount = items.filter { !ruled.contains($0.id) && !inRuledPool.contains($0.categoryId) }.reduce(0) {
+                saturatingAdd($0, left($1.resolvedMinor(in: range), [$1.categoryId], range))
+            }
         }
         return [(rule.periodKey, range.end, amount)]
     }

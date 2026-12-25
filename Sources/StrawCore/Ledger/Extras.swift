@@ -56,7 +56,7 @@ extension LedgerBook {
     public func poolStats(_ pool: BudgetPool, range: DayRange, day: CivilDate) -> PoolStats {
         let ids = Set(pool.categoryIds)
         var period: MinorAmount = 0, onDay: MinorAmount = 0
-        for tx in transactions where tx.ledgerId == pool.ledgerId && tx.kind == .expense && tx.includeInBudget != false
+        for tx in netTransactions where tx.ledgerId == pool.ledgerId && tx.kind == .expense && tx.includeInBudget != false
             && ids.contains(tx.categoryId) && range.contains(tx.dayKey) {
             let spent = tx.baseMinor == .min ? .max : -tx.baseMinor
             period = saturatingAdd(period, spent)
@@ -70,7 +70,7 @@ extension LedgerBook {
     public func poolDetail(_ pool: BudgetPool, range: DayRange)
         -> (categories: [(id: String, spentMinor: MinorAmount)], entries: [Transaction]) {
         let ids = Set(pool.categoryIds)
-        let entries = transactions.filter {
+        let entries = netTransactions.filter {
             $0.ledgerId == pool.ledgerId && $0.kind == .expense && $0.includeInBudget != false
                 && ids.contains($0.categoryId) && range.contains($0.dayKey)
         }.sorted { $0.dayKey > $1.dayKey }

@@ -146,7 +146,7 @@ extension LedgerBook {
     /// Spent = expenses flagged for the budget, as positive amounts, per category.
     private func budgetSpent(ledgerId: String, in range: DayRange) -> [String: MinorAmount] {
         var spent: [String: MinorAmount] = [:]
-        for tx in transactions where tx.ledgerId == ledgerId && tx.kind == .expense
+        for tx in netTransactions where tx.ledgerId == ledgerId && tx.kind == .expense
             && tx.includeInBudget != false && range.contains(tx.dayKey) {
             spent[tx.categoryId] = saturatingAdd(spent[tx.categoryId] ?? 0, tx.baseMinor == .min ? .max : -tx.baseMinor)
         }
@@ -193,7 +193,7 @@ extension LedgerBook {
         let wanted: TransactionKind = kind == .income ? .income : .expense
         var sums: [String: (MinorAmount, Int)] = [:]
         var total: MinorAmount = 0
-        for tx in transactions where tx.ledgerId == ledgerId && tx.kind == wanted
+        for tx in netTransactions where tx.ledgerId == ledgerId && tx.kind == wanted
             && tx.includeInAnalysis != false && range.contains(tx.dayKey) {
             let magnitude = tx.baseMinor == .min ? .max : abs(tx.baseMinor)
             let old = sums[tx.categoryId] ?? (0, 0)

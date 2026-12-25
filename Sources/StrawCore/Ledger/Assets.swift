@@ -79,7 +79,10 @@ extension LedgerBook {
             if account.accountKind == .credit || value < 0 {
                 liability = saturatingAdd(liability, magnitude)
             } else {
-                disposable = saturatingAdd(disposable, value)
+                // Money held for others is not disposable (SMB `calculateAssetSummary`).
+                let held = (advances ?? []).filter { $0.accountId == account.id }
+                    .reduce(MinorAmount(0)) { saturatingAdd($0, $1.availableMinor) }
+                disposable = saturatingAdd(disposable, max(0, value - toBase(held, accountId: account.id)))
             }
         }
         let loans = loanTotals(ledgerId: ledgerId)

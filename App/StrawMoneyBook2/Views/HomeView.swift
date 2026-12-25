@@ -166,7 +166,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        ForEach(HomeFeed.groups(rows)) { group in
+        ForEach(HomeFeed.groups(rows, in: store.book)) { group in
             Card {
                 VStack(spacing: 10) {
                     HStack {

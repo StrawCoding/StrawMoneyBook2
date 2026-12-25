@@ -234,18 +234,22 @@ struct AdvanceForm: View {
     @State private var date = Date()
     @State private var amount = ""
     @State private var note = ""
+    @State private var returnAmount = ""
 
     var body: some View {
         SheetForm(title: T("新增代收款"), save: {
             guard !accountId.isEmpty else { return T("請選擇帳戶") }
             guard let value = positiveMinor(amount) else { return T("金額格式錯誤") }
+            let back = returnAmount.isEmpty ? nil : positiveMinor(returnAmount)
+            guard returnAmount.isEmpty || back.map({ $0 <= value }) == true else { return T("金額格式錯誤") }
             let ledgerId = store.activeLedgerId
             return store.formResult(store.run {
                 try $0.addAdvance(ledgerId: ledgerId, accountId: accountId, amountMinor: value,
-                                  day: DayKeys.key(for: date), note: note)
+                                  day: DayKeys.key(for: date), note: note, returnMinor: back)
             })
         }) {
             TextField(T("金額"), text: $amount).keyboardType(.decimalPad)
+            TextField(T("退回金額（選填，不可沖銷）"), text: $returnAmount).keyboardType(.decimalPad)
             AccountPicker(title: T("入帳帳戶"), selection: $accountId)
             DatePicker(T("日期"), selection: $date, displayedComponents: .date)
             TextField(T("備註"), text: $note)

@@ -243,8 +243,16 @@ extension LedgerBook {
         let accountGroups = Dictionary(rows("account_groups").map { (text($0, "id"), text($0, "name")) },
                                        uniquingKeysWith: { a, _ in a })
         var accountIds: [String: String] = [:]
-        for row in rows("accounts") {
+        // SMB shows accounts and groups in `sort_order`.
+        func sorted(_ name: String) -> [[String: Any]] {
+            rows(name).enumerated()
+                .sorted { (int($0.element, "sort_order") ?? 0, $0.offset) < (int($1.element, "sort_order") ?? 0, $1.offset) }
+                .map(\.element)
+        }
+        setAccountGroupOrder(ledgerId: ledgerId, sorted("account_groups").map { text($0, "name") })
+        for row in sorted("accounts") {
             let id = UUID().uuidString
+            let currency = text(row, "currency_code").uppercased()
             accountIds[text(row, "id")] = id
             append(Account(
                 id: id, ledgerId: ledgerId, name: text(row, "name"), openingMinor: int(row, "opening_balance_minor") ?? 0,
@@ -255,14 +263,16 @@ extension LedgerBook {
                 creditLimitMinor: int(row, "credit_limit_minor").flatMap { $0 > 0 ? $0 : nil },
                 closeDay: int(row, "statement_close_day").map(Int.init),
                 dueDay: int(row, "payment_due_day").map(Int.init),
-                archived: flag(row, "is_archived")))
+                archived: flag(row, "is_archived"),
+                currency: currency.count == 3 && currency != Self.baseCurrency ? currency : nil,
+                icon: SMBIcon.name(text(row, "icon"))))
             report.accounts += 1
         }
 
         let categoryGroups = Dictionary(rows("category_groups").map { (text($0, "id"), text($0, "name")) },
                                         uniquingKeysWith: { a, _ in a })
         var categoryIds: [String: String] = [:]
-        for row in rows("categories") {
+        for row in sorted("categories") {
             let id = UUID().uuidString
             categoryIds[text(row, "id")] = id
             append(LedgerCategory(
@@ -335,6 +345,22 @@ extension LedgerBook {
                                    kind: .adjust, amountMinor: amount, dayKey: dayKey, note: text(row, "note"), time: time))
                 report.transactions += 1
             }
+        }
+
+        // SMB links a refund to its source through `external_ref_id`.
+        for row in rows("transactions") {
+            let note = text(row, "note")
+            let isRefund = text(row, "origin_type") == "refund" || note.hasPrefix("退款：") || note.hasPrefix("退款:")
+            guard isRefund, let id = transactionIds[text(row, "id")],
+                  let source = transactionIds[text(row, "external_ref_id")],
+                  let i = transactions.firstIndex(where: { $0.id == id }) else { continue }
+            transactions[i].refundOf = source
+        }
+        // Entries of foreign accounts take the rate known here; others get it when a rate is first set.
+        let foreign = Dictionary(accounts.filter { $0.ledgerId == ledgerId && $0.currency != nil }
+            .map { ($0.id, $0.currencyCode) }, uniquingKeysWith: { a, _ in a })
+        for i in transactions.indices where transactions[i].ledgerId == ledgerId {
+            if let code = foreign[transactions[i].accountId] { transactions[i].rate = rate(of: code) }
         }
 
         importSMBExtras(smb, links: links, ledgerRow: ledgerRow, ledgerId: ledgerId, accounts: accountIds,

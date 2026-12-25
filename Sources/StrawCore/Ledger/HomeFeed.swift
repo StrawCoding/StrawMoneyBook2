@@ -65,23 +65,18 @@ public enum HomeFeed {
     }
 
     /// Groups rows already sorted newest first. Transfers are listed but not counted as income or expense.
-    public static func groups(_ rows: [Transaction]) -> [HomeDayGroup] {
+    public static func groups(_ rows: [Transaction], in book: LedgerBook) -> [HomeDayGroup] {
         var order: [String] = []
         var byDay: [String: [Transaction]] = [:]
         for tx in rows {
             if byDay[tx.dayKey] == nil { order.append(tx.dayKey) }
             byDay[tx.dayKey, default: []].append(tx)
         }
+        let net = Dictionary(book.netTransactions.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         return order.map { day in
             let items = byDay[day]!
-            var income: MinorAmount = 0
-            var expense: MinorAmount = 0
-            for tx in items where tx.kind.isFlow {
-                let amount = tx.baseMinor
-                if amount >= 0 { income = saturatingAdd(income, amount) }
-                else { expense = saturatingAdd(expense, amount == .min ? .max : -amount) }
-            }
-            return HomeDayGroup(dayKey: day, items: items, incomeMinor: income, expenseMinor: expense)
+            let totals = LedgerBook.totals(items.map { net[$0.id] ?? $0 })
+            return HomeDayGroup(dayKey: day, items: items, incomeMinor: totals.incomeMinor, expenseMinor: totals.expenseMinor)
         }
     }
 }

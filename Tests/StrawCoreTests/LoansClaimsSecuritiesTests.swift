@@ -24,7 +24,7 @@ final class LoansClaimsSecuritiesTests: XCTestCase {
         XCTAssertEqual(b.balance(accountId: "A"), 1_000_500)
         XCTAssertEqual(b.loans![0].status, .settled)
         XCTAssertEqual(b.loans![0].paidInterestMinor, 500)
-        XCTAssertEqual(b.summary(ledgerId: "L", in: all), PeriodSummary(incomeMinor: 500, expenseMinor: 0))
+        XCTAssertEqual(b.summary(ledgerId: "L", in: all), PeriodSummary(incomeMinor: 0, expenseMinor: 0))
         XCTAssertThrowsError(try b.repayLoan(loanId: "l", amountMinor: 1, dayKey: "2027-05-02", accountId: "A"))
         XCTAssertThrowsError(try b.deleteTransaction(id: "loan-l"))
         try b.deleteLoanPayment(loanId: "l", paymentId: "p2")

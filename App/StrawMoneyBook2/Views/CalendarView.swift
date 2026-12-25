@@ -17,7 +17,7 @@ struct CalendarView: View {
         let shownYear = year == 0 ? store.today.year : year
         let shownMonth = month == 0 ? store.today.month : month
         let monthRange = DayRange(period: PayCycle.calendarMonth(year: shownYear, month: shownMonth))!
-        let days = Dictionary(HomeFeed.groups(store.transactions(in: monthRange)).map { ($0.dayKey, $0) },
+        let days = Dictionary(HomeFeed.groups(store.transactions(in: monthRange), in: store.book).map { ($0.dayKey, $0) },
                               uniquingKeysWith: { a, _ in a })
         let day = selected ?? store.today
         let group = days[day.description]

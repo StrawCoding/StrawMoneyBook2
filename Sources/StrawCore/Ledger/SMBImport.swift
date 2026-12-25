@@ -81,7 +81,8 @@ struct SMBLinks {
             let id = UUID().uuidString
             claimPayments[smb.text(row, "id")] = id
             let old = smb.text(row, "generated_tx_id")
-            if !old.isEmpty { transactions[old] = "claim-\(claim)-\(id)" }
+            // With no cash, SMB points this at an advance or repayment entry, which keeps its own id.
+            if !old.isEmpty, transactions[old] == nil { transactions[old] = "claim-\(claim)-\(id)" }
         }
         for row in smb.rows("reimbursements") {
             let old = smb.text(row, "paid_tx_id")
@@ -303,7 +304,8 @@ extension LedgerBook {
                   let day = smb.day(row, "received_at") else { report.skipped += 1; continue }
             advances = (advances ?? []) + [Advance(
                 id: id, ledgerId: ledgerId, accountId: account, amountMinor: amount,
-                usedMinor: min(amount, max(0, smb.int(row, "used_minor") ?? 0)), dayKey: day, note: smb.text(row, "note"))]
+                usedMinor: min(amount, max(0, smb.int(row, "used_minor") ?? 0)), dayKey: day, note: smb.text(row, "note"),
+                returnMinor: smb.int(row, "return_amount_minor").flatMap { $0 > 0 ? $0 : nil })]
         }
 
         // Claim sheets
@@ -314,6 +316,9 @@ extension LedgerBook {
         for tx in smb.rows("transactions") where smb.text(tx, "origin_type") == "loan_payment" {
             if let loan = links.loans[smb.text(tx, "external_ref_id")] { loanOfTransaction[smb.text(tx, "id")] = loan }
         }
+        // What receiving a claim did besides the cash, so reopening it can undo all of it.
+        let usages = Dictionary(grouping: smb.rows("reimbursement_advance_usages"), by: { smb.text($0, "expense_tx_id") })
+        let sources = Dictionary(smb.rows("transactions").map { (smb.text($0, "id"), $0) }, uniquingKeysWith: { a, _ in a })
         for row in smb.rows("reimbursements") {
             let old = smb.text(row, "id")
             guard let id = links.claims[old] else { continue }
@@ -345,16 +350,63 @@ extension LedgerBook {
                 return ClaimPayment(id: paymentId, dayKey: day, accountId: accountIds[smb.text(p, "account_id")] ?? "",
                                     amountMinor: abs(smb.int(p, "amount_minor") ?? 0))
             }
+            var received = paid
+            var spent: [String: MinorAmount] = [:]
+            for item in items[old] ?? [] {
+                for usage in usages[smb.text(item, "transaction_id")] ?? [] {
+                    if let advance = links.advances[smb.text(usage, "advance_id")], let amount = smb.int(usage, "amount_minor") {
+                        spent[advance, default: 0] += amount
+                    }
+                }
+            }
+            /// The payment a generated entry belongs to, told by SMB's idempotency key; nil when not this claim's.
+            func payment(forKey key: String) -> Int? {
+                if key.hasPrefix("reim_paid_\(old)") { return received.count - 1 }
+                guard key.hasPrefix("reim_pay_\(old)_") else { return nil }
+                let match = (claimPayments[old] ?? []).first { key.hasPrefix("reim_pay_\(old)_\(smb.text($0, "id"))") }
+                let newId = match.flatMap { links.claimPayments[smb.text($0, "id")] }
+                return received.firstIndex { $0.id == newId } ?? received.count - 1
+            }
+            var repaid: [(Int, String, String)] = []
+            for p in smb.rows("loan_payments") {
+                let key = sources[smb.text(p, "generated_tx_id")].map { smb.text($0, "idempotency_key") } ?? ""
+                if let index = payment(forKey: key), let repayment = links.loanPayments[smb.text(p, "id")],
+                   let loan = links.loans[smb.text(p, "loan_id")] { repaid.append((index, repayment, loan)) }
+            }
+            var made: [(Int, String)] = []
+            for advance in smb.rows("reimbursement_advances") {
+                guard let source = sources[smb.text(advance, "source_tx_id")],
+                      smb.text(source, "origin_type") == "reimbursement", smb.text(source, "external_ref_id") == old,
+                      let newId = links.advances[smb.text(advance, "id")] else { continue }
+                made.append((payment(forKey: smb.text(source, "idempotency_key")) ?? received.count - 1, newId))
+            }
+            if received.isEmpty && !(spent.isEmpty && repaid.isEmpty && made.isEmpty) {
+                received = [ClaimPayment(id: UUID().uuidString, dayKey: smb.day(row, "paid_at") ?? today, accountId: "",
+                                         amountMinor: (items[old] ?? []).reduce(0) { $0 + (smb.int($1, "amount_minor") ?? 0) })]
+            }
+            if !received.isEmpty {
+                let last = received.count - 1
+                if !spent.isEmpty { received[last].advances = spent }
+                for (index, repayment, loan) in repaid {
+                    let i = index < 0 ? last : index
+                    received[i].loanPayments = (received[i].loanPayments ?? [:]).merging([repayment: loan]) { a, _ in a }
+                }
+                for (index, advance) in made {
+                    let i = index < 0 ? last : index
+                    received[i].createdAdvances = (received[i].createdAdvances ?? []) + [advance]
+                }
+            }
+
             var sheet = ClaimSheet(id: id, ledgerId: ledgerId, title: smb.text(row, "title"),
                                    createdDay: smb.day(row, "created_at") ?? today, transactionIds: ids)
-            sheet.payments = paid.isEmpty ? nil : paid
+            sheet.payments = received.isEmpty ? nil : received
             sheet.lines = lines.isEmpty ? nil : lines
             sheet.amounts = amounts.isEmpty ? nil : amounts
             sheet.counterparty = Self.cleanText(people[smb.text(row, "counterparty_id")])
             sheet.note = Self.cleanText(smb.text(row, "note"))
             sheet.updatedDay = smb.day(row, "updated_at")
             if status == "paid" {
-                sheet.paidDay = smb.day(row, "paid_at") ?? paid.last?.dayKey ?? sheet.createdDay
+                sheet.paidDay = smb.day(row, "paid_at") ?? received.last?.dayKey ?? sheet.createdDay
                 sheet.paidAccountId = paid.last?.accountId
                     ?? transactions.first { $0.id == "claim-\(id)" }?.accountId
             } else {
@@ -366,7 +418,6 @@ extension LedgerBook {
 
         // Expenses reimbursed on their own: custom amounts, the money received and the advances spent.
         var records: [String: Reimbursement] = [:]
-        let usages = Dictionary(grouping: smb.rows("reimbursement_advance_usages"), by: { smb.text($0, "expense_tx_id") })
         let settlements = Dictionary(grouping: smb.rows("transactions").filter {
             smb.text($0, "origin_type") == "reimbursement" && smb.text($0, "deleted_at").isEmpty
         }, by: { smb.text($0, "external_ref_id") })

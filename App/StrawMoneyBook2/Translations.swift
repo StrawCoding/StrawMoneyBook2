@@ -918,4 +918,5 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 項目描述|Description|項目の説明
 項目數|Items|項目数
 項目數：{0}|Items: {0}|項目数：{0}
+退回金額（選填，不可沖銷）|Amount to return (optional, not usable as offset)|返金額（任意・相殺不可）
 """#
