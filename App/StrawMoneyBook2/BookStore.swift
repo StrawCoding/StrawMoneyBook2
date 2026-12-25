@@ -94,6 +94,19 @@ final class BookStore: ObservableObject {
     }
 
     @discardableResult
+    func saveAccount(id: String?, profile: AccountProfile) -> Bool {
+        let ledgerId = activeLedgerId
+        return mutate {
+            _ = try $0.saveAccount(id: id ?? UUID().uuidString, ledgerId: ledgerId, profile: profile)
+        }
+    }
+
+    @discardableResult
+    func setArchived(_ archived: Bool, accountId: String) -> Bool {
+        mutate { try $0.setArchived(archived, accountId: accountId) }
+    }
+
+    @discardableResult
     func addCategory(name: String, kind: CategoryKind) -> Bool {
         let ledgerId = activeLedgerId
         return mutate { _ = try $0.addCategory(ledgerId: ledgerId, name: name, kind: kind) }
@@ -126,7 +139,9 @@ final class BookStore: ObservableObject {
 
     // MARK: - Queries used by views
 
-    var activeAccounts: [Account] { book.accounts(ledgerId: activeLedgerId) }
+    var activeAccounts: [Account] { book.accounts(ledgerId: activeLedgerId).filter { !$0.isArchived } }
+    var archivedAccounts: [Account] { book.accounts(ledgerId: activeLedgerId).filter { $0.isArchived } }
+    var assetSummary: AssetSummary { book.assetSummary(ledgerId: activeLedgerId) }
     func categories(kind: CategoryKind) -> [LedgerCategory] { book.categories(ledgerId: activeLedgerId, kind: kind) }
     func summary(in range: DayRange) -> PeriodSummary { book.summary(ledgerId: activeLedgerId, in: range) }
     func transactions(in range: DayRange) -> [StrawCore.Transaction] { book.transactions(ledgerId: activeLedgerId, in: range) }

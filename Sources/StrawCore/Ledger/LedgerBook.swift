@@ -52,6 +52,15 @@ public struct Account: Codable, Equatable, Identifiable {
     public var name: String
     /// Starting balance in minor units (may be negative for a debt account).
     public var openingMinor: MinorAmount
+    // Optional so files written by older builds still load.
+    public var kind: AccountKind? = nil
+    public var group: String? = nil
+    public var includeInAssets: Bool? = nil
+    public var includeInGroupStatistics: Bool? = nil
+    public var creditLimitMinor: MinorAmount? = nil
+    public var closeDay: Int? = nil
+    public var dueDay: Int? = nil
+    public var archived: Bool? = nil
 }
 
 public struct LedgerCategory: Codable, Equatable, Identifiable {
@@ -173,6 +182,48 @@ public struct LedgerBook: Codable, Equatable {
         let account = Account(id: id, ledgerId: ledgerId, name: try Self.cleanName(name), openingMinor: openingMinor)
         accounts.append(account)
         return account
+    }
+
+    /// Creates the account, or updates it when `id` already exists.
+    @discardableResult
+    public mutating func saveAccount(
+        id: String = UUID().uuidString, ledgerId: String, profile: AccountProfile
+    ) throws -> Account {
+        try requireLedger(ledgerId)
+        let name = try Self.cleanName(profile.name)
+        for day in [profile.closeDay, profile.dueDay].compactMap({ $0 }) where !(1...31).contains(day) {
+            throw LedgerBookError.invalidPayDay(day)
+        }
+        let limit = Self.maxAmountMinor
+        guard profile.openingMinor >= -limit, profile.openingMinor <= limit,
+              (0...limit).contains(profile.creditLimitMinor ?? 0) else { throw LedgerBookError.amountTooLarge }
+        let credit = profile.kind == .credit
+        let group = profile.group.trimmingCharacters(in: .whitespacesAndNewlines)
+        var account = Account(id: id, ledgerId: ledgerId, name: name,
+                              openingMinor: credit ? -profile.openingMinor : profile.openingMinor)
+        account.kind = profile.kind
+        account.group = credit || group.isEmpty ? nil : group
+        account.includeInAssets = profile.includeInAssets
+        account.includeInGroupStatistics = profile.includeInGroupStatistics
+        account.creditLimitMinor = credit ? profile.creditLimitMinor : nil
+        account.closeDay = credit ? profile.closeDay : nil
+        account.dueDay = credit ? profile.dueDay : nil
+        if let index = accounts.firstIndex(where: { $0.id == id }) {
+            guard accounts[index].ledgerId == ledgerId else { throw LedgerBookError.wrongLedger("帳戶") }
+            account.archived = accounts[index].archived
+            accounts[index] = account
+        } else {
+            accounts.append(account)
+        }
+        return account
+    }
+
+    /// Archived accounts keep their history but disappear from lists and pickers.
+    public mutating func setArchived(_ archived: Bool, accountId: String) throws {
+        guard let index = accounts.firstIndex(where: { $0.id == accountId }) else {
+            throw LedgerBookError.notFound("帳戶")
+        }
+        accounts[index].archived = archived
     }
 
     @discardableResult
