@@ -11,7 +11,7 @@ final class BookStore: ObservableObject {
 
     private let fileURL: URL
 
-    init(fileURL: URL = BookStore.defaultFileURL()) {
+    init(fileURL: URL = defaultLedgerFileURL()) {
         self.fileURL = fileURL
         if let data = try? Data(contentsOf: fileURL),
            let loaded = try? JSONDecoder().decode(LedgerBook.self, from: data),
@@ -31,11 +31,6 @@ final class BookStore: ObservableObject {
         }
     }
 
-    static func defaultFileURL() -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("StrawMoneyBook2", isDirectory: true)
-            .appendingPathComponent("ledger.json")
-    }
 
     private func save() {
         do {
@@ -100,4 +95,11 @@ final class BookStore: ObservableObject {
     func balance(of account: Account) -> MinorAmount { book.balance(accountId: account.id) ?? account.openingMinor }
     func name(ofCategory id: String) -> String { book.categories.first { $0.id == id }?.name ?? "未分類" }
     func name(ofAccount id: String) -> String { book.accounts.first { $0.id == id }?.name ?? "" }
+}
+
+/// Kept outside the @MainActor class so it can serve as a default argument.
+func defaultLedgerFileURL() -> URL {
+    let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    return base.appendingPathComponent("StrawMoneyBook2", isDirectory: true)
+        .appendingPathComponent("ledger.json")
 }
