@@ -63,16 +63,19 @@ final class SMBImportTests: XCTestCase {
         _ = try book.importSMBBackup(try backup(), timeZone: TimeZone(identifier: "Asia/Taipei")!)
         let account = try XCTUnwrap(book.accounts.first)
         try book.addAdvance(id: "a", ledgerId: account.ledgerId, accountId: account.id, amountMinor: 3_000, day: "2026-04-01")
-        try book.createClaim(id: "c", ledgerId: account.ledgerId, title: "雜支", transactionIds: [],
-                             lines: [ClaimLine(title: "停車", amountMinor: 5_000)], day: "2026-04-02")
+        try book.saveTransaction(id: "park", ledgerId: account.ledgerId, kind: .expense, accountId: account.id,
+                                 categoryId: try XCTUnwrap(book.categories.first { $0.kind == .expense }).id,
+                                 amountMajor: 50, dayKey: "2026-04-02", extras: TransactionExtras(isReimbursable: true))
+        try book.createClaim(id: "c", ledgerId: account.ledgerId, title: "雜支", transactionIds: ["park"],
+                             day: "2026-04-02")
         try book.payClaim(id: "c", accountId: account.id, day: "2026-04-03", advanceIds: ["a"])
-        XCTAssertEqual(book.balance(accountId: account.id), 405_000)
+        XCTAssertEqual(book.balance(accountId: account.id), 400_000)
         XCTAssertEqual(book.advances?.first?.availableMinor, 0)
         XCTAssertThrowsError(try book.deleteAdvance(id: "a"))
         try book.deleteClaim(id: "c")
         XCTAssertEqual(book.advances?.first?.availableMinor, 3_000)
         try book.deleteAdvance(id: "a")
-        XCTAssertEqual(book.balance(accountId: account.id), 400_000)
+        XCTAssertEqual(book.balance(accountId: account.id), 395_000)
     }
 
     func testDeletingImportedRecordsRemovesTheirCashRows() throws {
