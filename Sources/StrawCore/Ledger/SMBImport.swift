@@ -326,13 +326,18 @@ extension LedgerBook {
             var ids: [String] = []
             var lines: [ClaimLine] = []
             var amounts: [String: MinorAmount] = [:]
-            for item in items[old] ?? [] {
+            var order: [String] = []
+            let created = (items[old] ?? []).enumerated()
+                .sorted { (smb.text($0.element, "created_at"), $0.offset) < (smb.text($1.element, "created_at"), $1.offset) }
+                .map(\.element)
+            for item in created {
                 let amount = smb.int(item, "amount_minor") ?? 0
                 let source = smb.text(item, "source_type")
                 let isIncome = smb.text(item, "entry_type") == "income"
                 let linked = smb.text(item, "transaction_id")
                 if source != "advance", !isIncome, let tx = transactionIds[linked] {
                     ids.append(tx)
+                    order.append(tx)
                     // Draft sheets follow the expense unless the amount was typed by hand.
                     if amount > 0, status != "draft" || smb.int(item, "amount_manual_override") == 1 { amounts[tx] = amount }
                 } else if amount > 0 {
@@ -343,6 +348,7 @@ extension LedgerBook {
                         amountMinor: amount, loanId: loan, isAdvance: source == "advance" ? true : nil,
                         isIncome: isIncome && source != "advance" ? true : nil,
                         categoryId: categoryIds[smb.text(item, "category_id")], dayKey: smb.day(item, "occurred_at")))
+                    order.append(lines[lines.count - 1].id)
                 } else { report.droppedClaimLines += 1 }
             }
             let paid: [ClaimPayment] = (claimPayments[old] ?? []).compactMap { p in
@@ -402,6 +408,7 @@ extension LedgerBook {
             sheet.payments = received.isEmpty ? nil : received
             sheet.lines = lines.isEmpty ? nil : lines
             sheet.amounts = amounts.isEmpty ? nil : amounts
+            if order != ids + lines.map(\.id) { sheet.order = order }
             sheet.counterparty = Self.cleanText(people[smb.text(row, "counterparty_id")])
             sheet.note = Self.cleanText(smb.text(row, "note"))
             sheet.updatedDay = smb.day(row, "updated_at")

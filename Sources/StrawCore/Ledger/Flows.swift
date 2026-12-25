@@ -34,11 +34,12 @@ extension LedgerBook {
         return Self.totals(netTransactions.filter { ids.contains($0.id) })
     }
 
-    /// `rows` must already have refunds taken off (`netTransactions`).
-    static func totals(_ rows: [Transaction]) -> PeriodSummary {
+    /// `rows` must already have refunds taken off (`netTransactions`). `countingAll` also adds entries
+    /// left out of the statistics (the calendar, as SMB's `CalendarPage.vue` does).
+    static func totals(_ rows: [Transaction], countingAll: Bool = false) -> PeriodSummary {
         var income: MinorAmount = 0
         var expense: MinorAmount = 0
-        for tx in rows where tx.kind.isFlow && tx.includeInAnalysis != false && !tx.isLoanEntry {
+        for tx in rows where tx.kind.isFlow && (countingAll || tx.includeInAnalysis != false && !tx.isLoanEntry) {
             let amount = tx.baseMinor
             if amount >= 0 {
                 income = saturatingAdd(income, amount)

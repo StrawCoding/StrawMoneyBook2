@@ -23,7 +23,11 @@ extension LedgerBook {
     }
 
     public func claimableMinor(_ tx: Transaction) -> MinorAmount {
-        reimbursement(tx.id)?.targetMinor ?? (tx.baseMinor == .min ? .max : abs(tx.baseMinor))
+        if let target = reimbursement(tx.id)?.targetMinor { return target }
+        guard tx.baseMinor != .min else { return .max }
+        // SMB `reimbursementOriginalMinor`: add-on fees in the note are not claimed back.
+        let addon = Int64((Double(AddonNote.deltaMinor(tx.note)) * (tx.rate ?? 1)).rounded())
+        return max(0, abs(tx.baseMinor) - addon)
     }
 
     /// Expenses that money received on a claim sheet has already reached, oldest item first.
@@ -31,12 +35,8 @@ extension LedgerBook {
         var ids = Set<String>()
         for sheet in claims ?? [] {
             if sheet.paidDay != nil { ids.formUnion(sheet.transactionIds); continue }
-            let paid = claimPaid(sheet)
-            var before: MinorAmount = 0
-            for id in sheet.transactionIds where paid > before {
-                ids.insert(id)
-                if let tx = transactions.first(where: { $0.id == id }) { before = saturatingAdd(before, claimAmount(sheet, tx)) }
-            }
+            guard claimPaid(sheet) > 0 else { continue }
+            ids.formUnion(claimItems(sheet).filter { $0.source == .reimbursement && $0.settledMinor > 0 }.map(\.id))
         }
         return ids
     }

@@ -34,13 +34,23 @@ extension LedgerBook {
             return groups
         }
 
+        _ = take("\\d{1,2}[:：]\\d{2}")
         var day = today
-        if let g = take("(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})"),
+        if let g = take("(\\d{4})年(\\d{1,2})月(\\d{1,2})(?:日|號)?"),
+           let d = CivilDate(dayKey: String(format: "%04d-%02d-%02d", Int(g[1]) ?? 0, Int(g[2]) ?? 0, Int(g[3]) ?? 0)) {
+            day = d
+        } else if let g = take("(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})"),
            let d = CivilDate(dayKey: String(format: "%04d-%02d-%02d", Int(g[1]) ?? 0, Int(g[2]) ?? 0, Int(g[3]) ?? 0)) {
             day = d
         } else if let g = take("(\\d{1,2})(?:月|/)(\\d{1,2})(?:日|號)?"),
                   let d = CivilDate(dayKey: String(format: "%04d-%02d-%02d", today.year, Int(g[1]) ?? 0, Int(g[2]) ?? 0)) {
             day = d
+        } else if take("大後天") != nil {
+            day = today.adding(days: 3)
+        } else if take("後天") != nil {
+            day = today.adding(days: 2)
+        } else if take("明天|明日") != nil {
+            day = today.adding(days: 1)
         } else if take("前天") != nil {
             day = today.adding(days: -2)
         } else if take("昨天|昨日|昨晚") != nil {
@@ -60,21 +70,17 @@ extension LedgerBook {
         }
         found.sort { $0.position < $1.position }
 
-        guard let regex = try? NSRegularExpression(pattern: "\\d[\\d,]*(?:\\.\\d+)?(?:\\s*[+*×÷-]\\s*\\d+(?:\\.\\d+)?)*"),
-              let match = regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).last,
-              let range = Range(match.range, in: text),
-              let value = AmountExpression.evaluate(AmountExpression.normalizeSource(
-                  String(text[range]).replacingOccurrences(of: ",", with: ""))),
-              value > 0, let minor = try? MoneyScale.minor(fromMajor: value), minor <= Self.maxAmountMinor
+        guard let amount = Self.amount(in: text), amount.value > 0,
+              let minor = try? MoneyScale.minor(fromMajor: amount.value), minor <= Self.maxAmountMinor
         else { return nil }
-        text.replaceSubrange(range, with: " ")
+        text.replaceSubrange(amount.range, with: " ")
 
         if found.count >= 2 && original.contains("轉") {
             return TextDraft(id: UUID().uuidString, kind: .transfer, amountMinor: minor, dayKey: day.description,
                              accountId: found[0].account.id, peerAccountId: found[1].account.id, categoryId: "", note: original)
         }
 
-        let kind: TransactionKind = ["收入", "薪水", "薪資", "獎金", "零用錢", "收到", "中獎"].contains { original.contains($0) }
+        let kind: TransactionKind = ["收入", "薪水", "薪資", "獎金", "零用錢", "收到", "中獎", "退款", "退費", "退稅", "退貨", "還我"].contains { original.contains($0) }
             ? .income : .expense
         let wanted: CategoryKind = kind == .income ? .income : .expense
         let usable = categories.filter { $0.ledgerId == ledgerId && $0.kind == wanted && !$0.isArchived }
@@ -114,6 +120,31 @@ extension LedgerBook {
         guard let accountId else { return nil }
         return TextDraft(id: UUID().uuidString, kind: kind, amountMinor: minor, dayKey: day.description,
                          accountId: accountId, peerAccountId: nil, categoryId: category.id, note: note)
+    }
+
+    /// The amount in a line: one written with a currency wins, counts such as "2杯" come last,
+    /// otherwise the last number. 百/千/萬/k/w scale the number before them (SMB `parseAmountMajor`).
+    private static func amount(in text: String) -> (value: Double, range: Range<String.Index>)? {
+        let operand = "\\d+(?:,\\d{3})*(?:\\.\\d+)?\\s*[百千萬万kKwW]?"
+        let pattern = "(\(operand)(?:\\s*[+*×÷-]\\s*\(operand))*)\\s*(元|塊|圓)?(\\s*[杯個份張本支瓶件次人顆包盒碗])?"
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let matches = regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        guard let best = matches.last(where: { $0.range(at: 2).location != NSNotFound })
+                ?? matches.last(where: { $0.range(at: 3).location == NSNotFound }) ?? matches.last,
+              let body = Range(best.range(at: 1), in: text), let whole = Range(best.range, in: text) else { return nil }
+        var source = String(text[body]).replacingOccurrences(of: ",", with: "")
+        let units: [(String, Double)] = [("百", 100), ("千", 1000), ("k", 1000), ("K", 1000),
+                                         ("萬", 10_000), ("万", 10_000), ("w", 10_000), ("W", 10_000)]
+        for (unit, scale) in units {
+            guard let scaled = try? NSRegularExpression(pattern: "(\\d+(?:\\.\\d+)?)\\s*\(unit)") else { continue }
+            while let hit = scaled.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)),
+                  let range = Range(hit.range, in: source), let number = Range(hit.range(at: 1), in: source),
+                  let value = Double(source[number]) {
+                source.replaceSubrange(range, with: String(format: "%.2f", value * scale))
+            }
+        }
+        guard let value = AmountExpression.evaluate(AmountExpression.normalizeSource(source)) else { return nil }
+        return (value, whole)
     }
 
     // MARK: - Batch operations

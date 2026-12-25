@@ -196,6 +196,8 @@ extension LedgerBook {
         for tx in netTransactions where tx.ledgerId == ledgerId && tx.kind == wanted
             && tx.includeInAnalysis != false && range.contains(tx.dayKey) {
             let magnitude = tx.baseMinor == .min ? .max : abs(tx.baseMinor)
+            // Fully refunded entries disappear, as in SMB.
+            guard magnitude > 0 else { continue }
             let old = sums[tx.categoryId] ?? (0, 0)
             sums[tx.categoryId] = (saturatingAdd(old.0, magnitude), old.1 + 1)
             total = saturatingAdd(total, magnitude)

@@ -207,7 +207,7 @@ extension LedgerBook {
             for row in history(accountId: accountId) {
                 guard let day = CivilDate(dayKey: row.transaction.dayKey) else { continue }
                 if day <= lastClose { atClose = saturatingAdd(atClose, row.changeMinor) }
-                else if day <= today && row.changeMinor > 0 { paid = saturatingAdd(paid, row.changeMinor) }
+                else if day <= today && row.changeMinor > 0 && row.transaction.refundSourceId == nil { paid = saturatingAdd(paid, row.changeMinor) }
             }
             statement = max(0, -max(atClose, -MinorAmount.max))
             remaining = CreditPeriod.remainingMinor(closingBalanceMinor: statement, paidMinor: paid)

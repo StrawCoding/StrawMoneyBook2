@@ -131,6 +131,37 @@ extension LedgerBook {
         removeTransaction(id: "pay-\(paymentId)")
         removeTransaction(id: "int-\(paymentId)")
         loans![i].payments.removeAll { $0.id == paymentId }
+        try resplitLoan(at: i)
+    }
+
+    /// SMB derives the remaining debt from the total repaid, so principal is refilled first after
+    /// a repayment disappears or two devices each added one.
+    mutating func resplitLoan(at i: Int) throws {
+        let loan = loans![i]
+        var principalLeft = loan.principalMinor
+        let ordered = loan.payments.enumerated().sorted { ($0.element.dayKey, $0.offset) < ($1.element.dayKey, $1.offset) }
+        for (index, payment) in ordered {
+            let principal = min(payment.amountMinor, principalLeft)
+            principalLeft -= principal
+            let interest = payment.amountMinor - principal
+            guard principal != payment.principalMinor else { continue }
+            loans![i].payments[index].principalMinor = principal
+            loans![i].payments[index].interestMinor = interest
+            let signed = try LoanPolicy.repaymentPrincipal(direction: loan.direction, componentMinor: Double(principal))
+            try upsertAdjust(id: "pay-\(payment.id)", ledgerId: loan.ledgerId, accountId: payment.accountId,
+                             signedMinor: signed, dayKey: payment.dayKey,
+                             note: "\(loan.isLend ? "收回" : "歸還") \(loan.counterparty)")
+            removeTransaction(id: "int-\(payment.id)")
+            if interest > 0 {
+                let category = ensureCategory(ledgerId: loan.ledgerId, name: "借貸利息",
+                                              kind: loan.isLend ? .income : .expense, icon: "fa-percent")
+                append(Transaction(id: "int-\(payment.id)", ledgerId: loan.ledgerId, accountId: payment.accountId,
+                                   categoryId: category, kind: loan.isLend ? .income : .expense,
+                                   amountMinor: loan.isLend ? interest : -interest, dayKey: payment.dayKey,
+                                   note: "借貸利息：\(loan.counterparty)",
+                                   includeInBudget: false, includeInAnalysis: false))
+            }
+        }
     }
 
     /// Changes the principal and/or the account the loan was booked into.

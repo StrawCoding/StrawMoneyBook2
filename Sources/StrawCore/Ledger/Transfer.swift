@@ -305,8 +305,12 @@ extension LedgerBook {
                 continue
             }
             let category = categoryIds[text(row, "category_id")] ?? ""
-            let kind: TransactionKind = type == "expense" && !category.isEmpty ? .expense
-                : type == "income" && !category.isEmpty ? .income : .adjust
+            // Entries typed by hand stay income or expense without a category; generated ones become adjustments.
+            let byHand = ["", "manual", "import", "recurring"].contains(text(row, "origin_type"))
+                && flag(row, "include_in_analysis") != false && links.transactions[text(row, "id")] == nil
+            let counts = !category.isEmpty || byHand
+            let kind: TransactionKind = type == "expense" && counts ? .expense
+                : type == "income" && counts ? .income : .adjust
             let newId = links.transactions[text(row, "id")] ?? UUID().uuidString
             transactionIds[text(row, "id")] = newId
             append(Transaction(
@@ -350,7 +354,9 @@ extension LedgerBook {
         // SMB links a refund to its source through `external_ref_id`.
         for row in rows("transactions") {
             let note = text(row, "note")
-            let isRefund = text(row, "origin_type") == "refund" || note.hasPrefix("退款：") || note.hasPrefix("退款:")
+            let categoryName = rows("categories").first { text($0, "id") == text(row, "category_id") }.map { text($0, "name") }
+            let isRefund = text(row, "origin_type") == "refund" || categoryName == "退款"
+                || note.hasPrefix("退款：") || note.hasPrefix("退款:")
             guard isRefund, let id = transactionIds[text(row, "id")],
                   let source = transactionIds[text(row, "external_ref_id")],
                   let i = transactions.firstIndex(where: { $0.id == id }) else { continue }

@@ -29,6 +29,7 @@ extension LedgerBook {
         var closes: [String: CivilDate] = [:]
         var paid = max(0, account.openingMinor)
         var first: CivilDate?
+        var refunded: [String: MinorAmount] = [:]
         for row in history(accountId: accountId) {
             guard let day = CivilDate(dayKey: row.transaction.dayKey), day <= today else { continue }
             let period = CreditPeriod.period(containing: day, closeDay: closeDay)
@@ -38,6 +39,8 @@ extension LedgerBook {
             ids[key, default: []].append(row.transaction.id)
             if row.changeMinor < 0 {
                 charged[key] = saturatingAdd(charged[key] ?? 0, -max(row.changeMinor, -MinorAmount.max))
+            } else if row.transaction.refundSourceId != nil {
+                refunded[key] = saturatingAdd(refunded[key] ?? 0, row.changeMinor)
             } else {
                 paid = saturatingAdd(paid, row.changeMinor)
             }
@@ -52,6 +55,13 @@ extension LedgerBook {
             closes[key] = close
             starts[key] = starts[key] ?? period.start
             charged[key] = saturatingAdd(charged[key] ?? 0, opening)
+        }
+
+        // A refund bigger than its period's charges is credit towards the others.
+        for (key, back) in refunded {
+            let used = min(back, charged[key] ?? 0)
+            charged[key] = (charged[key] ?? 0) - used
+            paid = saturatingAdd(paid, back - used)
         }
 
         let openClose = CreditPeriod.period(containing: today, closeDay: closeDay).closeDay

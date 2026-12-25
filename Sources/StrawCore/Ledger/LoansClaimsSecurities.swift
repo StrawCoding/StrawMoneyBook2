@@ -22,6 +22,8 @@ public struct ClaimSheet: Codable, Equatable, Identifiable {
     public var updatedDay: String? = nil
     /// 本次請款金額 where it differs from the expense's own claimable amount (transaction id → amount).
     public var amounts: [String: MinorAmount]? = nil
+    /// Item ids in the order receipts fill them, when an import differs from expenses-then-lines.
+    public var order: [String]? = nil
 }
 
 public struct ClaimLine: Codable, Equatable, Identifiable {
@@ -234,26 +236,25 @@ extension LedgerBook {
             defer { start = saturatingAdd(start, size) }
             return max(0, min(start + size, paid + value) - max(start, paid))
         }
-        let ids = Set(sheet.transactionIds)
-        var byId: [String: Transaction] = [:]
-        for tx in transactions where ids.contains(tx.id) { byId[tx.id] = tx }
-        var expense: MinorAmount = 0
         // SMB offsets advances against imported expenses only; manual lines are always cash.
+        var expense: MinorAmount = 0
         var manual: MinorAmount = 0
-        for txId in sheet.transactionIds { if let tx = byId[txId] { expense += share(claimAmount(sheet, tx)) } }
+        let lines = Dictionary((sheet.lines ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var loanPayments: [String: String] = [:]
         var created: [String] = []
-        for line in sheet.lines ?? [] {
-            let part = share(line.amountMinor)
+        for item in claimItems(sheet) {
+            let part = share(item.amountMinor)
             guard part > 0 else { continue }
-            if let loanId = line.loanId {
+            if item.source == .reimbursement {
+                expense += part
+            } else if let line = lines[item.id], let loanId = line.loanId {
                 let payment = "claim-\(paymentId)-\(line.id)"
                 try copy.repayLoan(loanId: loanId, amountMinor: part, dayKey: day, accountId: accountId, id: payment)
                 loanPayments[payment] = loanId
-            } else if line.isAdvance == true {
-                let advance = "\(paymentId)-\(line.id)"
+            } else if item.source == .advance {
+                let advance = "\(paymentId)-\(item.id)"
                 try copy.addAdvance(id: advance, ledgerId: sheet.ledgerId, accountId: accountId, amountMinor: part,
-                                    day: day, note: line.title)
+                                    day: day, note: item.title)
                 created.append(advance)
             } else {
                 manual += part

@@ -254,9 +254,9 @@ struct EntryView: View {
         for row in addonRows where kind != .transfer {
             guard let minor = positiveMinor(row.amount) else { return nil }
             total += (row.isMinus ? -1 : 1) * Double(minor) / 100
-            parts.append("\(row.name) \(row.isMinus ? "-" : "+")\(MoneyFormat.text(minor))")
+            parts.append("\(row.name)\(row.isMinus ? "-" : "+")\(editableAmount(minor))")
         }
-        return (total, parts.joined(separator: T("、")))
+        return (total, parts.joined(separator: "、"))
     }
 
     private func press(_ key: String) {
@@ -311,7 +311,7 @@ struct EntryView: View {
         var details = extras
         details.time = DayKeys.time(for: date)
         if !addonText.isEmpty {
-            let line = T("附加項目：\(addonText)")
+            let line = AddonNote.prefix + addonText
             details.note = details.note.isEmpty ? line : details.note + "\n" + line
         }
         let ok = store.saveTransaction(

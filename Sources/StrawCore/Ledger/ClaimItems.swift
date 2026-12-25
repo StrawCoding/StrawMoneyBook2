@@ -38,6 +38,12 @@ extension LedgerBook {
                                    categoryId: line.categoryId, dayKey: line.dayKey ?? sheet.createdDay,
                                    amountMinor: line.amountMinor, settledMinor: 0, note: ""))
         }
+        if let order = sheet.order {
+            let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+            items = items.enumerated()
+                .sorted { (rank[$0.element.id] ?? order.count, $0.offset) < (rank[$1.element.id] ?? order.count, $1.offset) }
+                .map(\.element)
+        }
         var paid = claimPaid(sheet)
         for i in items.indices {
             items[i].settledMinor = max(0, min(paid, items[i].amountMinor))

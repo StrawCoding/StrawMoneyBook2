@@ -13,10 +13,39 @@ public enum LedgerSync {
             let value: String?
             if mine == old { value = theirs }
             else if theirs == old { value = mine }
-            else { value = theirs ?? mine }
+            else if let mine, let theirs, key.hasPrefix("loan:") {
+                value = union(old, mine, theirs, list: "payments") ?? theirs
+            } else if let mine, let theirs, key.hasPrefix("holding:") {
+                value = union(old, mine, theirs, list: "trades") ?? theirs
+            } else { value = theirs ?? mine }
             result[key] = value
         }
         return result
+    }
+
+    /// Both devices changed a loan or holding: keep the remote fields and every record either side
+    /// added (SMB syncs repayments and trades as rows of their own).
+    private static func union(_ base: String?, _ mine: String, _ theirs: String, list: String) -> String? {
+        func object(_ text: String?) -> [String: Any]? {
+            text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        }
+        func rows(_ value: [String: Any]?) -> [[String: Any]] { value?[list] as? [[String: Any]] ?? [] }
+        func ids(_ value: [String: Any]?) -> Set<String> { Set(rows(value).compactMap { $0["id"] as? String }) }
+        guard let local = object(mine), var remote = object(theirs) else { return nil }
+        let old = object(base)
+        let before = ids(old), here = ids(local), there = ids(remote)
+        var merged = rows(remote).filter { row in
+            guard let id = row["id"] as? String else { return true }
+            return !before.contains(id) || here.contains(id)
+        }
+        merged += rows(local).filter { row in
+            guard let id = row["id"] as? String else { return false }
+            return !there.contains(id) && !before.contains(id)
+        }
+        remote[list] = merged
+        guard let data = try? JSONSerialization.data(withJSONObject: remote, options: [.sortedKeys, .withoutEscapingSlashes])
+        else { return nil }
+        return String(decoding: data, as: UTF8.self)
     }
 }
 
@@ -99,6 +128,9 @@ extension LedgerBook {
             var all = rates ?? [:]
             all[code] = rate
             rates = all
+        }
+        for index in (loans ?? []).indices where loans![index].ledgerId == ledgerId {
+            try? resplitLoan(at: index)
         }
     }
 }
