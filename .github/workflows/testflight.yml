@@ -1,11 +1,8 @@
 name: TestFlight
 
-# 手動觸發，或推送 ios-v* tag 時 Archive 並上傳到 App Store Connect（TestFlight）。
+# 手動觸發時 Archive 並上傳到 App Store Connect（TestFlight），並建立 GitHub Release v<版本>（附簽名 IPA）。
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - "ios-v*"
 
 jobs:
   upload:
@@ -25,6 +22,21 @@ jobs:
       BUNDLE_ID: com.strawcoding.strawmoneybook2
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check version is new and release notes match
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(grep -m1 'CFBundleShortVersionString' project.yml | sed -E 's/.*"([^"]+)".*/\1/')"
+          if gh release view "v${VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release v${VERSION} already exists. Bump CFBundleShortVersionString in project.yml (SMB convention: every release has a new version)."
+            exit 1
+          fi
+          TOP="$(awk '/^## v/{ print; exit }' release-notes.pending.md)"
+          if [ "$TOP" != "## v${VERSION}" ]; then
+            echo "::error::Top section of release-notes.pending.md is '$TOP', expected '## v${VERSION}'."
+            exit 1
+          fi
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -93,7 +105,7 @@ jobs:
           VERSION="$(grep -m1 -A0 'CFBundleShortVersionString' project.yml | sed -E 's/.*"([^"]+)".*/\1/')"
           BUILD="${{ github.run_number }}"
           IPA_SRC="$RUNNER_TEMP/export/StrawMoneyBook2.ipa"
-          IPA_OUT="$RUNNER_TEMP/StrawMoneyBook2-${VERSION}-signed.ipa"
+          IPA_OUT="$RUNNER_TEMP/StrawMoneyBook2-${VERSION}.ipa"
           cp "$IPA_SRC" "$IPA_OUT"
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "APP_BUILD=$BUILD" >> "$GITHUB_ENV"
@@ -103,13 +115,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="ios-v${APP_VERSION}-b${APP_BUILD}"
-          # Notes = newest "## " section of RELEASE_NOTES.md
-          awk '/^## /{ if (n++) exit } n' RELEASE_NOTES.md > "$RUNNER_TEMP/notes.md"
+          TAG="v${APP_VERSION}"
+          # Notes = newest "## v" section of release-notes.pending.md (SMB convention: version tag, one release per version)
+          awk '/^## v/{ if (n++) exit } n' release-notes.pending.md > "$RUNNER_TEMP/notes.md"
           gh release create "$TAG" "$IPA_OUT" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "StrawMoneyBook2 ${APP_VERSION} (build ${APP_BUILD})" \
+            --title "StrawMoneyBook2 ${APP_VERSION}" \
             --notes-file "$RUNNER_TEMP/notes.md"
 
       - name: Upload to App Store Connect (TestFlight)

@@ -1,9 +1,8 @@
-# 版本紀錄
+# Pending Release Notes
 
-每次 iOS 上傳（TestFlight）都要在這裡新增一個區塊。TestFlight workflow 會把最上面的區塊當成 GitHub Release 的內容。
+---
 
 ## v0.1.0
-
 - 首次 TestFlight 版本（P0）。
 - 帳本、帳戶、分類、新增交易（金額支援四則運算）、首頁月摘要與交易流。
 - 設定：依發薪日劃分預算期間。
