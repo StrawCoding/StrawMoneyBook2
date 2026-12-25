@@ -97,6 +97,9 @@ struct AccountDetailView: View {
                 Card {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
+                            if tx.kind != .transfer && !tx.categoryId.isEmpty {
+                                Image(systemName: store.icon(ofCategory: tx.categoryId)).frame(width: 24)
+                            }
                             Text(store.title(of: tx))
                                 .foregroundColor(theme.text)
                             Text([tx.dayKey, tx.time, tx.note.isEmpty ? nil : tx.note].compactMap { $0 }.joined(separator: "  "))

@@ -69,6 +69,7 @@ struct ClaimsView: View {
         } label: {
             HStack {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                Image(systemName: store.icon(ofCategory: tx.categoryId)).frame(width: 24)
                 Text(label).foregroundColor(.primary)
                 Spacer()
                 Text(MoneyFormat.text(tx.amountMinor)).foregroundColor(.primary)

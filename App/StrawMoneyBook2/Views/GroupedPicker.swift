@@ -50,15 +50,15 @@ struct GroupedPicker: View {
 
     @State private var showing = false
 
-    private var selectedName: String {
-        groups.flatMap(\.options).first { $0.id == selection }?.name ?? emptyLabel
-    }
+    private var selected: PickOption? { groups.flatMap(\.options).first { $0.id == selection } }
+    private var selectedName: String { selected?.name ?? emptyLabel }
 
     var body: some View {
         Button { showing = true } label: {
             HStack {
                 Text(title).foregroundColor(.secondary)
                 Spacer()
+                if let icon = selected?.icon { Image(systemName: icon).foregroundColor(.primary) }
                 Text(selectedName).foregroundColor(.primary)
                 Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundColor(.secondary)
             }

@@ -103,7 +103,10 @@ struct RulesView: View {
             }
             Section("規則（左滑刪除）") {
                 ForEach(store.rules) { rule in
-                    Text("\(rule.keyword) → \(store.name(ofCategory: rule.categoryId))")
+                    HStack {
+                        Text("\(rule.keyword) →")
+                        Label(store.name(ofCategory: rule.categoryId), systemImage: store.icon(ofCategory: rule.categoryId))
+                    }
                 }
                 .onDelete { offsets in offsets.map { store.rules[$0].id }.forEach { store.deleteRule(id: $0) } }
             }
@@ -141,6 +144,7 @@ struct PoolForm: View {
                         if picked.contains(category.id) { picked.remove(category.id) } else { picked.insert(category.id) }
                     } label: {
                         HStack {
+                            Image(systemName: category.icon ?? "tag.fill").frame(width: 24)
                             Text(category.name).foregroundColor(.primary)
                             Spacer()
                             if picked.contains(category.id) { Image(systemName: "checkmark") }

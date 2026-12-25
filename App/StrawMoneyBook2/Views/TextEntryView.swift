@@ -28,7 +28,11 @@ struct TextEntryView: View {
                         ForEach(drafts) { draft in
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack {
-                                    Text(title(draft))
+                                    if draft.kind == .transfer {
+                                        Text(title(draft))
+                                    } else {
+                                        Label(title(draft), systemImage: store.icon(ofCategory: draft.categoryId))
+                                    }
                                     Spacer()
                                     Text(MoneyFormat.text(draft.amountMinor))
                                 }

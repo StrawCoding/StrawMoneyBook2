@@ -73,7 +73,9 @@ struct SearchView: View {
                             ForEach(categoryGroups(store.categories(kind: .expense) + store.categories(kind: .income))) { group in
                                 Section(group.title) {
                                     ForEach(group.options) { category in
-                                        Button(category.name) { finish(store.recategorize(selected, to: category.id)) }
+                                        Button { finish(store.recategorize(selected, to: category.id)) } label: {
+                                            Label(category.name, systemImage: category.icon ?? "tag.fill")
+                                        }
                                     }
                                 }
                             }

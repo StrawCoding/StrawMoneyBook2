@@ -17,6 +17,7 @@ struct SubscriptionsView: View {
                 ForEach(store.subscriptions) { sub in
                     Button { editing = sub } label: {
                         HStack {
+                            Image(systemName: store.icon(ofCategory: sub.categoryId)).frame(width: 24)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(sub.name).foregroundColor(.primary)
                                 Text(sub.rule.paused ? "已暫停"
