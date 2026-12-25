@@ -387,8 +387,8 @@ final class BookStore: ObservableObject {
         book.breakdown(ledgerId: activeLedgerId, kind: kind, range: range)
     }
 
-    var activeAccounts: [Account] { book.accounts(ledgerId: activeLedgerId).filter { !$0.isArchived } }
-    var archivedAccounts: [Account] { book.accounts(ledgerId: activeLedgerId).filter { $0.isArchived } }
+    var activeAccounts: [Account] { book.orderedAccounts(ledgerId: activeLedgerId).filter { !$0.isArchived } }
+    var archivedAccounts: [Account] { book.accounts(ledgerId: activeLedgerId).filter { $0.isArchived && $0.deleted != true } }
     var assetSummary: AssetSummary { book.assetSummary(ledgerId: activeLedgerId) }
     func categories(kind: CategoryKind) -> [LedgerCategory] {
         book.categories(ledgerId: activeLedgerId, kind: kind).filter { !$0.isArchived }

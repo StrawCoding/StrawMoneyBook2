@@ -212,6 +212,7 @@ struct AccountManagementView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var adding = false
     @State private var renaming: String?
+    @State private var deleting: Account?
 
     var body: some View {
         NavigationView {
@@ -227,10 +228,16 @@ struct AccountManagementView: View {
                             }
                     }
                 }
-                let names = Array(Set(store.activeAccounts.compactMap(\.group))).sorted()
+                let names = groupNames
                 if !names.isEmpty {
-                    Section(T("群組名稱（點一下改名）")) {
+                    Section(T("群組順序與名稱（點一下改名，按「編輯」拖曳排序）")) {
                         ForEach(names, id: \.self) { name in Button(name) { renaming = name } }
+                            .onMove { from, to in
+                                var order = names
+                                order.move(fromOffsets: from, toOffset: to)
+                                let ledgerId = store.activeLedgerId
+                                store.run { $0.setAccountGroupOrder(ledgerId: ledgerId, order) }
+                            }
                     }
                 }
                 if !store.archivedAccounts.isEmpty {
@@ -247,6 +254,7 @@ struct AccountManagementView: View {
                 }
             }
             .sheet(isPresented: $adding) { AccountForm(account: nil) }
+            .modifier(DeleteAccountDialog(account: $deleting))
             .sheet(isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 GroupRenameForm(old: renaming ?? "")
             }
@@ -254,8 +262,15 @@ struct AccountManagementView: View {
         .navigationViewStyle(.stack)
     }
 
+    /// Groups in the order the screens show them.
+    private var groupNames: [String] {
+        var seen = Set<String>()
+        return store.activeAccounts.compactMap(\.group).filter { seen.insert($0).inserted }
+    }
+
     private func link(_ account: Account) -> some View {
         NavigationLink(destination: AccountDetailView(accountId: account.id)) { AccountRow(account: account) }
+            .swipeActions { Button(T("刪除"), role: .destructive) { deleting = account } }
     }
 }
 
@@ -271,5 +286,35 @@ struct GroupRenameForm: View {
         }) {
             TextField(T("群組名稱"), text: $name).onAppear { if name.isEmpty { name = old } }
         }
+    }
+}
+
+/// Confirms deleting an account and says what happens to its records.
+struct DeleteAccountDialog: ViewModifier {
+    @Binding var account: Account?
+    var done: () -> Void = {}
+
+    @EnvironmentObject private var store: BookStore
+    @State private var failure: String?
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog(message, isPresented: Binding(get: { account != nil }, set: { if !$0 { account = nil } }),
+                                titleVisibility: .visible) {
+                Button(T("刪除帳戶"), role: .destructive) {
+                    guard let id = account?.id else { return }
+                    if let error = store.formResult(store.run { try $0.deleteAccount(id: id) }) { failure = error }
+                    else { done() }
+                }
+            }
+            .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+                Button(T("好"), role: .cancel) {}
+            }
+    }
+
+    private var message: String {
+        guard let account else { return "" }
+        if !store.book.accountHasHistory(account.id) { return T("刪除「\(account.name)」？") }
+        return T("刪除「\(account.name)」？它有交易紀錄：帳戶會從清單和資產中移除（目前餘額 \(store.money(store.balance(of: account), accountId: account.id))），歷史交易保留。無法復原。")
     }
 }

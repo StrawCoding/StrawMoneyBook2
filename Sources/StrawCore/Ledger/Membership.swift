@@ -32,7 +32,7 @@ extension LedgerBook {
         switch feature {
         case .ledger: return ledgers.count
         // Savings jars have their own limit.
-        case .account: return accounts(ledgerId: ledgerId).filter { !jarIds.contains($0.id) }.count
+        case .account: return accounts(ledgerId: ledgerId).filter { !jarIds.contains($0.id) && $0.deleted != true }.count
         case .savingsJar: return (jars ?? []).filter { $0.ledgerId == ledgerId }.count
         case .loan: return (loans ?? []).filter { $0.ledgerId == ledgerId }.count
         case .reimbursement:

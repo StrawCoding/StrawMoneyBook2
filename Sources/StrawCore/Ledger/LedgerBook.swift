@@ -42,6 +42,7 @@ public struct Ledger: Codable, Equatable, Identifiable {
     public var name: String
     /// nil = calendar-month budget period; 1...31 = pay-cycle period starting on that day.
     public var payDay: Int?
+    public var accountGroupOrder: [String]? = nil
 
     public init(id: String, name: String, payDay: Int? = nil) {
         self.id = id
@@ -65,6 +66,8 @@ public struct Account: Codable, Equatable, Identifiable {
     public var closeDay: Int? = nil
     public var dueDay: Int? = nil
     public var archived: Bool? = nil
+    /// Deleted by the user but still named by old entries.
+    public var deleted: Bool? = nil
     /// ISO currency code; nil means TWD.
     public var currency: String? = nil
     /// SF Symbol name; nil uses the default for the account kind.

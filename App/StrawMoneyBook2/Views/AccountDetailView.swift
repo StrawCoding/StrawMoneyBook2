@@ -10,6 +10,8 @@ struct AccountDetailView: View {
     @State private var editingAccount = false
     @State private var editing: StrawCore.Transaction?
     @State private var confirmingArchive = false
+    @State private var deleting: Account?
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let account = store.book.accounts.first { $0.id == accountId }
@@ -26,6 +28,7 @@ struct AccountDetailView: View {
                         } else {
                             Button(T("封存帳戶"), role: .destructive) { confirmingArchive = true }
                         }
+                        Button(T("刪除帳戶"), role: .destructive) { deleting = account }
                     }
                 }
                 .padding(16)
@@ -40,6 +43,7 @@ struct AccountDetailView: View {
         }
         .sheet(isPresented: $editingAccount) { AccountForm(account: account) }
         .sheet(item: $editing) { EntryView(editing: $0) }
+        .modifier(DeleteAccountDialog(account: $deleting) { dismiss() })
         .confirmationDialog(T("封存這個帳戶？交易紀錄會保留。"), isPresented: $confirmingArchive, titleVisibility: .visible) {
             Button(T("封存帳戶"), role: .destructive) { store.setArchived(true, accountId: accountId) }
         }

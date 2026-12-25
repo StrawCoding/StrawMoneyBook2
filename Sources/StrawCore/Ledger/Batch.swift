@@ -55,6 +55,9 @@ extension LedgerBook {
         for i in accounts.indices where accounts[i].ledgerId == ledgerId && accounts[i].group == old {
             accounts[i].group = name
         }
+        if let i = ledgers.firstIndex(where: { $0.id == ledgerId }) {
+            ledgers[i].accountGroupOrder = ledgers[i].accountGroupOrder?.map { $0 == old ? name : $0 }
+        }
     }
 
     /// SMB `isClaimDraftEditable`: anything not rejected or fully paid, never below what was received.

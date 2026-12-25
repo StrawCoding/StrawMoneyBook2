@@ -119,7 +119,7 @@ extension LedgerBook {
             return row[i].trimmingCharacters(in: .whitespaces)
         }
         func account(_ name: String) throws -> String {
-            if let found = accounts.first(where: { $0.ledgerId == ledgerId && $0.name == name }) { return found.id }
+            if let found = accounts.first(where: { $0.ledgerId == ledgerId && $0.name == name && $0.deleted != true }) { return found.id }
             report.accounts += 1
             return try addAccount(ledgerId: ledgerId, name: name).id
         }

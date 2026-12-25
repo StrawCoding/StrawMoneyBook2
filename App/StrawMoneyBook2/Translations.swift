@@ -841,4 +841,13 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 金額（空白＝全部）|Amount (blank = all)|金額（空欄＝全額）
 預覽|Preview|プレビュー
 額度池詳情|Pool details|共有枠の詳細
+群組順序與名稱（點一下改名，按「編輯」拖曳排序）|Group order and names (tap to rename, Edit to drag)|グループの順番と名前（タップで変更、「編集」で並べ替え）
+刪除帳戶|Delete account|口座を削除
+刪除「{0}」？|Delete {0}?|「{0}」を削除しますか？
+刪除「{0}」？它有交易紀錄：帳戶會從清單和資產中移除（目前餘額 {1}），歷史交易保留。無法復原。|Delete {0}? It has history: the account leaves lists and assets (balance {1}); past entries stay. This cannot be undone.|「{0}」を削除しますか？取引履歴があります。口座は一覧と資産から外れ（残高 {1}）、過去の取引は残ります。元に戻せません。
+存錢罐請到存錢筒頁面刪除|Delete savings jars from the Savings jars page|貯金箱は貯金箱の画面で削除してください
+有訂閱使用這個帳戶，請先修改或刪除訂閱|A subscription uses this account. Change or delete it first.|この口座を使うサブスクがあります。先に変更か削除してください
+有自動存錢從這個帳戶扣款，請先修改|An auto-save takes money from this account. Change it first.|この口座から自動積立しています。先に変更してください
+有結餘自動轉帳使用這個帳戶，請先修改|A leftover auto-transfer uses this account. Change it first.|この口座を使う残額の自動振替があります。先に変更してください
+這個帳戶還有排程中的交割，請先處理|This account has scheduled settlements. Handle them first.|この口座には予定の受渡があります。先に処理してください
 """#
