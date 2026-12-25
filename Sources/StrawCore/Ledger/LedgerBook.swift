@@ -388,6 +388,9 @@ public struct LedgerBook: Codable, Equatable {
         try requireLedger(ledgerId)
         _ = try requireAccount(accountId, ledgerId: ledgerId)
         guard kind != .adjust else { throw StrawCoreError("此類交易由借貸、請款或證券產生") }
+        if kind != .transfer && (jars ?? []).contains(where: { $0.id == accountId }) {
+            throw StrawCoreError("存錢罐僅支援存入與提取，請使用轉帳")
+        }
         var peer: String?
         var usedCategory = ""
         if kind == .transfer {

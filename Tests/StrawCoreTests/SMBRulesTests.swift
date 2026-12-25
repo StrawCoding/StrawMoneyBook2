@@ -22,6 +22,15 @@ final class SMBRulesTests: XCTestCase {
         XCTAssertEqual(b.balance(accountId: "A"), 0)
     }
 
+    func testJarAcceptsOnlyTransfers() throws {
+        var (b, food) = try book()
+        try b.saveJar(SavingsJar(id: "J", ledgerId: "L"), name: "旅遊")
+        XCTAssertThrowsError(try b.saveTransaction(id: "t", ledgerId: "L", kind: .expense, accountId: "J",
+            categoryId: food, amountMajor: 1, dayKey: "2027-03-01"))
+        XCTAssertNoThrow(try b.saveTransaction(id: "u", ledgerId: "L", kind: .transfer, accountId: "A",
+            peerAccountId: "J", amountMajor: 1, dayKey: "2027-03-01"))
+    }
+
     func testPartialClaimPayment() throws {
         var (b, food) = try book()
         try b.saveTransaction(id: "t", ledgerId: "L", kind: .expense, accountId: "A", categoryId: food,

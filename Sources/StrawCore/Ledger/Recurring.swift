@@ -127,6 +127,11 @@ extension LedgerBook {
                   accounts.contains(where: { $0.id == source && $0.ledgerId == jar.ledgerId }) else {
                 throw LedgerBookError.notFound("轉出帳戶")
             }
+            if (jars ?? []).contains(where: { $0.id == source }) { throw StrawCoreError("自動存錢來源帳戶不可為存錢罐") }
+            let currency = accounts.first { $0.id == jar.id }?.currencyCode ?? Self.baseCurrency
+            guard accounts.first(where: { $0.id == source })?.currencyCode == currency else {
+                throw StrawCoreError("自動存錢來源帳戶需與存錢罐幣別相同")
+            }
             try validate(amount: jar.autoAmountMinor ?? 0)
             try validate(rule: rule)
         }
