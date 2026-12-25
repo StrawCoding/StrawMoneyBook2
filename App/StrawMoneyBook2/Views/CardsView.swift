@@ -67,6 +67,10 @@ struct CardsView: View {
                     } else {
                         Text("在帳戶詳情設定結帳日後顯示帳單").font(.caption).foregroundColor(theme.muted)
                     }
+                    if status.statementCloseDay != nil {
+                        NavigationLink("帳單紀錄", destination: CardStatementsView(accountId: account.id))
+                            .foregroundColor(theme.primary)
+                    }
                     Button("繳款") { repaying = account }.foregroundColor(theme.primary)
                 }
             }
@@ -80,5 +84,41 @@ struct CardsView: View {
             Text(value).foregroundColor(theme.text)
         }
         .font(.subheadline)
+    }
+}
+
+/// Every billing period with what is still unpaid; repayments settle the oldest first.
+struct CardStatementsView: View {
+    let accountId: String
+    @EnvironmentObject private var store: BookStore
+
+    var body: some View {
+        List(store.book.cardStatements(accountId: accountId, today: store.today)) { statement in
+            Section {
+                line("本期消費", MoneyFormat.text(statement.chargedMinor))
+                line("尚未繳清", MoneyFormat.text(statement.remainingMinor))
+                if let due = statement.dueDay {
+                    line(statement.isOverdue(today: store.today) ? "已逾期，繳款日" : "繳款日", due.description)
+                }
+                let ids = Set(statement.transactionIds)
+                DisclosureGroup("明細 \(ids.count) 筆") {
+                    ForEach(store.book.history(accountId: accountId).filter { ids.contains($0.transaction.id) },
+                            id: \.transaction.id) { row in
+                        line("\(row.transaction.dayKey) \(store.title(of: row.transaction))", MoneyFormat.text(row.changeMinor))
+                    }
+                }
+            } header: {
+                Text("\(statement.start.description) 至 \(statement.closeDay.description)\(statement.isOpen ? "（未出帳）" : "")")
+            }
+        }
+        .navigationTitle("帳單紀錄")
+    }
+
+    private func line(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(value).foregroundColor(.secondary)
+        }
     }
 }
