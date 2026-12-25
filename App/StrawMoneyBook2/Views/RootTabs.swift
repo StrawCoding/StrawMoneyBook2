@@ -24,7 +24,10 @@ struct FeaturesView: View {
     @State private var showingBudget = false
     @State private var showingCalendar = false
     @State private var showingSearch = false
-    private let missing = ["信用卡", "訂閱", "借貸", "報銷", "請款單", "存錢筒", "證券", "AI 記帳", "電子發票"]
+    @State private var showingCards = false
+    @State private var showingSubscriptions = false
+    @State private var showingJars = false
+    private let missing = ["借貸", "報銷", "請款單", "證券", "AI 記帳", "電子發票"]
 
     var body: some View {
         NavigationView {
@@ -36,6 +39,14 @@ struct FeaturesView: View {
                         .sheet(isPresented: $showingCalendar) { CalendarView() }
                     Button { showingSearch = true } label: { Label("搜尋交易", systemImage: "magnifyingglass") }
                         .sheet(isPresented: $showingSearch) { SearchView() }
+                }
+                Section {
+                    Button { showingCards = true } label: { Label("信用卡", systemImage: "creditcard.fill") }
+                        .sheet(isPresented: $showingCards) { CardsView() }
+                    Button { showingSubscriptions = true } label: { Label("訂閱追蹤", systemImage: "repeat") }
+                        .sheet(isPresented: $showingSubscriptions) { SubscriptionsView() }
+                    Button { showingJars = true } label: { Label("存錢筒", systemImage: "archivebox.fill") }
+                        .sheet(isPresented: $showingJars) { JarsView() }
                 }
                 Section("尚未移植") {
                     ForEach(missing, id: \.self) { Text($0).foregroundColor(.secondary) }

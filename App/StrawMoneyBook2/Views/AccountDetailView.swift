@@ -120,6 +120,7 @@ struct AccountDetailView: View {
 /// 新增或編輯帳戶。
 struct AccountForm: View {
     let account: Account?
+    var initialKind: AccountKind = .cash
 
     @EnvironmentObject private var store: BookStore
     @Environment(\.dismiss) private var dismiss
@@ -181,7 +182,7 @@ struct AccountForm: View {
     private func load() {
         guard !loaded else { return }
         loaded = true
-        guard let account else { return }
+        guard let account else { profile.kind = initialKind; return }
         profile = account.profile
         opening = String(format: "%.2f", Double(profile.openingMinor) / 100)
         limit = profile.creditLimitMinor.map { String(format: "%.2f", Double($0) / 100) } ?? ""

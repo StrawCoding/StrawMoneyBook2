@@ -95,7 +95,7 @@ struct AccountsView: View {
     private var drillList: some View {
         Card {
             VStack(spacing: 12) {
-                ForEach(["借出", "借入", "證券", "信用卡帳單"], id: \.self) { item in
+                ForEach(["借出", "借入", "證券"], id: \.self) { item in
                     HStack {
                         Text(item).foregroundColor(theme.text)
                         Spacer()

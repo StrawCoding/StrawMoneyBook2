@@ -55,3 +55,6 @@ enum DayKeys {
         return "\(range.start.year) 年 \(range.start.month) 月"
     }
 }
+
+/// Combine also declares `Subscription`.
+typealias Subscription = StrawCore.Subscription

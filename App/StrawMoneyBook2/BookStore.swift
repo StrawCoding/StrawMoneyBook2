@@ -19,6 +19,7 @@ final class BookStore: ObservableObject {
     init(fileURL: URL = defaultLedgerFileURL()) {
         self.fileURL = fileURL
         today = BookStore.civilDate(Date())
+        defer { runDue() }
         do {
             if let loaded = try LedgerFile.load(from: fileURL), let first = loaded.ledgers.first {
                 book = loaded
@@ -88,13 +89,47 @@ final class BookStore: ObservableObject {
     func refreshToday() {
         let now = BookStore.civilDate(Date())
         if now != today { today = now }
+        runDue()
     }
 
     private static func civilDate(_ date: Date) -> CivilDate {
         CivilDate(dayKey: DayKeys.key(for: date)) ?? CivilDate(year: 1970, month: 1, day: 1)
     }
 
+    /// Records due subscriptions and automatic deposits; saves only when something changed.
+    private func runDue() {
+        guard loadFailure == nil else { return }
+        var copy = book
+        copy.runDue(today: today)
+        guard copy != book else { return }
+        do {
+            try LedgerFile.save(copy, to: fileURL)
+            book = copy
+        } catch {
+            lastError = "儲存失敗：\(error.localizedDescription)"
+        }
+    }
+
     // MARK: - Commands used by views
+
+    @discardableResult
+    func saveSubscription(_ sub: Subscription) -> Bool {
+        let ok = mutate { try $0.saveSubscription(sub) }
+        if ok { runDue() }
+        return ok
+    }
+
+    @discardableResult
+    func deleteSubscription(id: String) -> Bool {
+        mutate { $0.deleteSubscription(id: id) }
+    }
+
+    @discardableResult
+    func saveJar(_ jar: SavingsJar, name: String) -> Bool {
+        let ok = mutate { try $0.saveJar(jar, name: name) }
+        if ok { runDue() }
+        return ok
+    }
 
     @discardableResult
     func addAccount(name: String) -> Bool {
@@ -176,6 +211,14 @@ final class BookStore: ObservableObject {
     }
 
     // MARK: - Queries used by views
+
+    var subscriptions: [Subscription] { (book.subscriptions ?? []).filter { $0.ledgerId == activeLedgerId } }
+    var jars: [SavingsJar] {
+        let active = Set(activeAccounts.map(\.id))
+        return (book.jars ?? []).filter { $0.ledgerId == activeLedgerId && active.contains($0.id) }
+    }
+    func balance(ofAccountId id: String) -> MinorAmount { book.balance(accountId: id) ?? 0 }
+    func cardStatus(_ accountId: String) -> CardStatus? { book.cardStatus(accountId: accountId, today: today) }
 
     func budgetPeriod(containing day: CivilDate) -> (key: String, range: DayRange) {
         (LedgerBook.periodKey(containing: day, payDay: activePayDay),
