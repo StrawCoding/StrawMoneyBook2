@@ -231,15 +231,21 @@ struct SheetForm<Content: View>: View {
     let title: String
     /// Returns an error message, or nil when saved.
     let save: () -> String?
-    @ViewBuilder let content: () -> Content
+    let content: Content
 
     @Environment(\.dismiss) private var dismiss
     @State private var formError: String?
 
+    init(title: String, save: @escaping () -> String?, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.save = save
+        self.content = content()
+    }
+
     var body: some View {
         NavigationView {
             Form {
-                content()
+                content
                 if let formError { Text(formError).foregroundColor(.red) }
             }
             .navigationTitle(title)

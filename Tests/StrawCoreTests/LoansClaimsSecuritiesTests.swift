@@ -61,7 +61,7 @@ final class LoansClaimsSecuritiesTests: XCTestCase {
         XCTAssertEqual(b.balance(accountId: "A"), 1_000_000)
         XCTAssertEqual(b.unreimbursedMinor(ledgerId: "L"), 0)
         XCTAssertThrowsError(try b.payClaim(id: "s", accountId: "A", day: "2027-04-05"))
-        b.deleteClaim(id: "s")
+        try b.deleteClaim(id: "s")
         XCTAssertEqual(b.balance(accountId: "A"), 970_000)
     }
 

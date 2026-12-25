@@ -19,6 +19,7 @@ struct StrawMoneyBook2App: App {
         defaults.removeObject(forKey: "remote.address")
     }
     @AppStorage("theme") private var themeID = Theme.defaultID
+    @AppStorage(ThemeCustom.key) private var themeCustom = ""
     @AppStorage("intro.pending") private var introPending = false
 
     var body: some Scene {
@@ -59,15 +60,16 @@ struct StrawMoneyBook2App: App {
                     await BackupDestination.runDue(store: store, changed: true)
                 }
             }
-            .environment(\.theme, Theme.named(themeID))
-            .accentColor(Theme.named(themeID).primary)
-            .preferredColorScheme(Theme.named(themeID).dark ? .dark : .light)
+            .modifier(ThemeModifier(theme: Theme.resolve(themeID, custom: themeCustom),
+                                    font: ThemeCustom(themeCustom).font))
+            .task { await store.syncRates() }
             .onChange(of: scenePhase) { phase in
                 if phase == .active {
                     store.refreshToday()
                     Task {
                         await store.membership.refresh()
                         await store.cloud.sync()
+                        await store.syncRates()
                         await BackupDestination.runDue(store: store, changed: false)
                     }
                     lock.unlock()

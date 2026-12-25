@@ -25,6 +25,7 @@ final class BatchTests: XCTestCase {
         XCTAssertEqual(book.claimTotal(book.claims![0]), 3_500)
         XCTAssertEqual(book.batchEdit(ids: ["t"], note: .clear), 1)
         try book.setClaimStatus(id: "c", to: "submitted")
+        try book.setClaimStatus(id: "c", to: "rejected")
         XCTAssertThrowsError(try book.updateClaim(id: "c", title: "x", transactionIds: ["t"], lines: []))
     }
 }

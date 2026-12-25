@@ -76,7 +76,7 @@ struct BudgetView: View {
     @State private var adding = false
     @State private var editing: BudgetItem?
     @State private var addingPool = false
-    @State private var editingPool: BudgetPool?
+    @State private var viewingPool: BudgetPool?
     @State private var movingSurplus = false
     @State private var autoSaving = false
 
@@ -119,7 +119,7 @@ struct BudgetView: View {
                         }
                         let pools = store.book.budgetPools(ledgerId: store.activeLedgerId, periodKey: period.key)
                         ForEach(pools) { pool in
-                            Button { editingPool = pool } label: {
+                            Button { viewingPool = pool } label: {
                                 poolCard(pool, store.book.poolStats(pool, range: period.range, day: store.today))
                             }
                         }
@@ -153,7 +153,7 @@ struct BudgetView: View {
             .sheet(isPresented: $adding) { BudgetForm(periodKey: period.key, item: nil) }
             .sheet(item: $editing) { BudgetForm(periodKey: $0.periodKey, item: $0) }
             .sheet(isPresented: $addingPool) { PoolForm(periodKey: period.key, pool: nil) }
-            .sheet(item: $editingPool) { PoolForm(periodKey: $0.periodKey, pool: $0) }
+            .sheet(item: $viewingPool) { PoolDetailView(poolId: $0.id, range: period.range) }
             .sheet(isPresented: $movingSurplus) { SurplusForm(remaining: overview.remainMinor) }
         }
         .navigationViewStyle(.stack)
@@ -208,19 +208,100 @@ struct BudgetView: View {
     }
 }
 
+/// 額度池詳情：本期用量、子項目與交易。
+struct PoolDetailView: View {
+    let poolId: String
+    let range: DayRange
+
+    @EnvironmentObject private var store: BookStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var editing = false
+
+    var body: some View {
+        NavigationView {
+            List {
+                if let pool = (store.book.budgetPools ?? []).first(where: { $0.id == poolId }) {
+                    let stats = store.book.poolStats(pool, range: range, day: store.today)
+                    let detail = store.book.poolDetail(pool, range: range)
+                    Section(pool.name) {
+                        line(pool.isDaily ? T("每日金額") : T("本期總額"), pool.amountMinor)
+                        if pool.isDaily { line(T("本期總額"), stats.periodBudgetMinor) }
+                        line(T("已用"), stats.spentPeriodMinor)
+                        line(T("剩餘"), stats.periodRemainMinor)
+                        line(T("今日可用"), stats.todayRemainMinor)
+                    }
+                    Section(T("子項目")) {
+                        ForEach(detail.categories, id: \.id) { item in
+                            HStack {
+                                CategoryIcon(icon: store.icon(ofCategory: item.id)).frame(width: 24)
+                                Text(store.name(ofCategory: item.id))
+                                Spacer()
+                                Text(MoneyFormat.text(item.spentMinor)).monospacedDigit()
+                            }
+                        }
+                    }
+                    Section(T("本期交易")) {
+                        if detail.entries.isEmpty { Text(T("這一期還沒有交易")).foregroundColor(.secondary) }
+                        ForEach(detail.entries) { tx in
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(store.name(ofCategory: tx.categoryId))
+                                    Text(tx.note.isEmpty ? tx.dayKey : "\(tx.dayKey) · \(tx.note)")
+                                        .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                                }
+                                Spacer()
+                                Text(MoneyFormat.text(tx.amountMinor)).monospacedDigit()
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(T("額度池詳情"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(T("關閉")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(T("編輯")) { editing = true } }
+            }
+            .sheet(isPresented: $editing) {
+                if let pool = (store.book.budgetPools ?? []).first(where: { $0.id == poolId }) {
+                    PoolForm(periodKey: pool.periodKey, pool: pool)
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func line(_ title: String, _ amount: MinorAmount) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(MoneyFormat.text(amount)).monospacedDigit()
+        }
+    }
+}
+
 struct BudgetForm: View {
     let periodKey: String
     let item: BudgetItem?
 
     @EnvironmentObject private var store: BookStore
     @Environment(\.dismiss) private var dismiss
-    @State private var categoryId = ""
-    @State private var amount = ""
-    @State private var isDaily = false
-    @State private var unit: DayRuleUnit = .weekday
-    @State private var values: Set<Int> = []
+    @State private var categoryId: String
+    @State private var amount: String
+    @State private var isDaily: Bool
+    @State private var unit: DayRuleUnit
+    @State private var values: Set<Int>
     @State private var formError: String?
-    @State private var loaded = false
+
+    init(periodKey: String, item: BudgetItem?) {
+        self.periodKey = periodKey
+        self.item = item
+        _categoryId = State(initialValue: item?.categoryId ?? "")
+        _amount = State(initialValue: item.map { editableAmount($0.amountMinor) } ?? "")
+        _isDaily = State(initialValue: item?.isDaily ?? false)
+        _unit = State(initialValue: item?.ruleUnit ?? .weekday)
+        _values = State(initialValue: Set(item?.ruleValues ?? []))
+    }
 
     var body: some View {
         NavigationView {
@@ -266,17 +347,6 @@ struct BudgetForm: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(T("取消")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(T("儲存"), action: save) }
-            }
-            .onAppear {
-                guard !loaded else { return }
-                loaded = true
-                guard let item else { return }
-                categoryId = item.categoryId
-                amount = String(format: "%.2f", Double(item.amountMinor) / 100)
-                isDaily = item.isDaily
-                unit = item.ruleUnit ?? .weekday
-                // Set after `unit` so its change handler does not wipe the selection.
-                DispatchQueue.main.async { values = Set(item.ruleValues) }
             }
         }
         .navigationViewStyle(.stack)

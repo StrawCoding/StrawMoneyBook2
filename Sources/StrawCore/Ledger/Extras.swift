@@ -66,6 +66,20 @@ extension LedgerBook {
                                 spentOnDayMinor: onDay, day: day)
     }
 
+    /// Spending of each pooled category in the period, largest first, and the entries behind it.
+    public func poolDetail(_ pool: BudgetPool, range: DayRange)
+        -> (categories: [(id: String, spentMinor: MinorAmount)], entries: [Transaction]) {
+        let ids = Set(pool.categoryIds)
+        let entries = transactions.filter {
+            $0.ledgerId == pool.ledgerId && $0.kind == .expense && $0.includeInBudget != false
+                && ids.contains($0.categoryId) && range.contains($0.dayKey)
+        }.sorted { $0.dayKey > $1.dayKey }
+        var sums: [String: MinorAmount] = [:]
+        for tx in entries { sums[tx.categoryId] = saturatingAdd(sums[tx.categoryId] ?? 0, tx.baseMinor == .min ? .max : -tx.baseMinor) }
+        return (pool.categoryIds.map { (id: $0, spentMinor: sums[$0] ?? 0) }
+            .sorted { ($0.spentMinor, $1.id) > ($1.spentMinor, $0.id) }, entries)
+    }
+
     public mutating func saveBudgetPool(_ pool: BudgetPool) throws {
         var pool = pool
         pool.name = try Self.cleanName(pool.name)
@@ -136,6 +150,16 @@ extension LedgerBook {
         for i in transactions.indices where ids.contains(transactions[i].accountId) && transactions[i].rate == nil {
             transactions[i].rate = rate
         }
+    }
+
+    /// TWD per unit of each currency, from a table of units per US dollar.
+    public static func twdRates(unitsPerUSD: [String: Double], codes: [String]) -> [String: Double] {
+        guard let twd = unitsPerUSD[baseCurrency], twd.isFinite, twd > 0 else { return [:] }
+        var out: [String: Double] = [:]
+        for code in codes where code != baseCurrency {
+            if let units = unitsPerUSD[code], units.isFinite, units > 0 { out[code] = twd / units }
+        }
+        return out
     }
 
     func toBase(_ minor: MinorAmount, accountId: String) -> MinorAmount {

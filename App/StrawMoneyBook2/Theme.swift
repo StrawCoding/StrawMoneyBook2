@@ -4,12 +4,13 @@ import SwiftUI
 struct Theme: Identifiable, Equatable {
     let id: String
     let name: String
-    let dark: Bool
-    let bg: Color
-    let card: Color
-    let primary: Color
+    var dark: Bool
+    var radius = Theme.defaultRadius
+    var bg: Color
+    var card: Color
+    var primary: Color
     let secondary: Color
-    let text: Color
+    var text: Color
     let muted: Color
     let danger: Color
     let ok: Color
@@ -35,6 +36,7 @@ struct Theme: Identifiable, Equatable {
     }
 
     static let defaultID = "charcoal"
+    static let defaultRadius = 18.0
     static let all: [Theme] = [
         Theme("charcoal", "高級炭灰", dark: true, 0x121212, 0x242424, 0xffc107, 0x81c784, 0xeeeeee, 0xb0b0b0, 0xef9a9a, 0x81c784, 0x303030, 0x1f1f1f),
         Theme("deep-ocean", "深海靜謐", dark: true, 0x0f172a, 0x1e293b, 0x38bdf8, 0xfacc15, 0xf1f5f9, 0x94a3b8, 0xff8a80, 0x4ade80, 0x1b2b47, 0x162338),
@@ -45,6 +47,22 @@ struct Theme: Identifiable, Equatable {
     ]
 
     static func named(_ id: String) -> Theme { all.first { $0.id == id } ?? all[0] }
+
+    /// A scheme with the user's own colours and corner radius laid over it.
+    static func resolve(_ id: String, custom raw: String) -> Theme {
+        var theme = named(id)
+        let custom = ThemeCustom(raw)
+        if let value = custom.primary { theme.primary = Color(hex: value) }
+        if let value = custom.card { theme.card = Color(hex: value) }
+        if let value = custom.text { theme.text = Color(hex: value) }
+        if let value = custom.bg {
+            theme.bg = Color(hex: value)
+            let red = Double((value >> 16) & 0xff), green = Double((value >> 8) & 0xff), blue = Double(value & 0xff)
+            theme.dark = 0.299 * red + 0.587 * green + 0.114 * blue < 128
+        }
+        if let value = custom.radius { theme.radius = value }
+        return theme
+    }
 
     /// Text colour on top of `primary`.
     var onPrimary: Color { dark ? bg : .white }
@@ -77,6 +95,45 @@ struct Card<Content: View>: View {
         content
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(theme.card))
+            .background(RoundedRectangle(cornerRadius: theme.radius, style: .continuous).fill(theme.card))
+    }
+}
+
+/// What the user changed on top of a scheme; stored as JSON in the settings.
+struct ThemeCustom: Codable, Equatable {
+    static let key = "theme.custom"
+    var primary: UInt32?
+    var bg: UInt32?
+    var card: UInt32?
+    var text: UInt32?
+    var radius: Double?
+    /// 1 small … 4 extra large; nil follows the system.
+    var font: Int?
+
+    init(_ raw: String) {
+        self = (try? JSONDecoder().decode(ThemeCustom.self, from: Data(raw.utf8))) ?? ThemeCustom()
+    }
+
+    private init() {}
+
+    var encoded: String { (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
+}
+
+struct ThemeModifier: ViewModifier {
+    let theme: Theme
+    let font: Int?
+
+    func body(content: Content) -> some View {
+        let themed = content
+            .environment(\.theme, theme)
+            .accentColor(theme.primary)
+            .preferredColorScheme(theme.dark ? .dark : .light)
+        switch font {
+        case 1: themed.dynamicTypeSize(.small)
+        case 2: themed.dynamicTypeSize(.large)
+        case 3: themed.dynamicTypeSize(.xLarge)
+        case 4: themed.dynamicTypeSize(.xxxLarge)
+        default: themed
+        }
     }
 }

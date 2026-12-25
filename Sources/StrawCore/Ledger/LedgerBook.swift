@@ -186,6 +186,7 @@ public struct LedgerBook: Codable, Equatable {
     public internal(set) var loans: [Loan]? = nil
     public internal(set) var claims: [ClaimSheet]? = nil
     public internal(set) var advances: [Advance]? = nil
+    public internal(set) var reimbursements: [Reimbursement]? = nil
     public internal(set) var holdings: [Holding]? = nil
     public internal(set) var budgetPools: [BudgetPool]? = nil
     public internal(set) var budgetSaveRules: [BudgetSaveRule]? = nil
@@ -446,6 +447,7 @@ public struct LedgerBook: Codable, Equatable {
     public func isManaged(_ id: String) -> Bool {
         transactions.contains { $0.id == id && ($0.kind == .adjust || $0.id.hasPrefix("int-") || $0.id.hasPrefix("pnl-")) }
             || (claims ?? []).contains { $0.transactionIds.contains(id) }
+            || (reimbursements ?? []).contains { $0.id == id && $0.settled }
     }
 
     private func requireUnmanaged(_ id: String) throws {

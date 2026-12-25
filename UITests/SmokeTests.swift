@@ -22,4 +22,36 @@ final class SmokeTests: XCTestCase {
         app.buttons["取消"].tap()
         XCTAssertTrue(app.buttons["home-fab"].waitForExistence(timeout: 5))
     }
+
+    /// Editing a shared pool must show what was saved.
+    func testPoolKeepsItsValuesWhenEdited() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-language", "zh"]
+        app.launch()
+        if app.buttons["下一步"].waitForExistence(timeout: 10) {
+            app.buttons["下一步"].tap()
+            app.buttons["開始使用"].tap()
+            app.buttons["先開始使用"].tap()
+        }
+        app.tabBars.buttons["功能"].tap()
+        app.buttons["預算"].tap()
+        app.buttons["新增共享額度池"].tap()
+        let name = app.textFields["名稱"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("pool")
+        let amount = app.textFields["pool-amount"]
+        amount.tap()
+        amount.typeText("500")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "午餐")).firstMatch.tap()
+        app.buttons["儲存"].tap()
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "pool")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+        XCTAssertTrue(app.navigationBars["額度池詳情"].waitForExistence(timeout: 5))
+        app.buttons["編輯"].tap()
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        XCTAssertEqual(amount.value as? String, "500.00")
+        XCTAssertTrue(app.images["pool-picked"].exists)
+    }
 }

@@ -331,5 +331,41 @@ extension LedgerBook {
             claims = (claims ?? []) + [sheet]
             report.claims += 1
         }
+
+        // Expenses reimbursed on their own: custom amounts, the money received and the advances spent.
+        var records: [String: Reimbursement] = [:]
+        let usages = Dictionary(grouping: smb.rows("reimbursement_advance_usages"), by: { smb.text($0, "expense_tx_id") })
+        let settlements = Dictionary(grouping: smb.rows("transactions").filter {
+            smb.text($0, "origin_type") == "reimbursement" && smb.text($0, "deleted_at").isEmpty
+        }, by: { smb.text($0, "external_ref_id") })
+        for row in smb.rows("transactions") {
+            let old = smb.text(row, "id")
+            guard let id = transactionIds[old], (smb.int(row, "is_reimbursable") ?? 0) != 0 else { continue }
+            var record = Reimbursement(id: id, ledgerId: ledgerId, targetMinor: smb.int(row, "reimburse_target_minor"))
+            var used: [String: MinorAmount] = [:]
+            for usage in usages[old] ?? [] {
+                if let advance = links.advances[smb.text(usage, "advance_id")], let amount = smb.int(usage, "amount_minor") {
+                    used[advance, default: 0] += amount
+                }
+            }
+            let income = settlements[old]?.first
+            if smb.text(row, "reimbursement_state") == "reimbursed" && !claimPaidTransactionIds().contains(id) {
+                record.settledDay = income.flatMap { smb.day($0, "occurred_at") } ?? smb.day(row, "reimbursed_at")
+                    ?? smb.day(row, "occurred_at")
+                record.advances = used.isEmpty ? nil : used
+                if let income, let newId = transactionIds[smb.text(income, "id")],
+                   let i = transactions.firstIndex(where: { $0.id == newId }) {
+                    // The cash becomes a managed adjustment, like the ones made here.
+                    let cash = transactions.remove(at: i)
+                    transactions.append(Transaction(id: "reim-\(id)", ledgerId: ledgerId, accountId: cash.accountId,
+                                                    categoryId: "", kind: .adjust, amountMinor: abs(cash.amountMinor),
+                                                    dayKey: cash.dayKey, note: cash.note))
+                    record.accountId = cash.accountId
+                    record.cashMinor = abs(cash.amountMinor)
+                }
+            }
+            if record.targetMinor != nil || record.settled { records[id] = record }
+        }
+        if !records.isEmpty { reimbursements = (reimbursements ?? []) + records.values.sorted { $0.id < $1.id } }
     }
 }

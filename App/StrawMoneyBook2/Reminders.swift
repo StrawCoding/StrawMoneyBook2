@@ -13,6 +13,8 @@ enum Reminders {
         }
     }
 
+    static func removeAll() { UNUserNotificationCenter.current().removeAllPendingNotificationRequests() }
+
     /// Replaces all pending reminders with what the current settings and data ask for.
     static func refresh(dues: [(id: String, name: String, due: CivilDate, amount: String)]) {
         let center = UNUserNotificationCenter.current()

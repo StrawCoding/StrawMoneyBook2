@@ -57,21 +57,31 @@ extension LedgerBook {
         }
     }
 
-    /// Only sheets that are still drafts (or were sent back) and have no money recorded can change.
+    /// SMB `isClaimDraftEditable`: anything not rejected or fully paid, never below what was received.
     public mutating func updateClaim(id: String, title: String, transactionIds: [String], lines: [ClaimLine]) throws {
-        var list = claims ?? []
-        guard let i = list.firstIndex(where: { $0.id == id }) else { throw LedgerBookError.notFound("請款單") }
-        guard ["draft", "rejected"].contains(list[i].status ?? "draft"), list[i].paidDay == nil,
-              claimPaid(list[i]) == 0 else { throw StrawCoreError("只有草稿或已退回的請款單可以修改") }
+        var copy = self
+        guard let i = (copy.claims ?? []).firstIndex(where: { $0.id == id }) else { throw LedgerBookError.notFound("請款單") }
+        let sheet = copy.claims![i]
+        guard sheet.status != "rejected", sheet.paidDay == nil else { throw StrawCoreError("已退回或已收款的請款單不能修改") }
+        let paid = claimPaid(sheet)
         let name = try Self.cleanName(title)
-        let available = Set(unclaimedExpenses(ledgerId: list[i].ledgerId).map(\.id) + list[i].transactionIds)
+        let available = Set(unclaimedExpenses(ledgerId: sheet.ledgerId).map(\.id) + sheet.transactionIds)
         guard !transactionIds.isEmpty || !lines.isEmpty, transactionIds.allSatisfy(available.contains) else {
             throw StrawCoreError("請選擇尚未請款的支出或新增明細")
         }
-        for line in lines { try checkAmount(line.amountMinor) }
-        list[i].title = name
-        list[i].transactionIds = transactionIds
-        list[i].lines = lines.isEmpty ? nil : lines
-        claims = list
+        for line in lines {
+            try checkAmount(line.amountMinor)
+            if let loanId = line.loanId {
+                guard let loan = (loans ?? []).first(where: { $0.id == loanId && $0.isLend }),
+                      line.amountMinor <= loan.remainingMinor || (sheet.lines ?? []).contains(line) else {
+                    throw StrawCoreError("借出明細金額不可超過剩餘未收")
+                }
+            }
+        }
+        copy.claims![i].title = name
+        copy.claims![i].transactionIds = transactionIds
+        copy.claims![i].lines = lines.isEmpty ? nil : lines
+        guard copy.claimTotal(copy.claims![i]) >= paid else { throw StrawCoreError("請款淨額不可低於已入帳金額") }
+        self = copy
     }
 }

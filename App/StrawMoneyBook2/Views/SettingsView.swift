@@ -3,7 +3,6 @@ import SwiftUI
 /// 設定：預算期間（曆月或發薪週期）。
 struct SettingsView: View {
     @EnvironmentObject private var store: BookStore
-    @AppStorage("theme") private var themeID = Theme.defaultID
     @AppStorage(AppLanguage.key) private var language = AppLanguage.system.rawValue
     @AppStorage(Reminders.dailyKey) private var dailyReminder = false
     @AppStorage(Reminders.hourKey) private var hour = 21
@@ -29,9 +28,7 @@ struct SettingsView: View {
                     Picker(selection: $language) {
                         ForEach(AppLanguage.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
                     } label: { FALabel(T("語言"), "fa-language") }
-                    Picker(selection: $themeID) {
-                        ForEach(Theme.all) { Text(L($0.name)).tag($0.id) }
-                    } label: { FALabel(T("主題"), "fa-palette") }
+                    NavigationLink { ThemeView() } label: { FALabel(T("主題"), "fa-palette") }
                     Toggle(isOn: $appLock) { FALabel(T("開啟 App 需驗證"), "fa-shield-halved") }
                     Toggle(isOn: $dailyReminder) { FALabel(T("每日記帳提醒"), "fa-calendar-days") }
                     if dailyReminder {

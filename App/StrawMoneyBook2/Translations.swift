@@ -292,7 +292,7 @@ App 開啟時執行。一天一份備份檔。|Runs while the app is open. One f
 匯入 SMB 的 JSON 備份|Import SMB JSON backup|SMB の JSON バックアップを取り込む
 匯入 CSV 到目前帳本|Import CSV into this ledger|この帳簿に CSV を取り込む
 匯入|Import|取り込み
-SMB 備份會新增成另一個帳本，只搬帳戶、分類與交易。CSV 使用 SMB 匯出的欄位；重複匯入同一個檔案會產生重複交易。|An SMB backup is added as a new ledger, including loans, securities, budgets, jars, subscriptions and claims. CSV uses SMB's columns; importing the same file twice duplicates entries.|SMB のバックアップは新しい帳簿として追加され、貸借・証券・予算・貯金箱・サブスク・請求書も取り込みます。CSV は SMB の列形式です。同じファイルを二度取り込むと重複します。
+SMB 備份會新增成另一個帳本，包含帳戶、分類、交易、借貸、證券、預算、存錢筒、訂閱和請款單。CSV 使用 SMB 匯出的欄位；重複匯入同一個檔案會產生重複交易。|An SMB backup is added as a new ledger, including loans, securities, budgets, jars, subscriptions and claims. CSV uses SMB's columns; importing the same file twice duplicates entries.|SMB のバックアップは新しい帳簿として追加され、貸借・証券・予算・貯金箱・サブスク・請求書も取り込みます。CSV は SMB の列形式です。同じファイルを二度取り込むと重複します。
 備份與匯入|Backup and import|バックアップと取り込み
 已匯入：{0}|Imported: {0}|取り込みました：{0}
 CSV 需為 UTF-8 編碼|The CSV must be UTF-8|CSV は UTF-8 にしてください
@@ -768,4 +768,77 @@ CSV 缺少欄位：{0}|The CSV is missing columns: {0}|CSV に列がありませ
 帳本 {0}|ledgers {0}|帳簿 {0}
 帳戶 {0}|accounts {0}|口座 {0}
 交易 {0}|entries {0}|取引 {0}
+iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳本不會刪除。需要保留資料請先匯出備份。|Backups on iCloud, Google Drive, WebDAV and SFTP, and ledgers synced to iCloud, are kept. Export a backup first to keep a copy.|iCloud・Google Drive・WebDAV・SFTP のバックアップと iCloud に同期した帳簿は削除されません。残したい場合は先に書き出してください。
+{0} 筆，待報銷 {1}|{0} items, {1} to claim|{0}件、未精算 {1}
+上次同步：{0}。來源 open.er-api.com。|Last synced {0}. Source: open.er-api.com.|前回の同期：{0}。提供元 open.er-api.com。
+主色|Accent|アクセント色
+主題方案|Schemes|配色テーマ
+今日可用|Today|本日分
+代收 · {0}|Advance · {0}|預り金 · {0}
+代收沖銷 {0}|Offset by advance {0}|預り金で相殺 {0}
+借出 · {0}|Lent · {0}|貸付 · {0}
+借出明細金額不可超過剩餘未收|A lent line cannot exceed what is still owed|貸付の明細は未回収額を超えられません
+借出款項|Money lent|貸付金
+刪除所有本機資料|Delete all data on this phone|端末内の全データを削除
+加入請款單（{0}）|Add to claim ({0})|請求書に追加（{0}）
+匯率來源沒有回應資料|The rate source returned no data|為替の提供元からデータを取得できません
+匯率已更新|Rates updated|レートを更新しました
+卡片|Cards|カード
+卡片圓角|Corner radius|角の丸み
+原支出 {0}|Original {0}|元の支出 {0}
+取消全選|Deselect all|選択を解除
+取消報銷|Undo reimbursement|精算を取り消す
+合計 {0}|Total {0}|合計 {0}
+同步中…|Syncing…|同期中…
+同步間隔|Sync interval|同期間隔
+報銷金額必須為大於或等於 0 的數字|The claim amount must be 0 or more|精算額は0以上にしてください
+報銷金額（空白＝原支出）|Claim amount (blank = original)|精算額（空欄＝元の金額）
+大|Large|大
+子項目|Categories|対象カテゴリ
+字體大小|Text size|文字サイズ
+字體與版面|Text and layout|文字とレイアウト
+小|Small|小
+已報銷|Reimbursed|精算済み
+已完成|Completed|完了
+已收款金額|Received|入金済み
+已用|Spent|使用済み
+已退回或已收款的請款單不能修改|Rejected or paid claims cannot be changed|差し戻し・入金済みの請求書は変更できません
+待報銷|Pending|未精算
+手動輸入的值在下次自動同步時會被覆蓋。已記的交易沿用記帳當時的匯率，資產總額用目前匯率換算。|Manual values are replaced by the next automatic sync. Past entries keep their rate; totals use the current one.|手入力の値は次の自動同期で上書きされます。過去の取引は記帳時のレート、資産合計は現在のレートで換算します。
+批次報銷（{0}）|Reimburse selected ({0})|まとめて精算（{0}）
+撤銷收款並改回草稿|Undo receipts and return to draft|入金を取り消して下書きに戻す
+收款紀錄|Receipts|入金記録
+文字|Text|文字
+新增請款單|New claim|請求書を追加
+明細|Items|明細
+有外幣帳戶時，開啟 App 會自動同步。來源 open.er-api.com。|Syncs when the app opens if you have a foreign-currency account. Source: open.er-api.com.|外貨口座があれば起動時に同期します。提供元 open.er-api.com。
+本期交易|Entries this period|今期の取引
+標準|Default|標準
+標記已報銷|Mark reimbursed|精算済みにする
+此交易不是可報銷項目|This entry is not reimbursable|この取引は精算対象ではありません
+沒有已報銷的支出|No reimbursed expenses|精算済みの支出はありません
+沒有待請款支出|No expenses to claim|未請求の支出はありません
+特大|Extra large|特大
+用代收款沖銷|Offset with advances|預り金で相殺
+確定刪除？無法復原。|Delete for good? This cannot be undone.|削除しますか？元に戻せません。
+立即同步匯率|Sync rates now|今すぐレートを同期
+繼續刪除|Continue|削除に進む
+背景|Background|背景
+自動同步匯率|Sync rates automatically|レートを自動同期
+自訂顏色|Custom colours|色のカスタマイズ
+至少要保留一個帳本|Keep at least one ledger|帳簿は1つ以上必要です
+設定報銷金額|Set claim amount|精算額を設定
+請款淨額不可低於已入帳金額|The claim cannot be less than what was received|請求額は入金済み額より小さくできません
+請款金額|Claim total|請求額
+這一期還沒有交易|No entries this period|今期の取引はありません
+這張請款單產生的代收款已被使用，請先取消使用它的報銷|An advance from this claim was used. Undo that reimbursement first.|この請求書の預り金は使用済みです。先にその精算を取り消してください。
+這支手機上的帳本、設定和儲存的密碼會全部刪除。|Ledgers, settings and saved passwords on this phone will all be deleted.|この端末の帳簿・設定・保存したパスワードがすべて削除されます。
+這筆支出在收款中的請款單上，請從請款單收款|This expense is on a claim being paid; receive it from the claim|この支出は入金中の請求書にあります。請求書から入金してください
+這筆支出已報銷|This expense is already reimbursed|この支出は精算済みです
+這筆是代收款|This is an advance|これは預り金です
+這筆是由請款單收款，請到請款單取消。|This was received through a claim; undo it there.|請求書から入金されています。請求書で取り消してください。
+還原預設主題|Restore default theme|テーマを初期化
+金額（空白＝全部）|Amount (blank = all)|金額（空欄＝全額）
+預覽|Preview|プレビュー
+額度池詳情|Pool details|共有枠の詳細
 """#

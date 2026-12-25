@@ -37,12 +37,13 @@ final class SMBRulesTests: XCTestCase {
                               amountMajor: 100, dayKey: "2027-03-01", extras: TransactionExtras(isReimbursable: true))
         try b.createClaim(id: "c", ledgerId: "L", title: "x", transactionIds: ["t"], day: "2027-03-01")
         try b.payClaim(id: "c", accountId: "A", day: "2027-03-02", amountMinor: 3_000)
-        XCTAssertEqual(b.unreimbursedMinor(ledgerId: "L"), 7_000)
+        XCTAssertEqual(b.unreimbursedMinor(ledgerId: "L"), 0)   // SMB: any receipt marks it reimbursed
+        XCTAssertEqual(b.claimRemaining(b.claims![0]), 7_000)
         XCTAssertThrowsError(try b.setClaimStatus(id: "c", to: "rejected"))
         try b.payClaim(id: "c", accountId: "A", day: "2027-03-03")
         XCTAssertEqual(b.balance(accountId: "A"), 0)
         XCTAssertNotNil(b.claims![0].paidDay)
-        b.deleteClaim(id: "c")
+        try b.deleteClaim(id: "c")
         XCTAssertEqual(b.balance(accountId: "A"), -10_000)
     }
 }

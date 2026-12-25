@@ -6,16 +6,40 @@ let currencyCodes = ["TWD", "USD", "JPY", "EUR", "CNY", "HKD", "KRW", "GBP"]
 /// 匯率（SMB `SettingsExchangeRatePage.vue`），手動輸入。
 struct RatesView: View {
     @EnvironmentObject private var store: BookStore
+    @AppStorage(RateSync.autoKey) private var auto = true
+    @AppStorage(RateSync.intervalKey) private var interval = 1
+    @AppStorage(RateSync.lastKey) private var last = 0.0
     @State private var drafts: [String: String] = [:]
     @State private var message: String?
+    @State private var busy = false
 
     var body: some View {
         Form {
             Section {
+                Toggle(T("自動同步匯率"), isOn: $auto)
+                if auto {
+                    Picker(T("同步間隔"), selection: $interval) {
+                        ForEach([1, 6, 12, 24], id: \.self) { Text(T("\($0) 小時")).tag($0) }
+                    }
+                }
+                Button(busy ? T("同步中…") : T("立即同步匯率")) {
+                    busy = true
+                    Task {
+                        message = await store.syncRates(force: true) ?? T("匯率已更新")
+                        busy = false
+                    }
+                }
+                .disabled(busy)
+            } footer: {
+                Text(last > 0
+                     ? T("上次同步：\(Date(timeIntervalSince1970: last).formatted(date: .abbreviated, time: .shortened))。來源 open.er-api.com。")
+                     : T("有外幣帳戶時，開啟 App 會自動同步。來源 open.er-api.com。"))
+            }
+            Section {
                 ForEach(currencyCodes.dropFirst(), id: \.self) { code in
                     HStack {
                         Text("1 \(code) =")
-                        TextField(store.book.rates?[code].map { "\($0)" } ?? T("未設定"),
+                        TextField(store.book.rates?[code].map { String(format: "%.4f", $0) } ?? T("未設定"),
                                   text: Binding(get: { drafts[code] ?? "" }, set: { drafts[code] = $0 }))
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
@@ -24,7 +48,7 @@ struct RatesView: View {
                 }
                 Button(T("儲存匯率"), action: save).disabled(drafts.values.allSatisfy(\.isEmpty))
             } footer: {
-                Text(T("不會自動更新。已記的交易沿用記帳當時的匯率，資產總額用目前匯率換算。"))
+                Text(T("手動輸入的值在下次自動同步時會被覆蓋。已記的交易沿用記帳當時的匯率，資產總額用目前匯率換算。"))
             }
             if let message { Text(message) }
         }
@@ -123,11 +147,19 @@ struct PoolForm: View {
 
     @EnvironmentObject private var store: BookStore
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var amount = ""
-    @State private var isDaily = false
-    @State private var picked: Set<String> = []
-    @State private var loaded = false
+    @State private var name: String
+    @State private var amount: String
+    @State private var isDaily: Bool
+    @State private var picked: Set<String>
+
+    init(periodKey: String, pool: BudgetPool?) {
+        self.periodKey = periodKey
+        self.pool = pool
+        _name = State(initialValue: pool?.name ?? "")
+        _amount = State(initialValue: pool.map { editableAmount($0.amountMinor) } ?? "")
+        _isDaily = State(initialValue: pool?.isDaily ?? false)
+        _picked = State(initialValue: Set(pool?.categoryIds ?? []))
+    }
 
     var body: some View {
         SheetForm(title: pool == nil ? T("新增共享額度池") : T("編輯共享額度池"), save: save) {
@@ -137,7 +169,8 @@ struct PoolForm: View {
                 Text(T("每日額度")).tag(true)
             }
             .pickerStyle(.segmented)
-            TextField(T("金額"), text: $amount).keyboardType(.decimalPad)
+            TextField(isDaily ? T("每日金額") : T("本期金額"), text: $amount).keyboardType(.decimalPad)
+                .accessibilityIdentifier("pool-amount")
             ForEach(categoryGroups(store.categories(kind: .expense))) { group in
               Section(T("共用的分類 · \(group.title)")) {
                 ForEach(group.options) { category in
@@ -148,7 +181,9 @@ struct PoolForm: View {
                             CategoryIcon(icon: category.icon).frame(width: 24)
                             Text(category.name).foregroundColor(.primary)
                             Spacer()
-                            if picked.contains(category.id) { Image(systemName: "checkmark") }
+                            if picked.contains(category.id) {
+                                Image(systemName: "checkmark").accessibilityIdentifier("pool-picked")
+                            }
                         }
                     }
                 }
@@ -159,15 +194,6 @@ struct PoolForm: View {
                     if store.deleteBudgetPool(id: pool.id) { dismiss() }
                 }
             }
-        }
-        .onAppear {
-            guard !loaded else { return }
-            loaded = true
-            guard let pool else { return }
-            name = pool.name
-            amount = editableAmount(pool.amountMinor)
-            isDaily = pool.isDaily
-            picked = Set(pool.categoryIds)
         }
     }
 

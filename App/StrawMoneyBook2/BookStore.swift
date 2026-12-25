@@ -218,17 +218,6 @@ final class BookStore: ObservableObject {
         return ok
     }
 
-    @discardableResult
-    func createClaim(title: String, transactionIds: [String], lines: [ClaimLine] = []) -> Bool {
-        let ledgerId = activeLedgerId, day = today.description
-        return mutate { try $0.createClaim(ledgerId: ledgerId, title: title, transactionIds: transactionIds, lines: lines, day: day) }
-    }
-    @discardableResult
-    func payClaim(id: String, accountId: String, day: String) -> Bool {
-        mutate { try $0.payClaim(id: id, accountId: accountId, day: day) }
-    }
-    @discardableResult
-    func deleteClaim(id: String) -> Bool { mutate { $0.deleteClaim(id: id) } }
 
     @discardableResult
     func addLedger(name: String) -> Bool {
@@ -320,6 +309,13 @@ final class BookStore: ObservableObject {
     func backupData() -> Data? { try? JSONEncoder().encode(book) }
 
     /// Replaces the book with a full backup. The old file is kept beside it.
+    /// Deletes the ledger files and starts over, as on a fresh install.
+    func resetBook() {
+        try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent())
+        book = LedgerBook()
+        activeLedgerId = ""
+    }
+
     func restore(_ data: Data) -> Bool {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("restore-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: temp) }

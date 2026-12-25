@@ -40,6 +40,11 @@ enum Secrets {
         SecItemAdd(item as CFDictionary, nil)
     }
 
+    static func deleteAll() {
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword,
+                       kSecAttrService as String: "com.strawcoding.strawmoneybook2.backup"] as CFDictionary)
+    }
+
     static func load(account: String) -> String {
         var q = query(account)
         q[kSecReturnData as String] = true

@@ -22,11 +22,18 @@ public struct ClaimLine: Codable, Equatable, Identifiable {
     public let id: String
     public var title: String
     public var amountMinor: MinorAmount
+    /// A lent loan being collected through this sheet.
+    public var loanId: String? = nil
+    /// Money that becomes an advance when it is received.
+    public var isAdvance: Bool? = nil
 
-    public init(id: String = UUID().uuidString, title: String, amountMinor: MinorAmount) {
+    public init(id: String = UUID().uuidString, title: String, amountMinor: MinorAmount, loanId: String? = nil,
+                isAdvance: Bool? = nil) {
         self.id = id
         self.title = title
         self.amountMinor = amountMinor
+        self.loanId = loanId
+        self.isAdvance = isAdvance
     }
 }
 
@@ -49,6 +56,9 @@ public struct ClaimPayment: Codable, Equatable, Identifiable {
     public var amountMinor: MinorAmount
     /// The part of `amountMinor` paid from advances (advance id → amount).
     public var advances: [String: MinorAmount]? = nil
+    /// Loan repayments (payment id → loan id) and advances this receipt created.
+    public var loanPayments: [String: String]? = nil
+    public var createdAdvances: [String]? = nil
 }
 
 extension LedgerBook {
@@ -96,27 +106,32 @@ extension LedgerBook {
 
     // MARK: Claim sheets
 
-    /// Reimbursable expenses that are not on any claim sheet yet.
+    /// Pending reimbursable expenses that are not on any claim sheet yet.
     public func unclaimedExpenses(ledgerId: String) -> [Transaction] {
         let claimed = Set((claims ?? []).flatMap(\.transactionIds))
-        return transactions
-            .filter { $0.ledgerId == ledgerId && $0.kind == .expense && $0.isReimbursable == true && !claimed.contains($0.id) }
-            .sorted { $0.dayKey > $1.dayKey }
+        return pendingReimbursements(ledgerId: ledgerId).filter { !claimed.contains($0.id) }
     }
 
     public func claimTotal(_ sheet: ClaimSheet) -> MinorAmount {
         let ids = Set(sheet.transactionIds)
         let manual = (sheet.lines ?? []).reduce(MinorAmount(0)) { saturatingAdd($0, $1.amountMinor) }
-        return transactions.filter { ids.contains($0.id) }
-            .reduce(manual) { saturatingAdd($0, $1.baseMinor == .min ? .max : abs($1.baseMinor)) }
+        return transactions.filter { ids.contains($0.id) }.reduce(manual) { saturatingAdd($0, claimableMinor($1)) }
     }
 
-    /// Money still owed to the user: unpaid reimbursable expenses, claimed or not.
+    /// SMB counts every expense still waiting to be reimbursed, on a sheet or not.
     public func unreimbursedMinor(ledgerId: String) -> MinorAmount {
-        let unclaimed = unclaimedExpenses(ledgerId: ledgerId)
-            .reduce(MinorAmount(0)) { saturatingAdd($0, abs($1.baseMinor)) }
-        return (claims ?? []).filter { $0.ledgerId == ledgerId && $0.paidDay == nil && $0.status != "rejected" }
-            .reduce(unclaimed) { saturatingAdd($0, claimRemaining($1)) }
+        pendingReimbursements(ledgerId: ledgerId).reduce(0) { saturatingAdd($0, claimableMinor($1)) }
+    }
+
+    private func checkLines(_ lines: [ClaimLine], ledgerId: String) throws {
+        for line in lines {
+            try checkAmount(line.amountMinor)
+            guard let loanId = line.loanId else { continue }
+            guard let loan = (loans ?? []).first(where: { $0.id == loanId && $0.ledgerId == ledgerId && $0.isLend }),
+                  line.amountMinor <= loan.remainingMinor else {
+                throw StrawCoreError("借出明細金額不可超過剩餘未收")
+            }
+        }
     }
 
     public mutating func createClaim(id: String = UUID().uuidString, ledgerId: String, title: String,
@@ -126,7 +141,7 @@ extension LedgerBook {
         guard !transactionIds.isEmpty || !lines.isEmpty, transactionIds.allSatisfy(available.contains) else {
             throw StrawCoreError("請選擇尚未請款的支出或新增明細")
         }
-        for line in lines { try checkAmount(line.amountMinor) }
+        try checkLines(lines, ledgerId: ledgerId)
         claims = (claims ?? []) + [ClaimSheet(id: id, ledgerId: ledgerId, title: name, createdDay: day,
                                               transactionIds: transactionIds, lines: lines.isEmpty ? nil : lines)]
     }
@@ -138,70 +153,110 @@ extension LedgerBook {
 
     public func claimRemaining(_ sheet: ClaimSheet) -> MinorAmount { max(0, claimTotal(sheet) - claimPaid(sheet)) }
 
-    /// draft → submitted → in_review → approved, or rejected.
+    /// SMB `ALLOWED_TRANSITIONS`; going back to draft takes back any money recorded.
     public mutating func setClaimStatus(id: String, to status: String) throws {
         let allowed: [String: [String]] = [
-            "draft": ["submitted"], "submitted": ["in_review", "draft"],
+            "draft": ["submitted"], "submitted": ["in_review", "approved", "rejected"],
             "in_review": ["approved", "rejected"], "approved": ["rejected"], "rejected": ["draft"],
         ]
-        var list = claims ?? []
-        guard let i = list.firstIndex(where: { $0.id == id }), claimPaid(list[i]) == 0 else {
-            throw StrawCoreError("已有入帳紀錄，無法變更狀態")
+        guard let i = (claims ?? []).firstIndex(where: { $0.id == id }) else { throw LedgerBookError.notFound("請款單") }
+        if status == "draft" && claimPaid(claims![i]) > 0 {
+            try revertClaimPayments(at: i)
+        } else {
+            guard claimPaid(claims![i]) == 0 else { throw StrawCoreError("已有入帳紀錄，無法變更狀態") }
+            let current = claims![i].status ?? "draft"
+            guard allowed[current]?.contains(status) == true else { throw StrawCoreError("狀態不可由 \(current) 轉為 \(status)") }
         }
-        let current = list[i].status ?? "draft"
-        guard allowed[current]?.contains(status) == true else { throw StrawCoreError("狀態不可由 \(current) 轉為 \(status)") }
-        list[i].status = status
-        claims = list
+        claims![i].status = status
     }
 
-    /// Receives all or part of what is left. Recording money moves an unreviewed sheet forward.
+    /// Receives all or part of what is left, filling items in order: expenses first, then lines.
     public mutating func payClaim(id: String, accountId: String, day: String, amountMinor: MinorAmount? = nil,
                                   advanceIds: [String] = [], paymentId: String = UUID().uuidString) throws {
-        var list = claims ?? []
-        guard let i = list.firstIndex(where: { $0.id == id && $0.paidDay == nil }) else {
+        var copy = self
+        guard let i = (copy.claims ?? []).firstIndex(where: { $0.id == id && $0.paidDay == nil }) else {
             throw LedgerBookError.notFound("未收款的請款單")
         }
-        guard list[i].status != "rejected" else { throw StrawCoreError("已退回的請款單不能入帳") }
-        let remaining = claimRemaining(list[i])
+        let sheet = copy.claims![i]
+        guard sheet.status != "rejected" else { throw StrawCoreError("已退回的請款單不能入帳") }
+        let remaining = claimRemaining(sheet)
         let value = amountMinor ?? remaining
         guard value > 0 else { throw StrawCoreError("入帳金額必須大於 0") }
         guard value <= remaining else { throw StrawCoreError("入帳金額不可超過剩餘未收") }
-        // Advances cover as much as they can; only the rest is new cash.
-        var used: [String: MinorAmount] = [:]
-        var cash = value
-        var pool = advances ?? []
-        for advanceId in advanceIds where cash > 0 {
-            guard let j = pool.firstIndex(where: { $0.id == advanceId && $0.ledgerId == list[i].ledgerId }) else { continue }
-            let amount = min(pool[j].availableMinor, cash)
-            guard amount > 0 else { continue }
-            pool[j].usedMinor += amount
-            used[advanceId] = amount
-            cash -= amount
-        }
-        try upsertAdjust(id: "claim-\(id)-\(paymentId)", ledgerId: list[i].ledgerId, accountId: accountId,
-                         signedMinor: cash, dayKey: day, note: "請款收款 \(list[i].title)")
-        if !used.isEmpty { advances = pool }
-        list[i].payments = (list[i].payments ?? []) + [ClaimPayment(id: paymentId, dayKey: day, accountId: accountId,
-                                                                    amountMinor: value,
-                                                                    advances: used.isEmpty ? nil : used)]
-        list[i].status = "approved"
-        if value == remaining {
-            list[i].paidDay = day
-            list[i].paidAccountId = accountId
-        }
-        claims = list
-    }
 
-    public mutating func deleteClaim(id: String) {
-        removeTransaction(id: "claim-\(id)")
-        for payment in (claims ?? []).first(where: { $0.id == id })?.payments ?? [] {
-            removeTransaction(id: "claim-\(id)-\(payment.id)")
-            for (advanceId, amount) in payment.advances ?? [:] {
-                if let j = (advances ?? []).firstIndex(where: { $0.id == advanceId }) {
-                    advances![j].usedMinor = max(0, advances![j].usedMinor - amount)
-                }
+        // The window [paid, paid + value) laid over the items.
+        let paid = claimPaid(sheet)
+        var start: MinorAmount = 0
+        func share(_ size: MinorAmount) -> MinorAmount {
+            defer { start = saturatingAdd(start, size) }
+            return max(0, min(start + size, paid + value) - max(start, paid))
+        }
+        let ids = Set(sheet.transactionIds)
+        var byId: [String: Transaction] = [:]
+        for tx in transactions where ids.contains(tx.id) { byId[tx.id] = tx }
+        var expense: MinorAmount = 0
+        for txId in sheet.transactionIds { if let tx = byId[txId] { expense += share(claimableMinor(tx)) } }
+        var loanPayments: [String: String] = [:]
+        var created: [String] = []
+        for line in sheet.lines ?? [] {
+            let part = share(line.amountMinor)
+            guard part > 0 else { continue }
+            if let loanId = line.loanId {
+                let payment = "claim-\(paymentId)-\(line.id)"
+                try copy.repayLoan(loanId: loanId, amountMinor: part, dayKey: day, accountId: accountId, id: payment)
+                loanPayments[payment] = loanId
+            } else if line.isAdvance == true {
+                let advance = "\(paymentId)-\(line.id)"
+                try copy.addAdvance(id: advance, ledgerId: sheet.ledgerId, accountId: accountId, amountMinor: part,
+                                    day: day, note: line.title)
+                created.append(advance)
+            } else {
+                expense += part
             }
         }
-        claims = (claims ?? []).filter { $0.id != id }
+        let (used, cash) = copy.spendAdvances(advanceIds.filter { !created.contains($0) }, ledgerId: sheet.ledgerId,
+                                              upTo: expense)
+        try copy.upsertAdjust(id: "claim-\(id)-\(paymentId)", ledgerId: sheet.ledgerId, accountId: accountId,
+                              signedMinor: cash, dayKey: day, note: "請款收款 \(sheet.title)")
+        copy.claims![i].payments = (sheet.payments ?? []) + [ClaimPayment(
+            id: paymentId, dayKey: day, accountId: accountId, amountMinor: value,
+            advances: used.isEmpty ? nil : used, loanPayments: loanPayments.isEmpty ? nil : loanPayments,
+            createdAdvances: created.isEmpty ? nil : created)]
+        copy.claims![i].status = "approved"
+        if value == remaining {
+            copy.claims![i].paidDay = day
+            copy.claims![i].paidAccountId = accountId
+        }
+        self = copy
+    }
+
+    private mutating func revertClaimPayments(at i: Int) throws {
+        let sheet = claims![i]
+        let payments = sheet.payments ?? []
+        let created = Set(payments.flatMap { $0.createdAdvances ?? [] })
+        // Give offsets back first, so an advance used only by this sheet counts as unused.
+        for payment in payments { restoreAdvances(payment.advances) }
+        guard !(advances ?? []).contains(where: { created.contains($0.id) && $0.usedMinor > 0 }) else {
+            throw StrawCoreError("這張請款單產生的代收款已被使用，請先取消使用它的報銷")
+        }
+        removeTransaction(id: "claim-\(sheet.id)")
+        for payment in payments {
+            removeTransaction(id: "claim-\(sheet.id)-\(payment.id)")
+            for (repayment, loanId) in payment.loanPayments ?? [:] where (loans ?? []).contains(where: { $0.id == loanId }) {
+                try deleteLoanPayment(loanId: loanId, paymentId: repayment)
+            }
+            for advance in payment.createdAdvances ?? [] { try deleteAdvance(id: advance) }
+        }
+        claims![i].payments = nil
+        claims![i].paidDay = nil
+        claims![i].paidAccountId = nil
+    }
+
+    public mutating func deleteClaim(id: String) throws {
+        var copy = self
+        guard let i = (copy.claims ?? []).firstIndex(where: { $0.id == id }) else { return }
+        try copy.revertClaimPayments(at: i)
+        copy.claims!.remove(at: i)
+        self = copy
     }
 }

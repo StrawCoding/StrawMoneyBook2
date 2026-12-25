@@ -69,7 +69,7 @@ final class SMBImportTests: XCTestCase {
         XCTAssertEqual(book.balance(accountId: account.id), 405_000)
         XCTAssertEqual(book.advances?.first?.availableMinor, 0)
         XCTAssertThrowsError(try book.deleteAdvance(id: "a"))
-        book.deleteClaim(id: "c")
+        try book.deleteClaim(id: "c")
         XCTAssertEqual(book.advances?.first?.availableMinor, 3_000)
         try book.deleteAdvance(id: "a")
         XCTAssertEqual(book.balance(accountId: account.id), 400_000)
@@ -83,7 +83,7 @@ final class SMBImportTests: XCTestCase {
         XCTAssertEqual(book.balance(accountId: account), 800_000)
         book.deleteHolding(id: try XCTUnwrap(book.holdings?.first).id)
         XCTAssertEqual(book.balance(accountId: account), 1_000_000)
-        book.deleteClaim(id: try XCTUnwrap(book.claims?.first).id)
+        try book.deleteClaim(id: try XCTUnwrap(book.claims?.first).id)
         XCTAssertEqual(book.balance(accountId: account), 970_000)
     }
 }

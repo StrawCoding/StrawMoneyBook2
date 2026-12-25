@@ -37,6 +37,7 @@ struct FeaturesView: View {
     @State private var showingJars = false
     @State private var showingLoans = false
     @State private var showingClaims = false
+    @State private var showingReimbursements = false
     @State private var showingSecurities = false
     @State private var showingTextEntry = false
     var body: some View {
@@ -52,7 +53,9 @@ struct FeaturesView: View {
                         .sheet(isPresented: $showingSearch) { SearchView() }
                     Button { showingLoans = true } label: { FALabel(T("借貸"), "fa-hand-holding-dollar") }
                         .sheet(isPresented: $showingLoans) { LoansView() }
-                    Button { showingClaims = true } label: { FALabel(T("報銷與請款單"), "fa-receipt") }
+                    Button { showingReimbursements = true } label: { FALabel(T("報銷"), "fa-receipt") }
+                        .sheet(isPresented: $showingReimbursements) { ReimbursementView() }
+                    Button { showingClaims = true } label: { FALabel(T("請款單"), "fa-file-invoice-dollar") }
                         .sheet(isPresented: $showingClaims) { ClaimsView() }
                     Button { showingJars = true } label: { FALabel(T("存錢筒"), "fa-piggy-bank") }
                         .sheet(isPresented: $showingJars) { JarsView() }

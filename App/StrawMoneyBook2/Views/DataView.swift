@@ -11,6 +11,8 @@ struct DataView: View {
     @State private var shared: SharedFile?
     @State private var restoring: Data?
     @State private var message: String?
+    @State private var confirmingErase = false
+    @State private var confirmingEraseAgain = false
 
     enum Source { case restore, smb, csv }
 
@@ -43,7 +45,20 @@ struct DataView: View {
             } header: {
                 Text(T("匯入"))
             } footer: {
-                Text(T("SMB 備份會新增成另一個帳本，只搬帳戶、分類與交易。CSV 使用 SMB 匯出的欄位；重複匯入同一個檔案會產生重複交易。"))
+                Text(T("SMB 備份會新增成另一個帳本，包含帳戶、分類、交易、借貸、證券、預算、存錢筒、訂閱和請款單。CSV 使用 SMB 匯出的欄位；重複匯入同一個檔案會產生重複交易。"))
+            }
+            Section {
+                Button(T("刪除所有本機資料"), role: .destructive) { confirmingErase = true }
+                    .confirmationDialog(T("這支手機上的帳本、設定和儲存的密碼會全部刪除。"), isPresented: $confirmingErase,
+                                        titleVisibility: .visible) {
+                        Button(T("繼續刪除"), role: .destructive) { confirmingEraseAgain = true }
+                    }
+                    .alert(T("確定刪除？無法復原。"), isPresented: $confirmingEraseAgain) {
+                        Button(T("刪除"), role: .destructive) { store.eraseAll() }
+                        Button(T("取消"), role: .cancel) {}
+                    }
+            } footer: {
+                Text(T("iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳本不會刪除。需要保留資料請先匯出備份。"))
             }
         }
         .navigationTitle(T("備份與匯入"))
