@@ -67,6 +67,8 @@ public struct Account: Codable, Equatable, Identifiable {
     public var archived: Bool? = nil
     /// ISO currency code; nil means TWD.
     public var currency: String? = nil
+    /// SF Symbol name; nil uses the default for the account kind.
+    public var icon: String? = nil
 }
 
 public struct LedgerCategory: Codable, Equatable, Identifiable {
@@ -168,7 +170,7 @@ public enum LedgerBookError: Error, Equatable, CustomStringConvertible, Localize
 
 /// The whole local data set. Pure value type: UI and storage live outside StrawCore.
 public struct LedgerBook: Codable, Equatable {
-    public static let currentVersion = 6
+    public static let currentVersion = 7
     /// Largest single amount: 100,000,000,000.00.
     public static let maxAmountMinor: MinorAmount = 10_000_000_000_000
 
@@ -188,6 +190,7 @@ public struct LedgerBook: Codable, Equatable {
     public internal(set) var addons: [AddonTemplate]? = nil
     public internal(set) var autoRules: [AutoRule]? = nil
     public internal(set) var rates: [String: Double]? = nil
+    public internal(set) var securitiesCostMode: Bool? = nil
 
     mutating func append(_ transaction: Transaction) { transactions.append(transaction) }
     mutating func append(_ account: Account) { accounts.append(account) }
@@ -239,6 +242,7 @@ public struct LedgerBook: Codable, Equatable {
         account.creditLimitMinor = credit ? profile.creditLimitMinor : nil
         account.closeDay = credit ? profile.closeDay : nil
         account.dueDay = credit ? profile.dueDay : nil
+        account.icon = profile.icon.isEmpty ? nil : profile.icon
         let code = profile.currency.uppercased()
         guard code.count == 3 else { throw StrawCoreError("幣別格式錯誤") }
         account.currency = code == Self.baseCurrency ? nil : code
@@ -435,7 +439,7 @@ public struct LedgerBook: Codable, Equatable {
 
     /// Entries created by loans, claims or securities (or listed on a claim sheet) change only there.
     public func isManaged(_ id: String) -> Bool {
-        transactions.contains { $0.id == id && ($0.kind == .adjust || $0.id.hasPrefix("int-")) }
+        transactions.contains { $0.id == id && ($0.kind == .adjust || $0.id.hasPrefix("int-") || $0.id.hasPrefix("pnl-")) }
             || (claims ?? []).contains { $0.transactionIds.contains(id) }
     }
 

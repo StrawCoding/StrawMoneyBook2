@@ -34,7 +34,9 @@ public struct AddonTemplate: Codable, Equatable, Identifiable {
     public let id: String
     public let ledgerId: String
     public var name: String
+    /// Preset amount; 0 means it is typed when used.
     public var amountMinor: MinorAmount
+    public var isMinus: Bool? = nil
 }
 
 /// SMB auto-fill rule: text containing `keyword` picks a category and optionally an account.
@@ -87,10 +89,11 @@ extension LedgerBook {
     }
 
     public mutating func saveAddon(id: String = UUID().uuidString, ledgerId: String, name: String,
-                                   amountMinor: MinorAmount) throws {
-        guard amountMinor > 0, amountMinor <= Self.maxAmountMinor else { throw StrawCoreError("金額必須大於 0") }
+                                   amountMinor: MinorAmount = 0, isMinus: Bool = false) throws {
+        guard amountMinor >= 0, amountMinor <= Self.maxAmountMinor else { throw StrawCoreError("金額必須大於 0") }
         addons = (addons ?? []).filter { $0.id != id }
-            + [AddonTemplate(id: id, ledgerId: ledgerId, name: try Self.cleanName(name), amountMinor: amountMinor)]
+            + [AddonTemplate(id: id, ledgerId: ledgerId, name: try Self.cleanName(name), amountMinor: amountMinor,
+                             isMinus: isMinus)]
     }
 
     public mutating func deleteAddon(id: String) { addons = (addons ?? []).filter { $0.id != id } }

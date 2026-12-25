@@ -26,10 +26,18 @@ private func grouped<T>(_ items: [T], title: (T) -> String, option: (T) -> PickO
     return order.map { PickGroup(title: $0, options: members[$0] ?? []) }
 }
 
+let accountIcons = ["banknote.fill", "building.columns.fill", "creditcard.fill", "wallet.pass.fill",
+                    "iphone", "tram.fill", "cart.fill", "gift.fill", "bitcoinsign.circle.fill",
+                    "dollarsign.circle.fill", "briefcase.fill", "house.fill"]
+
+func accountIcon(_ account: Account) -> String {
+    account.icon ?? (account.accountKind == .credit ? "creditcard.fill" : "banknote.fill")
+}
+
 /// Same group names as the 資產 page.
 func accountGroups(_ accounts: [Account]) -> [PickGroup] {
     grouped(accounts, title: { $0.accountKind == .credit ? "信用卡" : ($0.group ?? "未分組") },
-            option: { PickOption(id: $0.id, name: $0.name) })
+            option: { PickOption(id: $0.id, name: $0.name, icon: accountIcon($0)) })
 }
 
 /// Same group names as the 分類 page. Income groups are marked when both kinds are listed.

@@ -36,34 +36,12 @@ final class BookStore: ObservableObject {
         var fresh = LedgerBook()
         let ledger = try! fresh.addLedger(name: "個人")
         _ = try! fresh.addAccount(ledgerId: ledger.id, name: "現金")
-        for seed in BookStore.seedCategories {
-            _ = try! fresh.saveCategory(ledgerId: ledger.id, profile: CategoryProfile(
-                name: seed.0, kind: seed.1, group: BookStore.seedGroup(seed.0, seed.1), icon: seed.2))
-        }
+        fresh.seedDefaults(ledgerId: ledger.id)
         book = fresh
         activeLedgerId = ledger.id
         loadFailure = nil
         do { try LedgerFile.save(fresh, to: fileURL) }
         catch { lastError = "儲存失敗：\(error.localizedDescription)" }
-    }
-
-    /// SMB `seed.service.js` zh-TW defaults, with SF Symbols standing in for the Font Awesome icons.
-    private static let seedCategories: [(String, CategoryKind, String)] = [
-        ("飲食", .expense, "fork.knife"), ("早餐", .expense, "cup.and.saucer.fill"),
-        ("午餐", .expense, "takeoutbag.and.cup.and.straw.fill"), ("晚餐", .expense, "fork.knife.circle"),
-        ("文具", .expense, "pencil"), ("書本", .expense, "book.fill"), ("學費", .expense, "graduationcap.fill"),
-        ("購物", .expense, "cart.fill"), ("娛樂", .expense, "gamecontroller.fill"),
-        ("生活用品", .expense, "lightbulb.fill"), ("電子工具", .expense, "laptopcomputer"),
-        ("交通", .expense, "tram.fill"), ("醫療", .expense, "cross.case.fill"), ("請客", .expense, "person.2.fill"),
-        ("薪資", .income, "dollarsign.circle.fill"), ("零用錢", .income, "banknote.fill"),
-    ]
-
-    private static func seedGroup(_ name: String, _ kind: CategoryKind) -> String {
-        if kind == .income { return "收入" }
-        if ["飲食", "早餐", "午餐", "晚餐"].contains(name) { return "飲食" }
-        if ["文具", "書本", "學費"].contains(name) { return "教育" }
-        if ["購物", "娛樂", "生活用品", "電子工具"].contains(name) { return "購物" }
-        return "其他"
     }
 
     /// Runs a mutation on a copy and commits it only after it has been saved.
@@ -100,6 +78,7 @@ final class BookStore: ObservableObject {
     private func runDue() {
         guard loadFailure == nil else { return }
         var copy = book
+        copy.upgradeDefaults()
         copy.runDue(today: today)
         guard copy != book else { return }
         do {
@@ -210,18 +189,14 @@ final class BookStore: ObservableObject {
         return mutate { _ = $0.copyBudget(ledgerId: ledgerId, from: source, to: target) }
     }
 
+    /// Runs a command on the book, then books anything that became due.
     @discardableResult
-    func addLoan(counterparty: String, isLend: Bool, amount: MinorAmount, day: String, accountId: String, note: String) -> Bool {
-        let ledgerId = activeLedgerId
-        return mutate { try $0.addLoan(ledgerId: ledgerId, counterparty: counterparty, isLend: isLend,
-                                       principalMinor: amount, dayKey: day, accountId: accountId, note: note) }
+    func run(_ change: (inout LedgerBook) throws -> Void) -> Bool {
+        let ok = mutate(change)
+        if ok { runDue() }
+        return ok
     }
-    @discardableResult
-    func repayLoan(id: String, principal: MinorAmount, interest: MinorAmount, day: String, accountId: String) -> Bool {
-        mutate { try $0.repayLoan(loanId: id, principalMinor: principal, interestMinor: interest, dayKey: day, accountId: accountId) }
-    }
-    @discardableResult
-    func deleteLoan(id: String) -> Bool { mutate { $0.deleteLoan(id: id) } }
+
     @discardableResult
     func createClaim(title: String, transactionIds: [String]) -> Bool {
         let ledgerId = activeLedgerId, day = today.description
@@ -233,24 +208,6 @@ final class BookStore: ObservableObject {
     }
     @discardableResult
     func deleteClaim(id: String) -> Bool { mutate { $0.deleteClaim(id: id) } }
-    @discardableResult
-    func addHolding(symbol: String, name: String) -> Bool {
-        let ledgerId = activeLedgerId
-        return mutate { try $0.addHolding(ledgerId: ledgerId, symbol: symbol, name: name) }
-    }
-    @discardableResult
-    func trade(holdingId: String, isBuy: Bool, quantity: Double, price: Double, fee: MinorAmount,
-               day: String, accountId: String) -> Bool {
-        mutate { try $0.trade(holdingId: holdingId, isBuy: isBuy, quantity: quantity, priceMajor: price,
-                              feeMinor: fee, dayKey: day, accountId: accountId) }
-    }
-    @discardableResult
-    func setPrice(holdingId: String, price: Double) -> Bool {
-        let day = today.description
-        return mutate { try $0.setPrice(holdingId: holdingId, priceMajor: price, day: day) }
-    }
-    @discardableResult
-    func deleteHolding(id: String) -> Bool { mutate { $0.deleteHolding(id: id) } }
 
     @discardableResult
     func addLedger(name: String) -> Bool {
@@ -259,10 +216,7 @@ final class BookStore: ObservableObject {
             let ledger = try book.addLedger(name: name)
             newId = ledger.id
             _ = try book.addAccount(ledgerId: ledger.id, name: "現金")
-            for seed in BookStore.seedCategories {
-                _ = try book.saveCategory(ledgerId: ledger.id, profile: CategoryProfile(
-                    name: seed.0, kind: seed.1, group: BookStore.seedGroup(seed.0, seed.1), icon: seed.2))
-            }
+            book.seedDefaults(ledgerId: ledger.id)
         }
         if ok { activeLedgerId = newId }
         return ok
@@ -304,9 +258,9 @@ final class BookStore: ObservableObject {
     @discardableResult
     func deleteBudgetPool(id: String) -> Bool { mutate { $0.deleteBudgetPool(id: id) } }
     @discardableResult
-    func saveAddon(name: String, amount: MinorAmount) -> Bool {
+    func saveAddon(name: String, isMinus: Bool) -> Bool {
         let ledgerId = activeLedgerId
-        return mutate { try $0.saveAddon(ledgerId: ledgerId, name: name, amountMinor: amount) }
+        return mutate { try $0.saveAddon(ledgerId: ledgerId, name: name, isMinus: isMinus) }
     }
     @discardableResult
     func deleteAddon(id: String) -> Bool { mutate { $0.deleteAddon(id: id) } }

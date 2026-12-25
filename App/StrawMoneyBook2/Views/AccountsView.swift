@@ -1,13 +1,20 @@
 import SwiftUI
 import StrawCore
 
-/// 資產，依 SMB `views/assets.vue`：總資產／可支配／負債、資產摘要、分組帳戶。
+/// 資產，依 SMB `views/assets.vue`：總資產／可支配／負債、資產簡表、資產帳戶群組。
 struct AccountsView: View {
     @EnvironmentObject private var store: BookStore
     @Environment(\.theme) private var theme
-    @State private var collapsed: Set<String> = []
-    @State private var adding = false
+    /// Collapsed groups as "ledgerId/group", kept between launches.
+    @AppStorage("assets.collapsed") private var collapsedRaw = ""
     @State private var showingInfo = false
+    @State private var managing = false
+    @State private var drill: Drill?
+
+    private enum Drill: String, Identifiable {
+        case lend, borrow, securities, cards
+        var id: String { rawValue }
+    }
 
     private struct Group: Identifiable {
         let id: String
@@ -15,11 +22,12 @@ struct AccountsView: View {
         let totalMinor: MinorAmount
     }
 
+    /// Credit cards are managed from the summary row, not listed here (as in SMB).
     private var groups: [Group] {
         var order: [String] = []
         var members: [String: [Account]] = [:]
-        for account in store.activeAccounts {
-            let name = account.accountKind == .credit ? "信用卡" : (account.group ?? "未分組")
+        for account in store.activeAccounts where account.accountKind != .credit {
+            let name = account.group ?? "未分組"
             if members[name] == nil { order.append(name) }
             members[name, default: []].append(account)
         }
@@ -33,9 +41,6 @@ struct AccountsView: View {
         }
     }
 
-    @State private var showingLoans = false
-    @State private var showingSecurities = false
-
     var body: some View {
         NavigationView {
             ZStack {
@@ -43,7 +48,7 @@ struct AccountsView: View {
                 ScrollView {
                     VStack(spacing: 12) {
                         hero
-                        drillList
+                        summaryList
                         accountList
                     }
                     .padding(16)
@@ -52,14 +57,33 @@ struct AccountsView: View {
             .navigationTitle("資產")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                Button { adding = true } label: { Image(systemName: "plus") }
-                    .accessibilityLabel("新增帳戶")
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Menu {
+                        ForEach(store.book.ledgers) { ledger in
+                            Button(ledger.name) { store.activeLedgerId = ledger.id }
+                        }
+                    } label: {
+                        Label(store.activeLedgerName, systemImage: "book.closed").labelStyle(.titleAndIcon)
+                    }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button { managing = true } label: { Image(systemName: "gearshape.fill") }
+                        .accessibilityLabel("管理帳戶")
+                }
             }
-            .sheet(isPresented: $adding) { AccountForm(account: nil) }
-            .alert("總資產說明", isPresented: $showingInfo) {
+            .sheet(isPresented: $managing) { AccountManagementView() }
+            .sheet(item: $drill) { item in
+                switch item {
+                case .lend: LoansView(initialLend: true)
+                case .borrow: LoansView(initialLend: false)
+                case .securities: SecuritiesView()
+                case .cards: CardsView()
+                }
+            }
+            .alert("總資產", isPresented: $showingInfo) {
                 Button("好", role: .cancel) {}
             } message: {
-                Text("總資產＝列入資產的現金帳戶正餘額＋借出未收回－借入未還＋待報銷＋證券市值。信用卡等負債另外顯示、不扣除。")
+                Text("總資產 = 可支配 + 借出 - 借入 + 未報銷 + 有價證券市值（計入者）。信用卡等負債另外顯示。")
             }
         }
         .navigationViewStyle(.stack)
@@ -96,24 +120,31 @@ struct AccountsView: View {
         .background(RoundedRectangle(cornerRadius: 14).fill(color.opacity(0.12)))
     }
 
-    private var drillList: some View {
-        Card {
-            VStack(spacing: 12) {
-                drill("借出／借入") { showingLoans = true }
-                    .sheet(isPresented: $showingLoans) { LoansView() }
-                drill("證券") { showingSecurities = true }
-                    .sheet(isPresented: $showingSecurities) { SecuritiesView() }
+    private var summaryList: some View {
+        let loans = store.book.loanTotals(ledgerId: store.activeLedgerId)
+        let debt = store.activeAccounts.filter { $0.accountKind == .credit }
+            .reduce(MinorAmount(0)) { $0 + max(0, -store.baseBalance(of: $1)) }
+        return Card {
+            VStack(spacing: 14) {
+                Text("資產簡表").font(.headline).foregroundColor(theme.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                summaryRow("借出", loans.receivable, .lend)
+                summaryRow("借入", loans.payable, .borrow)
+                summaryRow("有價證券", store.book.includedSecuritiesMinor(ledgerId: store.activeLedgerId), .securities)
+                summaryRow("信用卡欠款", debt, .cards)
             }
         }
     }
 
-    private func drill(_ title: String, open: @escaping () -> Void) -> some View {
-        Button(action: open) {
+    private func summaryRow(_ title: String, _ minor: MinorAmount, _ target: Drill) -> some View {
+        Button { drill = target } label: {
             HStack {
                 Text(title).foregroundColor(theme.text)
                 Spacer()
+                Text(MoneyFormat.text(minor)).foregroundColor(theme.text).monospacedDigit()
                 Image(systemName: "chevron.right").font(.caption).foregroundColor(theme.muted)
             }
+            .contentShape(Rectangle())
         }
     }
 
@@ -122,50 +153,91 @@ struct AccountsView: View {
         Text("資產帳戶").font(.title3.weight(.bold)).foregroundColor(theme.text)
             .frame(maxWidth: .infinity, alignment: .leading)
         ForEach(groups) { group in
+            let key = store.activeLedgerId + "/" + group.id
+            let collapsed = Set(collapsedRaw.split(separator: "\n").map(String.init))
             Card {
                 VStack(spacing: 12) {
                     Button {
-                        if collapsed.contains(group.id) { collapsed.remove(group.id) } else { collapsed.insert(group.id) }
+                        collapsedRaw = collapsed.symmetricDifference([key]).joined(separator: "\n")
                     } label: {
                         HStack {
                             Text(group.id).font(.headline).foregroundColor(theme.text)
                             Spacer()
                             Text(MoneyFormat.text(group.totalMinor)).foregroundColor(theme.muted).monospacedDigit()
-                            Image(systemName: collapsed.contains(group.id) ? "chevron.right" : "chevron.down")
+                            Image(systemName: collapsed.contains(key) ? "chevron.right" : "chevron.down")
                                 .font(.caption).foregroundColor(theme.muted)
                         }
                     }
-                    if !collapsed.contains(group.id) {
+                    if !collapsed.contains(key) {
                         ForEach(group.accounts) { account in
-                            NavigationLink(destination: AccountDetailView(accountId: account.id)) { row(account) }
+                            NavigationLink(destination: AccountDetailView(accountId: account.id)) { AccountRow(account: account) }
                         }
-                    }
-                }
-            }
-        }
-        let archived = store.archivedAccounts
-        if !archived.isEmpty {
-            Card {
-                VStack(spacing: 12) {
-                    Text("已封存").font(.headline).foregroundColor(theme.muted)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    ForEach(archived) { account in
-                        NavigationLink(destination: AccountDetailView(accountId: account.id)) { row(account) }
                     }
                 }
             }
         }
     }
+}
 
-    private func row(_ account: Account) -> some View {
+struct AccountRow: View {
+    let account: Account
+
+    @EnvironmentObject private var store: BookStore
+    @Environment(\.theme) private var theme
+
+    private var note: String {
+        [account.countsInAssets ? nil : "不計入資產", account.countsInGroup ? nil : "不計入群組統計",
+         account.isArchived ? "已封存" : nil].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: account.accountKind == .credit ? "creditcard.fill" : "banknote.fill")
-                .foregroundColor(theme.primary).frame(width: 28)
-            Text(account.name).foregroundColor(theme.text)
+            Image(systemName: accountIcon(account)).foregroundColor(theme.primary).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(account.name).foregroundColor(theme.text)
+                if !note.isEmpty { Text(note).font(.caption).foregroundColor(theme.muted) }
+            }
             Spacer()
-            Text(store.money(store.balance(of: account), accountId: account.id)).foregroundColor(theme.text).monospacedDigit()
+            Text(store.money(store.balance(of: account), accountId: account.id))
+                .foregroundColor(theme.text).monospacedDigit()
         }
         .opacity(account.countsInAssets && !account.isArchived ? 1 : 0.55)
         .contentShape(Rectangle())
+    }
+}
+
+/// 帳戶管理（SMB `AssetAccountManagementPage.vue`）：全部帳戶，含信用卡與已封存。
+struct AccountManagementView: View {
+    @EnvironmentObject private var store: BookStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var adding = false
+
+    var body: some View {
+        NavigationView {
+            List {
+                ForEach(accountGroups(store.activeAccounts)) { group in
+                    Section(group.title) {
+                        ForEach(store.activeAccounts.filter { a in group.options.contains { $0.id == a.id } }) { link($0) }
+                    }
+                }
+                if !store.archivedAccounts.isEmpty {
+                    Section("已封存") { ForEach(store.archivedAccounts) { link($0) } }
+                }
+            }
+            .navigationTitle("帳戶管理")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("關閉") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel("新增帳戶")
+                }
+            }
+            .sheet(isPresented: $adding) { AccountForm(account: nil) }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func link(_ account: Account) -> some View {
+        NavigationLink(destination: AccountDetailView(accountId: account.id)) { AccountRow(account: account) }
     }
 }

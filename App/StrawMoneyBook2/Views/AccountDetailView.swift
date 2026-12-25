@@ -149,6 +149,16 @@ struct AccountForm: View {
                         TextField("所屬群組（選填）", text: $profile.group)
                     }
                 }
+                Section("圖示") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 10) {
+                        ForEach(accountIcons, id: \.self) { icon in
+                            Image(systemName: icon)
+                                .frame(width: 40, height: 40)
+                                .background(Circle().fill(profile.icon == icon ? Color.accentColor.opacity(0.3) : Color.clear))
+                                .onTapGesture { profile.icon = profile.icon == icon ? "" : icon }
+                        }
+                    }
+                }
                 Section(profile.kind == .cash ? "期初金額" : "目前欠款") {
                     TextField("0", text: $opening).keyboardType(.numbersAndPunctuation)
                 }

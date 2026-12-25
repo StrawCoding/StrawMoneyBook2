@@ -178,7 +178,7 @@ extension LedgerBook {
             }
         }
         if jars != nil { jars = all }
-        return created
+        return created + settleDueTrades(today: today)
     }
 
     /// Statement view of a credit account. A negative balance is debt.

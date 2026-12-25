@@ -44,31 +44,32 @@ struct RatesView: View {
     }
 }
 
-/// 附加項目（SMB `SettingsAddonTemplatePage.vue`）。
+/// 附加項目（SMB `SettingsAddonTemplatePage.vue`）：名稱與預設加減。
 struct AddonsView: View {
     @EnvironmentObject private var store: BookStore
     @State private var name = ""
-    @State private var amount = ""
+    @State private var isMinus = false
 
     var body: some View {
         Form {
             Section("新增") {
                 TextField("名稱", text: $name)
-                TextField("金額", text: $amount).keyboardType(.decimalPad)
-                Button("新增附加項目") {
-                    if let minor = positiveMinor(amount), store.saveAddon(name: name, amount: minor) {
-                        name = ""
-                        amount = ""
-                    }
+                Picker("方向", selection: $isMinus) {
+                    Text("加 +").tag(false)
+                    Text("減 −").tag(true)
                 }
-                .disabled(name.isEmpty || positiveMinor(amount) == nil)
+                .pickerStyle(.segmented)
+                Button("新增附加項目") {
+                    if store.saveAddon(name: name, isMinus: isMinus) { name = "" }
+                }
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             Section("附加項目（左滑刪除）") {
                 ForEach(store.addons) { addon in
                     HStack {
                         Text(addon.name)
                         Spacer()
-                        Text(MoneyFormat.text(addon.amountMinor))
+                        Text((addon.isMinus ?? false) ? "減" : "加").foregroundColor(.secondary)
                     }
                 }
                 .onDelete { offsets in offsets.map { store.addons[$0].id }.forEach { store.deleteAddon(id: $0) } }

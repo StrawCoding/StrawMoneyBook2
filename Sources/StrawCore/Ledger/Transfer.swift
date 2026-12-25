@@ -225,6 +225,7 @@ extension LedgerBook {
         let ledgerId = UUID().uuidString
         let name = text(ledgerRow, "name")
         _ = try addLedger(id: ledgerId, name: name.isEmpty ? "SMB 匯入" : name)
+        seedDefaults(ledgerId: ledgerId, categories: false)
         report.ledgers += 1
 
         let accountGroups = Dictionary(rows("account_groups").map { (text($0, "id"), text($0, "name")) },

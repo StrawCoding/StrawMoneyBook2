@@ -18,6 +18,7 @@ struct EntryView: View {
     @State private var extras = TransactionExtras()
     @State private var showingExtra = false
     @State private var showingAI = false
+    @State private var addonRows: [AddonRow] = []
     @State private var confirmingDelete = false
     @State private var formError: String?
     @State private var loaded = false
@@ -198,10 +199,28 @@ struct EntryView: View {
         NavigationView {
             Form {
                 Section("備註") { TextField("備註", text: $extras.note) }
-                if kind != .transfer && !store.addons.isEmpty {
-                    Section("附加項目（點一下加入金額）") {
-                        ForEach(store.addons) { addon in
-                            Button("\(addon.name) +\(MoneyFormat.text(addon.amountMinor))") { add(addon) }
+                if kind != .transfer {
+                    Section("附加項目") {
+                        ForEach($addonRows) { $row in
+                            HStack {
+                                Button(row.isMinus ? "−" : "+") { row.isMinus.toggle() }
+                                    .buttonStyle(.bordered)
+                                    .accessibilityLabel(row.isMinus ? "減" : "加")
+                                Text(row.name)
+                                TextField("金額", text: $row.amount)
+                                    .keyboardType(.decimalPad)
+                                    .multilineTextAlignment(.trailing)
+                            }
+                        }
+                        .onDelete { addonRows.remove(atOffsets: $0) }
+                        Menu("新增附加項目") {
+                            ForEach(store.addons) { addon in
+                                Button(addon.name) {
+                                    addonRows.append(AddonRow(
+                                        name: addon.name, isMinus: addon.isMinus ?? false,
+                                        amount: addon.amountMinor > 0 ? editableAmount(addon.amountMinor) : ""))
+                                }
+                            }
                         }
                     }
                 }
@@ -218,11 +237,16 @@ struct EntryView: View {
         .navigationViewStyle(.stack)
     }
 
-    private func add(_ addon: AddonTemplate) {
-        let base = value ?? 0
-        expression = plain(base + Double(addon.amountMinor) / 100)
-        let line = "附加項目：\(addon.name) \(MoneyFormat.text(addon.amountMinor))"
-        extras.note = extras.note.isEmpty ? line : extras.note + "\n" + line
+    /// Keypad amount plus the add-on rows; nil when a row has no valid amount.
+    private func totalWithAddons(_ base: Double) -> (Double, String)? {
+        var total = base
+        var parts: [String] = []
+        for row in addonRows where kind != .transfer {
+            guard let minor = positiveMinor(row.amount) else { return nil }
+            total += (row.isMinus ? -1 : 1) * Double(minor) / 100
+            parts.append("\(row.name) \(row.isMinus ? "-" : "+")\(MoneyFormat.text(minor))")
+        }
+        return (total, parts.joined(separator: "、"))
     }
 
     private func press(_ key: String) {
@@ -272,13 +296,19 @@ struct EntryView: View {
             formError = "請選擇分類"
             return
         }
+        guard let (total, addonText) = totalWithAddons(amount) else { formError = "請填寫附加項目金額"; return }
+        guard total > 0 else { formError = "加上附加項目後金額需大於 0"; return }
         var details = extras
         details.time = DayKeys.time(for: date)
+        if !addonText.isEmpty {
+            let line = "附加項目：\(addonText)"
+            details.note = details.note.isEmpty ? line : details.note + "\n" + line
+        }
         let ok = store.saveTransaction(
             id: editing?.id, kind: kind, accountId: accountId,
             peerAccountId: kind == .transfer ? peerAccountId : nil,
             categoryId: kind == .transfer ? "" : categoryId,
-            amountMajor: amount, dayKey: DayKeys.key(for: date), extras: details)
+            amountMajor: total, dayKey: DayKeys.key(for: date), extras: details)
         guard ok else {
             formError = store.lastError
             store.clearError()
@@ -288,8 +318,16 @@ struct EntryView: View {
             dismiss()
         } else {
             expression = ""
+            addonRows = []
             extras = TransactionExtras()
             formError = nil
         }
     }
+}
+
+struct AddonRow: Identifiable {
+    let id = UUID()
+    var name: String
+    var isMinus: Bool
+    var amount: String
 }

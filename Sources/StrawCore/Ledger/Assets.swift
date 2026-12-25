@@ -18,11 +18,12 @@ public struct AccountProfile: Equatable {
     public var closeDay: Int?
     public var dueDay: Int?
     public var currency: String
+    public var icon: String
 
     public init(name: String, kind: AccountKind = .cash, group: String = "", openingMinor: MinorAmount = 0,
                 includeInAssets: Bool = true, includeInGroupStatistics: Bool = true,
                 creditLimitMinor: MinorAmount? = nil, closeDay: Int? = nil, dueDay: Int? = nil,
-                currency: String = "TWD") {
+                currency: String = "TWD", icon: String = "") {
         self.name = name
         self.kind = kind
         self.group = group
@@ -33,6 +34,7 @@ public struct AccountProfile: Equatable {
         self.closeDay = closeDay
         self.dueDay = dueDay
         self.currency = currency
+        self.icon = icon
     }
 }
 
@@ -61,7 +63,7 @@ extension Account {
                        openingMinor: accountKind == .credit ? -openingMinor : openingMinor,
                        includeInAssets: countsInAssets, includeInGroupStatistics: countsInGroup,
                        creditLimitMinor: creditLimitMinor, closeDay: closeDay, dueDay: dueDay,
-                       currency: currencyCode)
+                       currency: currencyCode, icon: icon ?? "")
     }
 }
 
@@ -80,14 +82,11 @@ extension LedgerBook {
                 disposable = saturatingAdd(disposable, value)
             }
         }
-        var total = disposable
-        for loan in (loans ?? []) where loan.ledgerId == ledgerId {
-            total = saturatingAdd(total, loan.isLend ? loan.outstandingMinor : -loan.outstandingMinor)
-        }
+        let loans = loanTotals(ledgerId: ledgerId)
+        var total = saturatingAdd(disposable, loans.receivable)
+        total = saturatingAdd(total, -loans.payable)
         total = saturatingAdd(total, unreimbursedMinor(ledgerId: ledgerId))
-        for holding in (holdings ?? []) where holding.ledgerId == ledgerId {
-            total = saturatingAdd(total, holding.marketValueMinor)
-        }
+        total = saturatingAdd(total, includedSecuritiesMinor(ledgerId: ledgerId))
         return AssetSummary(totalMinor: total, disposableMinor: disposable, liabilityMinor: liability)
     }
 
