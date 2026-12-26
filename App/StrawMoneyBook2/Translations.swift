@@ -1091,4 +1091,18 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 時間格式不正確|Invalid time|時刻の形式が正しくありません
 最低金額不能大於最高金額|The minimum is above the maximum|最小金額が最大金額を超えています
 自動同步已關閉：查詢後按「擷取本頁明細」。|Automatic sync is off: query, then tap Read entries.|自動同期はオフです。照会してから「読み取る」を押してください。
+按同步批次|By sync run|同期ごと
+按交易日期|By date|日付ごと
+還沒有同步匯入的紀錄|Nothing imported by sync yet|同期で取り込んだ記録はまだありません
+整批撤回|Undo all|まとめて取り消す
+匯入紀錄|Import history|取り込み履歴
+撤回所選（{0}）|Undo selected ({0})|選択を取り消す（{0}）
+已撤回|undone|取り消し済み
+重新匯入|Import again|再取り込み
+請輸入驗證碼|Type the captcha|認証コードを入力
+驗證碼|Captcha|認証コード
+登入並同步|Sign in and sync|ログインして同期
+顯示網頁|Show the page|ページを表示
+略過|Skip|スキップ
+只存在這支手機的鑰匙圈，會自動填入、不再要求 Face ID。驗證碼每次仍由您輸入。|Kept only in this phone's keychain and filled in without Face ID. You still type the captcha each time.|この端末のキーチェーンにのみ保存し、Face ID なしで自動入力します。認証コードは毎回入力します。
 """#

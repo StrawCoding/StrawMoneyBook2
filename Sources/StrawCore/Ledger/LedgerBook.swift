@@ -201,6 +201,8 @@ public struct LedgerBook: Codable, Equatable {
     public internal(set) var autoRules: [AutoRule]? = nil
     /// Categorising rules for imported bank entries and invoices (`ImportRules.swift`).
     public internal(set) var importRules: [ImportRule]? = nil
+    /// What sync booked, for taking it back (`ImportLog.swift`).
+    public internal(set) var importLog: [ImportRecord]? = nil
     public internal(set) var rates: [String: Double]? = nil
     public internal(set) var securitiesCostMode: Bool? = nil
     /// Carrier invoice numbers already booked.

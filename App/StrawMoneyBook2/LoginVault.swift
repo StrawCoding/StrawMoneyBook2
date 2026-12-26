@@ -3,7 +3,7 @@ import Security
 import SwiftUI
 
 /// Website logins for automatic filling. They stay in this phone's keychain, are not synced or
-/// backed up, and reading one needs Face ID or the passcode.
+/// backed up. Filling is automatic, so whoever can open the unlocked app can have them filled in.
 enum LoginVault {
     private static let service = "com.strawcoding.strawmoneybook2.login"
 
@@ -17,20 +17,19 @@ enum LoginVault {
 
     static func save(_ fields: [String], site: String) -> Bool {
         delete(site)
-        guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
-                                                           .userPresence, nil),
-              let data = try? JSONEncoder().encode(fields) else { return false }
+        guard let data = try? JSONEncoder().encode(fields) else { return false }
         var item = query(site)
         item[kSecValueData as String] = data
-        item[kSecAttrAccessControl as String] = access
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
         let ok = SecItemAdd(item as CFDictionary, nil) == errSecSuccess
         UserDefaults.standard.set(ok, forKey: "login.\(site)")
+        UserDefaults.standard.set(ok, forKey: "login.open.\(site)")
         return ok
     }
 
     /// Blocks while the system asks for Face ID, so it runs off the main thread.
     static func load(_ site: String) async -> [String]? {
-        await Task.detached {
+        let fields: [String]? = await Task.detached {
             let context = LAContext()
             context.localizedReason = "StrawMB"
             var q = query(site)
@@ -40,6 +39,9 @@ enum LoginVault {
             guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
             return try? JSONDecoder().decode([String].self, from: data)
         }.value
+        // Saved by an earlier version with Face ID on the item: that asks once more, then never.
+        if let fields, !UserDefaults.standard.bool(forKey: "login.open.\(site)") { _ = save(fields, site: site) }
+        return fields
     }
 
     static func delete(_ site: String) {
@@ -79,7 +81,7 @@ struct LoginForm: View {
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
                 } footer: {
-                    Text(T("只存在這支手機的鑰匙圈，使用時需 Face ID 或密碼。驗證碼每次仍由您輸入。"))
+                    Text(T("只存在這支手機的鑰匙圈，會自動填入、不再要求 Face ID。驗證碼每次仍由您輸入。"))
                 }
                 if LoginVault.has(site) {
                     Button(T("刪除已儲存的帳密"), role: .destructive) {

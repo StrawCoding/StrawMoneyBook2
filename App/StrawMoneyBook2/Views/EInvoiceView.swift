@@ -5,6 +5,10 @@ import StrawCore
 /// 電子發票：在 App 內登入財政部平台查詢載具發票，勾選後記成支出。
 /// Everything happens in Apple's WebKit on this device; StrawMB never sees or stores the password.
 struct EInvoiceView: View {
+    /// Set when shown by sync-on-open.
+    var onFinished: (() -> Void)? = nil
+
+    @State private var showPage = false
     @EnvironmentObject private var store: BookStore
     @EnvironmentObject private var membership: Membership
     @StateObject private var portal = InvoicePortal()
@@ -22,7 +26,12 @@ struct EInvoiceView: View {
                 VStack(spacing: 0) {
                     Text(portal.status)
                         .font(.footnote).foregroundColor(.secondary).padding(8)
-                    PortalWebView(portal: portal)
+                    ZStack {
+                        PortalWebView(portal: portal)
+                        if let image = portal.captcha, !showPage {
+                            CaptchaPanel(image: image, submit: { portal.submit($0) }, showPage: { showPage = true })
+                        }
+                    }
                     Button(T("匯入查到的發票（\(portal.invoices.count)）")) { choosing = true }
                         .disabled(portal.invoices.isEmpty)
                         .padding(12)
@@ -47,7 +56,23 @@ struct EInvoiceView: View {
         .sheet(isPresented: $settingLogin, onDismiss: { portal.fillAgain() }) {
             LoginForm(site: InvoicePortal.site, fields: [(T("手機號碼"), false), (T("驗證碼（載具密碼）"), true)])
         }
-        .sheet(isPresented: $choosing) { InvoiceImportForm(invoices: portal.invoices) }
+        .sheet(isPresented: $choosing, onDismiss: {
+            guard portal.finished else { return }
+            if portal.invoices.allSatisfy({ bookStore.book.hasInvoice($0.number) }) { InvoicePortal.markSynced() }
+            onFinished?()
+        }) {
+            InvoiceImportForm(invoices: portal.invoices)
+        }
+        .onChange(of: portal.finished) { done in
+            guard done else { return }
+            portal.autoImport(portal.invoices, into: bookStore)
+            // Not all booked: automatic booking is off, or the account was never chosen.
+            if !portal.invoices.allSatisfy({ bookStore.book.hasInvoice($0.number) }) { choosing = true }
+            else {
+                InvoicePortal.markSynced()
+                onFinished?()
+            }
+        }
         .sheet(isPresented: $showingRules) { NavigationView { AutomationView() }.navigationViewStyle(.stack) }
         .onChange(of: portal.invoices) { portal.autoImport($0, into: bookStore) }
         .task {
@@ -87,8 +112,13 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     static let site = "einvoice"
     @Published var status = T("請登入財政部電子發票平台；登入後會自動查詢發票。")
     private weak var view: WKWebView?
+    @Published private(set) var captcha: UIImage?
+    @Published private(set) var finished = false
+    private static let lastKey = "einvoice.last"
     private var filled = false
     private var queried = false
+    private var waited = 0
+    private var month = 0
     private var clicks = 0
 
     func fillAgain() { filled = false }
@@ -99,29 +129,75 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         guard let view, !view.isLoading, let host = view.url?.host,
               host == "einvoice.nat.gov.tw" || host.hasSuffix(".einvoice.nat.gov.tw") else { return }
         if await run("!!document.querySelector('#mobile_phone')") as? Bool == true {
-            (queried, clicks) = (false, 0)
-            guard !filled, Automation.login, LoginVault.has(Self.site) else { return }
-            filled = true
-            guard let fields = await LoginVault.load(Self.site), fields.count == 2 else { return }
-            _ = await run(Self.fillScript + "(" + jsLiteral(fields) + ")")
-            status = T("帳密已填好，請輸入驗證碼並按登入。")
+            (queried, clicks, month, finished) = (false, 0, 0, false)
+            if !filled, Automation.login, LoginVault.has(Self.site) {
+                filled = true
+                if let fields = await LoginVault.load(Self.site), fields.count == 2 {
+                    _ = await run(Self.fillScript + "(" + jsLiteral(fields) + ")")
+                    status = T("帳密已填好，請輸入驗證碼並按登入。")
+                }
+            }
+            if filled {
+                captcha = await view.captchaImage("img[alt*='驗證'], img[src^='data:image'], img[src*='captcha']")
+            }
             return
         }
-        guard !queried, Automation.sync else { return }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Taipei") ?? .current
-        let now = calendar.dateComponents([.year, .month, .day], from: Date())
-        func roc(_ day: Int) -> String {
-            String(format: "%03d/%02d/%02d", (now.year ?? 1970) - 1911, now.month ?? 1, day)
+        captcha = nil
+        guard Automation.sync, !finished else { return }
+        let ranges = Self.ranges()
+        if queried {
+            // Give the platform's answer time to arrive before the next month.
+            waited += 1
+            guard waited >= 6 else { return }
+            month += 1
+            if month >= ranges.count {
+                finished = true
+                return
+            }
+            (queried, clicks) = (false, 0)
         }
-        let dates = [roc(1), roc(now.day ?? 1)]
-        let result = await run(Self.queryScript + "(" + jsLiteral([dates, clicks < 3]) + ")") as? String
+        let result = await run(Self.queryScript + "(" + jsLiteral([ranges[month], clicks < 3]) + ")") as? String
         if result == "queried" {
             queried = true
+            waited = 0
             status = T("已送出查詢")
         } else if result == "clicked" {
             clicks += 1
         }
+    }
+
+    static func markSynced() { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastKey) }
+
+    func submit(_ code: String) {
+        captcha = nil
+        view?.evaluateJavaScript("""
+        (function(code){ var el = document.querySelector('#captcha'), b = document.querySelector('#submitBtn');
+          if (!el || !b) return;
+          el.value = code; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true}));
+          b.click(); })(
+        """ + jsLiteral(code) + ");")
+    }
+
+    /// First and last ROC day of each month to query, from the last sync (two days earlier, because
+    /// shops may upload late) to today. At most six months back.
+    private static func ranges() -> [[String]] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Taipei") ?? .current
+        let now = Date()
+        let last = UserDefaults.standard.double(forKey: lastKey)
+        let monthStart = calendar.dateInterval(of: .month, for: now)?.start ?? now
+        let earliest = calendar.date(byAdding: .month, value: -5, to: monthStart) ?? monthStart
+        var day = last > 0 ? max(Date(timeIntervalSince1970: last - 2 * 86400), earliest) : monthStart
+        func roc(_ date: Date) -> String {
+            let c = calendar.dateComponents([.year, .month, .day], from: date)
+            return String(format: "%03d/%02d/%02d", (c.year ?? 1970) - 1911, c.month ?? 1, c.day ?? 1)
+        }
+        var out: [[String]] = []
+        while day <= now, let month = calendar.dateInterval(of: .month, for: day) {
+            out.append([roc(day), roc(min(month.end.addingTimeInterval(-1), now))])
+            day = month.end
+        }
+        return out
     }
 
     /// Once the user has imported by hand, later invoices go to the same account and category.

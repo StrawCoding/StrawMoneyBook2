@@ -1,0 +1,114 @@
+import SwiftUI
+import WebKit
+import StrawCore
+
+/// Covers the website while it waits for the captcha, showing only that picture and a field.
+struct CaptchaPanel: View {
+    let image: UIImage
+    let submit: (String) -> Void
+    let showPage: () -> Void
+
+    @State private var code = ""
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text(T("請輸入驗證碼")).font(.headline)
+            Image(uiImage: image).resizable().scaledToFit().frame(height: 60)
+            TextField(T("驗證碼"), text: $code)
+                .keyboardType(.asciiCapableNumberPad)
+                .multilineTextAlignment(.center)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 180)
+            Button(T("登入並同步")) { submit(code); code = "" }
+                .buttonStyle(.borderedProminent)
+                .disabled(code.isEmpty)
+            Button(T("顯示網頁"), action: showPage).font(.footnote)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemBackground))
+        // A reloaded captcha makes what was typed useless.
+        .onChange(of: image.pngData()) { _ in code = "" }
+    }
+}
+
+extension WKWebView {
+    /// The picture already loaded in the page (not a new request), from whichever frame has it.
+    @MainActor
+    func captchaImage(_ selector: String) async -> UIImage? {
+        let script = """
+        (function visit(win) {
+          try {
+            var img = win.document.querySelector(\(jsLiteral(selector)));
+            if (img && img.complete && img.naturalWidth) {
+              var c = win.document.createElement('canvas');
+              c.width = img.naturalWidth; c.height = img.naturalHeight;
+              var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+              g.drawImage(img, 0, 0);
+              return c.toDataURL('image/png');
+            }
+            for (var i = 0; i < win.frames.length; i++) { var r = visit(win.frames[i]); if (r) return r; }
+          } catch (e) {}
+          return '';
+        })(window);
+        """
+        let text: String = await withCheckedContinuation { done in
+            evaluateJavaScript(script) { result, _ in done.resume(returning: result as? String ?? "") }
+        }
+        guard let comma = text.firstIndex(of: ","),
+              let data = Data(base64Encoded: String(text[text.index(after: comma)...])) else { return nil }
+        return UIImage(data: data)
+    }
+}
+
+/// Which sites can be synced on opening the app: signed, saved and switched on.
+enum AutoSync {
+    enum Source: String { case bank, invoice }
+
+    private static let dayKey = "auto.lastDay"
+
+    /// The sources to run now; at most once a day.
+    static func due(member: Bool) -> [Source] {
+        guard member, Automation.login, Automation.sync, Consent.record != nil else { return [] }
+        let today = String(LedgerBook.batchStamp().prefix(10))
+        guard UserDefaults.standard.string(forKey: dayKey) != today else { return [] }
+        var sources: [Source] = []
+        if LoginVault.has("hncb") { sources.append(.bank) }
+        if LoginVault.has("einvoice") { sources.append(.invoice) }
+        if !sources.isEmpty { UserDefaults.standard.set(today, forKey: dayKey) }
+        return sources
+    }
+}
+
+/// Shown over the app: one site after the other, then what was booked.
+struct AutoSyncView: View {
+    let sources: [AutoSync.Source]
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var index = 0
+
+    var body: some View {
+        NavigationView {
+            Group {
+                if index >= sources.count {
+                    ImportLogView()
+                } else if sources[index] == .bank {
+                    BankView(onFinished: next)
+                } else {
+                    EInvoiceView(onFinished: next)
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if index >= sources.count {
+                        Button(T("完成")) { dismiss() }
+                    } else {
+                        Button(T("略過"), action: next)
+                    }
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func next() { index += 1 }
+}

@@ -133,7 +133,10 @@ extension LedgerBook {
             // Entries already tied to a bank row are matched by id below, not by amount.
             if !tx.id.hasPrefix("bank-") { have["\(tx.dayKey)|\(signed)", default: 0] += 1 }
         }
+        let revoked = (importLog ?? []).filter(\.revoked).map(\.id)
         return rows.filter { row in
+            // Taken back by the user: stays out, whichever account it was in.
+            if revoked.contains(where: { $0.hasPrefix(row.id + "-") }) { return false }
             if ids.contains("\(row.id)-\(accountId)") { return false }
             let key = "\(row.dayKey)|\(row.amountMinor)"
             guard let count = have[key], count > 0 else { return true }
@@ -144,12 +147,14 @@ extension LedgerBook {
 
     /// Books the new rows as income or expense, categorised by the import rules. Returns how many were added.
     @discardableResult
-    public mutating func importBankRows(_ rows: [BankRow], ledgerId: String, accountId: String) throws -> Int {
+    public mutating func importBankRows(_ rows: [BankRow], ledgerId: String, accountId: String,
+                                        batch: String = LedgerBook.batchStamp()) throws -> Int {
         guard let account = accounts.first(where: { $0.id == accountId && $0.ledgerId == ledgerId }) else {
             throw LedgerBookError.notFound("帳戶")
         }
         guard account.currencyCode == Self.baseCurrency else { throw StrawCoreError("銀行明細只能匯入台幣帳戶") }
         let fresh = newBankRows(rows, accountId: accountId)
+        let before = transactions.count
         for row in fresh {
             let out = row.amountMinor < 0
             let category = importCategory(ledgerId: ledgerId, kind: out ? .expense : .income,
@@ -159,6 +164,7 @@ extension LedgerBook {
                                categoryId: category, kind: out ? .expense : .income, amountMinor: row.amountMinor,
                                dayKey: row.dayKey, note: row.summary, time: row.time))
         }
+        logImports(after: before, batch: batch)
         return fresh.count
     }
 }

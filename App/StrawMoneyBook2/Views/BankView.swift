@@ -16,6 +16,9 @@ struct BankHubView: View {
                 .foregroundColor(.secondary)
             }
         }
+        .toolbar {
+            NavigationLink { ImportLogView() } label: { Text(T("匯入紀錄")) }
+        }
         .safeAreaInset(edge: .bottom) {
             NavigationLink { AutomationView() } label: { Text(T("自動化與分析規則")) }.padding()
         }
@@ -26,6 +29,9 @@ struct BankHubView: View {
 
 /// 華南銀行：App 填好帳密，使用者輸入驗證碼登入；登入後自動查詢並匯入。
 struct BankView: View {
+    /// Set when shown by sync-on-open; called once every mapped account is done.
+    var onFinished: (() -> Void)? = nil
+
     @EnvironmentObject private var membership: Membership
 
     @State private var signed = Consent.record != nil
@@ -38,7 +44,7 @@ struct BankView: View {
                     NavigationLink(T("會員權益")) { MembershipView() }
                 }
             } else if signed {
-                BankPortalView(revoke: { Consent.revoke(); signed = false })
+                BankPortalView(revoke: { Consent.revoke(); signed = false }, onFinished: onFinished)
             } else {
                 ConsentView { signed = true }
             }
@@ -88,9 +94,11 @@ struct ConsentView: View {
 
 private struct BankPortalView: View {
     let revoke: () -> Void
+    let onFinished: (() -> Void)?
 
     @EnvironmentObject private var store: BookStore
     @StateObject private var portal = BankPortal()
+    @State private var showPage = false
     @State private var settingLogin = false
     @State private var shared: SharedFile?
 
@@ -102,7 +110,12 @@ private struct BankPortalView: View {
     var body: some View {
         VStack(spacing: 0) {
             Text(portal.status).font(.footnote).foregroundColor(.secondary).padding(8)
-            BankWebView(portal: portal)
+            ZStack {
+                BankWebView(portal: portal)
+                if let image = portal.captcha, !showPage {
+                    CaptchaPanel(image: image, submit: { portal.submit($0) }, showPage: { showPage = true })
+                }
+            }
             Button(T("擷取本頁明細")) { portal.scrapeByHand() }.padding(12)
         }
         .toolbar {
@@ -119,6 +132,7 @@ private struct BankPortalView: View {
         .sheet(isPresented: $settingLogin, onDismiss: { portal.fillAgain() }) {
             LoginForm(site: BankPortal.site, fields: [(T("身分證字號"), true), (T("使用者代號"), false), (T("網路密碼"), true)])
         }
+        .onChange(of: portal.finished) { if $0 { onFinished?() } }
         .sheet(item: $portal.preview) { BankImportForm(preview: $0) }
         .sheet(isPresented: $portal.needsMapping) { BankMappingForm(portal: portal) }
         .sheet(item: $shared) { ShareSheet(url: $0.url) }
@@ -274,6 +288,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var status = T("請登入華南網路銀行；登入後會自動查詢並匯入。")
     @Published var preview: Preview?
     @Published var needsMapping = false
+    @Published private(set) var captcha: UIImage?
+    @Published private(set) var finished = false
     @Published private(set) var bankAccounts: [BankAccount] = []
 
     private var filled = false
@@ -318,18 +334,22 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let syncing = Automation.sync
         let next = !syncing ? nil : bankAccounts.first { !(mapped[$0.id] ?? "").isEmpty && !done.contains($0.id) }
         let range = next.map { Self.range(for: $0.id) }
+        if syncing, next == nil, !done.isEmpty { finished = true }
         let step = await run(Self.stepScript + "(" + jsLiteral([
             "submit": next != nil, "account": next?.id ?? "",
             "start": range?.start ?? [], "end": range?.end ?? [], "click": syncing && clicks < 8,
         ]) + ")") as? [String: Any] ?? [:]
         switch step["state"] as? String {
         case "login":
-            (done, added, clicks) = ([], 0, 0)
+            (done, added, clicks, finished) = ([], 0, 0, false)
             await fill()
+            captcha = await view.captchaImage("#code_Cap")
         case "clicked":
+            captcha = nil
             clicks += 1
             status = T("正在開啟帳務查詢…")
         case "form":
+            captcha = nil
             guard syncing else {
                 status = T("自動同步已關閉：查詢後按「擷取本頁明細」。")
                 break
@@ -348,6 +368,22 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         default:
             break
         }
+    }
+
+    /// The captcha the user typed, then the page's own login button.
+    func submit(_ code: String) {
+        captcha = nil
+        let script = """
+        (function visit(win, code) {
+          try {
+            var el = win.document.querySelector('#TrxCaptchaKey, input[name="TrxCaptchaKey"]');
+            if (el) { el.value = code; if (typeof win.doSubmit === 'function') win.doSubmit(); return true; }
+            for (var i = 0; i < win.frames.length; i++) if (visit(win.frames[i], code)) return true;
+          } catch (e) {}
+          return false;
+        })(window,
+        """
+        view.evaluateJavaScript(script + " " + jsLiteral(code) + ");")
     }
 
     private func fill() async {
@@ -371,6 +407,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         done.insert(account)
         clicks = 0
         if rows.isEmpty {
+            if empty { Self.synced(account) }
             if !empty {
                 let tables = await run(Self.tables) as? [[[String]]] ?? []
                 AppLog.shared.write("華南自動查詢 0 筆，表格結構：\(BankRow.layout(tables: tables))")
@@ -423,7 +460,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let now = Date()
         let earliest = calendar.date(byAdding: .day, value: -88, to: now) ?? now
         let last = UserDefaults.standard.double(forKey: "\(lastKey).\(account)")
-        let since = last > 0 ? Date(timeIntervalSince1970: last - 7 * 86400) : earliest
+        let since = last > 0 ? Date(timeIntervalSince1970: last) : earliest
         func roc(_ date: Date) -> [Int] {
             let c = calendar.dateComponents([.year, .month, .day], from: date)
             return [(c.year ?? 1970) - 1911, c.month ?? 1, c.day ?? 1]

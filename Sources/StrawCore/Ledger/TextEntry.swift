@@ -235,6 +235,7 @@ extension LedgerBook {
         addons?.removeAll { $0.ledgerId == id }
         autoRules?.removeAll { $0.ledgerId == id }
         importRules?.removeAll { $0.ledgerId == id }
+        importLog?.removeAll { $0.ledgerId == id }
         advances?.removeAll { $0.ledgerId == id }
         reimbursements?.removeAll { $0.ledgerId == id }
         budgetSaveRules?.removeAll { $0.ledgerId == id }

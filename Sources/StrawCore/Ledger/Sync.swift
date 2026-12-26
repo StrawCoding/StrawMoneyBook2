@@ -77,6 +77,7 @@ extension LedgerBook {
         put("addon", (addons ?? []).filter { $0.ledgerId == ledgerId }, \.id)
         put("rule", (autoRules ?? []).filter { $0.ledgerId == ledgerId }, \.id)
         put("importrule", (importRules ?? []).filter { $0.ledgerId == ledgerId }, \.id)
+        put("import", (importLog ?? []).filter { $0.ledgerId == ledgerId }, \.id)
         // Rates the ledger's foreign accounts need on another device.
         for code in Set(accounts.filter { $0.ledgerId == ledgerId }.map(\.currencyCode)) where code != Self.baseCurrency {
             if let rate = rates?[code] { items["rate:\(code)"] = String(rate) }
@@ -125,6 +126,7 @@ extension LedgerBook {
         addons = optional("addon", addons, \.id, \.ledgerId)
         autoRules = optional("rule", autoRules, \.id, \.ledgerId)
         importRules = optional("importrule", importRules, \.id, \.ledgerId)
+        importLog = optional("import", importLog, \.id, \.ledgerId)
         for (code, text) in byKind["rate"] ?? [:] {
             guard let rate = Double(text) else { continue }
             var all = rates ?? [:]

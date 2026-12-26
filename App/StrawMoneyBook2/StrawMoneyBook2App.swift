@@ -22,6 +22,12 @@ struct StrawMoneyBook2App: App {
     @AppStorage("theme") private var themeID = Theme.defaultID
     @AppStorage(ThemeCustom.key) private var themeCustom = ""
     @AppStorage("intro.pending") private var introPending = false
+    @State private var autoSync: AutoSyncRun?
+
+    private struct AutoSyncRun: Identifiable {
+        let id = UUID()
+        let sources: [AutoSync.Source]
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -94,8 +100,25 @@ struct StrawMoneyBook2App: App {
         }
     }
 
+    private func startAutoSync() async {
+        await store.membership.refresh()
+        let sources = AutoSync.due(member: store.membership.isMember)
+        if !sources.isEmpty { autoSync = AutoSyncRun(sources: sources) }
+    }
+
     private var tabs: some View {
         RootTabs()
+            .task { await startAutoSync() }
+            .onChange(of: scenePhase) { if $0 == .active { Task { await startAutoSync() } } }
+            // A cover does not inherit these.
+            .fullScreenCover(item: $autoSync) { run in
+                AutoSyncView(sources: run.sources)
+                    .environmentObject(store)
+                    .environmentObject(store.membership)
+                    .environmentObject(store.cloud)
+                    .modifier(ThemeModifier(theme: Theme.resolve(themeID, custom: themeCustom),
+                                            font: ThemeCustom(themeCustom).font))
+            }
             .alert(T("錯誤"), isPresented: Binding(
                 get: { store.lastError != nil },
                 set: { if !$0 { store.clearError() } }

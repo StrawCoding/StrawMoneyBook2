@@ -6,14 +6,14 @@ enum Automation {
     static let loginKey = "auto.login", syncKey = "auto.sync", writeKey = "auto.write"
     static var login: Bool { UserDefaults.standard.object(forKey: loginKey) as? Bool ?? true }
     static var sync: Bool { UserDefaults.standard.object(forKey: syncKey) as? Bool ?? true }
-    static var write: Bool { UserDefaults.standard.bool(forKey: writeKey) }
+    static var write: Bool { UserDefaults.standard.object(forKey: writeKey) as? Bool ?? true }
 }
 
 struct AutomationView: View {
     @EnvironmentObject private var store: BookStore
     @AppStorage(Automation.loginKey) private var login = true
     @AppStorage(Automation.syncKey) private var sync = true
-    @AppStorage(Automation.writeKey) private var write = false
+    @AppStorage(Automation.writeKey) private var write = true
     @State private var editing: Editing?
 
     private struct Editing: Identifiable {

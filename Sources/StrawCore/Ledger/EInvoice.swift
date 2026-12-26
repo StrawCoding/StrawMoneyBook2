@@ -79,7 +79,8 @@ public struct EInvoice: Equatable, Identifiable {
 extension LedgerBook {
     /// Books the invoices as expenses; a number already imported is skipped, even if its entry was deleted.
     public mutating func importInvoices(_ invoices: [EInvoice], ledgerId: String, accountId: String,
-                                        categoryId: String) throws -> (imported: Int, skipped: Int) {
+                                        categoryId: String,
+                                        batch: String = LedgerBook.batchStamp()) throws -> (imported: Int, skipped: Int) {
         var copy = self
         var imported = 0, skipped = 0
         for invoice in invoices {
@@ -95,6 +96,7 @@ extension LedgerBook {
             copy.importedInvoices = (copy.importedInvoices ?? []) + [invoice.number]
             imported += 1
         }
+        copy.logImports(after: transactions.count, batch: batch)
         self = copy
         return (imported, skipped)
     }

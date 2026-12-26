@@ -52,6 +52,21 @@ final class BankStatementTests: XCTestCase {
         XCTAssertEqual(b.transactions.map(\.categoryId), [lunch, other, other])
     }
 
+    func testRevokedRowsStayOutUntilRestored() throws {
+        var b = LedgerBook()
+        let ledger = try b.addLedger(name: "個人").id
+        let account = try b.addAccount(ledgerId: ledger, name: "華南", openingMinor: 0).id
+        let rows = BankRow.huaNan(tables: [table])
+        try b.importBankRows(rows, ledgerId: ledger, accountId: account, batch: "one")
+        XCTAssertEqual(b.importLog?.count, 4)
+        let first = try XCTUnwrap(b.importLog?.first?.id)
+        try b.revokeImports(ids: [first])
+        XCTAssertEqual(b.transactions.count, 3)
+        XCTAssertEqual(try b.importBankRows(rows, ledgerId: ledger, accountId: account), 0)
+        try b.restoreImports(ids: [first])
+        XCTAssertEqual(b.transactions.count, 4)
+    }
+
     func testLayoutHidesContents() {
         let report = BankRow.layout(tables: [[["交易日期", "戶名王小明的帳本紀錄"], ["115/12/01", "王小明 12345"]]])
         XCTAssertTrue(report.contains("交易日期"))
