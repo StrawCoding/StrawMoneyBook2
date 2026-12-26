@@ -54,6 +54,7 @@ extension BookStore {
         GoogleDrive().signOut()
         Secrets.deleteAll()
         LoginVault.deleteAll()
+        WidgetSnapshot.delete()
         let defaults = UserDefaults.standard
         if let domain = Bundle.main.bundleIdentifier {
             for key in (defaults.persistentDomain(forName: domain) ?? [:]).keys { defaults.removeObject(forKey: key) }

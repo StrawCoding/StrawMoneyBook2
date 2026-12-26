@@ -1119,4 +1119,8 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 找不到登入頁或明細頁。可按「重新連線」，或在右上角顯示網頁查看。|Neither the sign-in nor the inquiry page was found. Reconnect, or show the page from the top right.|ログイン画面も照会画面も見つかりません。再接続するか、右上からページを表示してください。
 無法連線：{0}|Cannot connect: {0}|接続できません：{0}
 認不出查詢頁。請在下方網頁按「查詢」，查到的發票會自動收下。|The query page was not recognised. Press 查詢 on the page below; invoices found are collected.|照会ページを認識できません。下のページで「查詢」を押すと、見つかった発票を取り込みます。
+今日支出|Spent today|今日の支出
+本期支出|This period|今期の支出
+今日可花|Left today|今日の残り
+記一筆|Add entry|記帳する
 """#

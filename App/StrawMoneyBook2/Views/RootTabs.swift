@@ -4,6 +4,7 @@ import StrawCore
 /// SMB `nav-items.js`：首頁／分析／資產／功能／設定。
 struct RootTabs: View {
     @State private var tab = 0
+    @State private var adding = false
 
     var body: some View {
         TabView(selection: $tab) {
@@ -24,6 +25,13 @@ struct RootTabs: View {
                 .tag(4)
         }
         .onReceive(NotificationCenter.default.publisher(for: .goHome)) { _ in tab = 0 }
+        // The widget's 記一筆.
+        .onOpenURL { url in
+            guard url.scheme == "strawmb2", url.host == "add" else { return }
+            tab = 0
+            adding = true
+        }
+        .sheet(isPresented: $adding) { EntryView() }
     }
 }
 

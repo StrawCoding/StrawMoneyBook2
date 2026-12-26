@@ -69,6 +69,7 @@ struct StrawMoneyBook2App: App {
             // Push local edits a few seconds after they settle.
             .onReceive(store.$book.dropFirst().debounce(for: .seconds(5), scheduler: RunLoop.main)) { _ in
                 Task {
+                    store.updateWidget()
                     await store.cloud.sync()
                     await BackupDestination.runDue(store: store, changed: true)
                 }
@@ -76,6 +77,7 @@ struct StrawMoneyBook2App: App {
             .modifier(ThemeModifier(theme: Theme.resolve(themeID, custom: themeCustom),
                                     font: ThemeCustom(themeCustom).font))
             .task { await store.syncRates() }
+            .task { store.updateWidget() }
             .onAppear { AppLog.shared.setActive(true) }
             .onChange(of: scenePhase) { phase in
                 if phase != .inactive { AppLog.shared.setActive(phase == .active) }
@@ -89,6 +91,7 @@ struct StrawMoneyBook2App: App {
                     }
                     lock.unlock()
                 } else if phase == .background {
+                    store.updateWidget()
                     Reminders.refresh(dues: store.cardDues)
                     lock.lockIfEnabled()
                 }
