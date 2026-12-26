@@ -15,6 +15,17 @@ enum ICloudBackup {
         try data.write(to: folder().appendingPathComponent(name), options: .atomic)
     }
 
+    static func delete(_ name: String) throws {
+        let url = try folder().appendingPathComponent(name)
+        var failure: NSError?
+        var result: Result<Void, Error> = .success(())
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &failure) { actual in
+            result = Result { try FileManager.default.removeItem(at: actual) }
+        }
+        if let failure { throw failure }
+        try result.get()
+    }
+
     /// Newest first. Files not downloaded yet appear as ".name.icloud".
     static func list() throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: folder().path).compactMap { name -> String? in

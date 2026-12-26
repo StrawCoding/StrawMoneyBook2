@@ -9,6 +9,7 @@ struct BackupSections: View {
     @State private var enabled = false
     @State private var onChange = false
     @State private var interval = 24
+    @State private var keep = 3
     @State private var files: [String] = []
     @State private var busy = false
     @State private var message: String?
@@ -26,11 +27,17 @@ struct BackupSections: View {
                 }
                 Toggle(T("資料更動後自動備份"), isOn: setting($onChange, "onChange"))
             }
+            Picker(T("保留份數"), selection: Binding(
+                get: { keep },
+                set: { keep = $0; UserDefaults.standard.set($0, forKey: "auto.\(destination.rawValue).keep") }
+            )) {
+                ForEach([1, 3, 5, 10, 30], id: \.self) { Text(T("\($0) 份")).tag($0) }
+            }
         } header: {
             Text(T("自動備份"))
         } footer: {
             VStack(alignment: .leading) {
-                Text(T("App 開啟時執行。一天一份備份檔。"))
+                Text(T("App 開啟時執行。每次備份存成一個檔案，超過保留份數時刪除最舊的；舊版的每日備份不會刪除。"))
                 if let last = destination.lastBackup { Text(T("上次備份：\(last.formatted())")) }
                 if let error = destination.lastError { Text(T("上次失敗：\(error)")).foregroundColor(.red) }
             }
@@ -39,6 +46,7 @@ struct BackupSections: View {
             enabled = destination.autoEnabled
             onChange = destination.onChange
             interval = destination.intervalHours
+            keep = destination.keep
             if ready { refresh() }
         }
         Section {
@@ -57,7 +65,7 @@ struct BackupSections: View {
                             isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
                             titleVisibility: .visible) {
             Button(T("取代並還原"), role: .destructive) {
-                if let data = restoring { message = store.restore(data) ? T("已還原") : store.takeError() }
+                if let data = restoring { message = store.restore(data) ? nil : store.takeError() }
             }
         }
         if busy { ProgressView() }
@@ -75,9 +83,8 @@ struct BackupSections: View {
 
     private func backup() {
         guard let data = store.backupData() else { message = T("匯出失敗"); return }
-        let day = store.today.description
         run {
-            try await destination.upload(data, day: day)
+            try await destination.upload(data)
             files = try await destination.list()
             message = T("備份完成")
         }

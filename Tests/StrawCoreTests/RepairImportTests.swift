@@ -54,4 +54,29 @@ final class RepairImportTests: XCTestCase {
         XCTAssertEqual(try b.repairCSV(csv, ledgerId: ledger).added, ["tx": 1])
         XCTAssertEqual(b.transactions.count, before)
     }
+
+    func testRenamedAccountIsNotAddedAgain() throws {
+        var b = LedgerBook()
+        _ = try b.importSMBBackup(backup)
+        let ledger = b.ledgers[0].id
+        let csv = b.exportCSV(ledgerId: ledger)
+        b.accounts[0].name = "錢包"
+        let balance = b.balance(accountId: b.accounts[0].id)
+        XCTAssertTrue(try b.repairSMBBackup(backup, into: ledger).isEmpty)
+        XCTAssertTrue(try b.repairCSV(csv, ledgerId: ledger).isEmpty)
+        XCTAssertEqual(b.accounts.count, 1)
+        XCTAssertEqual(b.balance(accountId: b.accounts[0].id), balance)
+    }
+
+    func testReportListsBalanceChanges() throws {
+        var b = LedgerBook()
+        _ = try b.importSMBBackup(backup)
+        let ledger = b.ledgers[0].id
+        let account = b.accounts[0].id
+        let balance = try XCTUnwrap(b.balance(accountId: account))
+        try b.deleteTransaction(id: try XCTUnwrap(b.transactions.first { $0.note == "午餐" }).id)
+        let report = try b.repairSMBBackup(backup, into: ledger)
+        XCTAssertEqual(report.balances, [.init(name: "現金", before: balance + 5000, after: balance)])
+        XCTAssertEqual(report.entries.map(\.note), ["午餐"])
+    }
 }

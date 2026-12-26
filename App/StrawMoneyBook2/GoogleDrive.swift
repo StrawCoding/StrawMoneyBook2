@@ -114,17 +114,17 @@ final class GoogleDrive: NSObject, ASWebAuthenticationPresentationContextProvidi
     func backups() async throws -> [Backup] {
         struct Page: Decodable { let files: [Backup] }
         let data = try await call("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder"
-            + "&orderBy=modifiedTime%20desc&pageSize=30&fields=files(id,name)")
+            + "&orderBy=modifiedTime%20desc&pageSize=100&fields=files(id,name)")
         return try JSONDecoder().decode(Page.self, from: data).files
     }
 
-    /// One file per day; a second backup on the same day replaces it.
-    func upload(_ data: Data, name: String) async throws {
-        if let old = try await backups().first(where: { $0.name == name }) {
-            _ = try await call("https://www.googleapis.com/upload/drive/v3/files/\(old.id)?uploadType=media",
-                               method: "PATCH", type: "application/json", body: data)
-            return
+    func delete(name: String) async throws {
+        for file in try await backups() where file.name == name {
+            _ = try await call("https://www.googleapis.com/drive/v3/files/\(file.id)", method: "DELETE")
         }
+    }
+
+    func upload(_ data: Data, name: String) async throws {
         let boundary = "strawmb-\(UUID().uuidString)"
         var body = Data("""
         --\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r

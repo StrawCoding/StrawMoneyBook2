@@ -153,7 +153,9 @@ WebDAV 網址需以 https:// 開頭|The WebDAV URL must start with https://|WebD
 {0} 天|{0} days|{0}日
 資料更動後自動備份|Back up after changes|変更後に自動バックアップ
 自動備份|Automatic backup|自動バックアップ
-App 開啟時執行。一天一份備份檔。|Runs while the app is open. One file per day.|アプリの起動中に実行します。1日1ファイルです。
+App 開啟時執行。每次備份存成一個檔案，超過保留份數時刪除最舊的；舊版的每日備份不會刪除。|Runs while the app is open. Each backup is its own file; the oldest beyond the number kept are deleted. Daily files from older versions are not deleted.|アプリの起動中に実行します。バックアップごとに1ファイルを作り、保存数を超えた古いものを削除します。旧バージョンの日別ファイルは削除しません。
+保留份數|Backups to keep|保存数
+{0} 份|{0}|{0}件
 上次備份：{0}|Last backup: {0}|前回のバックアップ：{0}
 上次失敗：{0}|Last error: {0}|前回のエラー：{0}
 立即備份|Back up now|今すぐバックアップ
@@ -995,4 +997,17 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 訂閱|Subscriptions|定期支払い
 補齊欄位的紀錄：{0}|Records with fields filled in: {0}|項目を補った記録：{0}
 找不到同名的帳本，請用一般匯入新增|No ledger with the same name; use a normal import instead|同名の帳簿がありません。通常のインポートを使ってください
+備份還原成功|Backup restored|バックアップを復元しました
+已復原到修復匯入前|Returned to before the repair|修復前の状態に戻しました
+復原上次修復匯入|Undo the last repair import|前回の修復インポートを取り消す
+回到修復匯入前？之後新增或修改的資料會一併消失。|Go back to before the repair? Anything added or changed since will be lost.|修復前に戻しますか？その後の追加や変更は失われます。
+復原|Undo|元に戻す
+帳戶餘額變化|Account balance changes|口座残高の変化
+新帳戶|New account|新しい口座
+排序|Reorder|並べ替え
+群組|Groups|グループ
+改名|Rename|名前を変更
+排序與群組|Order and groups|並び順とグループ
+拖曳右側把手調整群組順序。|Drag the handles to reorder groups.|右のハンドルをドラッグしてグループを並べ替えます。
+拖曳右側把手調整順序；拖到另一個群組標題下方即換群組。|Drag the handles to reorder; drop under another group title to move it there.|右のハンドルをドラッグして並べ替えます。別のグループ見出しの下に置くと移動します。
 """#

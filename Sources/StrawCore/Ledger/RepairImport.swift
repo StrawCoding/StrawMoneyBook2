@@ -6,6 +6,15 @@ public struct RepairReport: Equatable {
     public var added: [String: Int] = [:]
     /// Existing records that had empty fields filled in.
     public var filled = 0
+    /// Accounts whose balance the repair would change (`before` is nil for a new account).
+    public var balances: [Balance] = []
+    /// Entries the repair would add, newest first.
+    public var entries: [Transaction] = []
+    public struct Balance: Equatable {
+        public let name: String
+        public let before: MinorAmount?
+        public let after: MinorAmount
+    }
     public var isEmpty: Bool { added.isEmpty && filled == 0 }
 }
 
@@ -26,6 +35,7 @@ extension LedgerBook {
             else { throw StrawCoreError("找不到同名的帳本，請用一般匯入新增") }
             copy.repair(target, from: source.syncItems(ledgerId: ledger.id), sourceLedger: ledger.id, report: &report)
         }
+        report.compare(self, copy)
         self = copy
         return report
     }
@@ -34,6 +44,21 @@ extension LedgerBook {
     public mutating func repairCSV(_ text: String, ledgerId: String) throws -> RepairReport {
         var copy = self
         _ = try copy.importCSV(text, ledgerId: ledgerId)
+        // A renamed account comes back as a new one; use the one here that holds its entries.
+        let known = Set(accounts.map(\.id))
+        var renamed: [String: String] = [:]
+        for account in copy.accounts where !known.contains(account.id) {
+            let free = accounts.filter { $0.ledgerId == ledgerId && !renamed.values.contains($0.id) }
+            if let id = Self.sameEntries(as: account.id, in: copy.transactions, among: free.map(\.id), of: transactions) {
+                renamed[account.id] = id
+            }
+        }
+        for index in copy.transactions.indices {
+            let tx = copy.transactions[index]
+            if let id = renamed[tx.accountId] { copy.transactions[index].accountId = id }
+            if let peer = tx.peerAccountId, let id = renamed[peer] { copy.transactions[index].peerAccountId = id }
+        }
+        copy.accounts.removeAll { renamed[$0.id] != nil }
         func key(_ tx: Transaction, in book: LedgerBook) -> String {
             let names = [tx.accountId, tx.peerAccountId ?? ""].map { id in book.accounts.first { $0.id == id }?.name ?? "" }
             return "\(tx.dayKey)|\(tx.amountMinor)|\(names.joined(separator: "|"))"
@@ -60,6 +85,7 @@ extension LedgerBook {
         let categoriesAdded = copy.categories.count - categories.count
         if accountsAdded > 0 { report.added["account"] = accountsAdded }
         if categoriesAdded > 0 { report.added["category"] = categoriesAdded }
+        report.compare(self, copy)
         self = copy
         return report
     }
@@ -118,6 +144,28 @@ extension LedgerBook {
             }
         }
         match("account", ["name", "currency"])
+        // Renamed here, or imported by an older version without its currency: the entries tell.
+        func entries(_ list: SyncItems) -> [Transaction] {
+            list.filter { $0.key.hasPrefix("tx:") }
+                .compactMap { try? JSONDecoder().decode(Transaction.self, from: Data($0.value.utf8)) }
+        }
+        remapAll()
+        let mineEntries = entries(items), theirEntries = entries(incoming)
+        for row in rows("account", incoming) {
+            guard let id = row["id"] as? String, items["account:\(id)"] == nil else { continue }
+            let taken = Set(rows("account", incoming).compactMap { $0["id"] as? String }).union(ids.values)
+            let free = rows("account", items).filter { !taken.contains($0["id"] as? String ?? "") }
+            let sameName = free.filter { text($0, ["name"]) == text(row, ["name"]) }.compactMap { $0["id"] as? String }
+            var existing = Self.sameEntries(as: id, in: theirEntries, among: sameName, of: mineEntries, atLeastHalf: false)
+                ?? Self.sameEntries(as: id, in: theirEntries, among: free.compactMap { $0["id"] as? String }, of: mineEntries)
+            // Without entries only the opening balance can tell.
+            if existing == nil, !theirEntries.contains(where: { $0.accountId == id || $0.peerAccountId == id }),
+               text(row, ["openingMinor"]) != "0" {
+                let same = free.filter { text($0, ["openingMinor", "kind"]) == text(row, ["openingMinor", "kind"]) }
+                if same.count == 1 { existing = same[0]["id"] as? String }
+            }
+            if let existing { ids[id] = existing }
+        }
         match("category", ["kind", "name"])
         match("loan", ["counterparty", "isLend", "principalMinor", "dayKey"])
         match("holding", ["symbol", "name"])
@@ -148,15 +196,18 @@ extension LedgerBook {
         for row in rows("tx", items) where incoming["tx:\(row["id"] as? String ?? "")"] == nil {
             free[text(row, identity), default: []].append(row)
         }
-        for row in rows("tx", incoming) {
-            guard let id = row["id"] as? String, items["tx:\(id)"] == nil else { continue }
+        func distance(_ row: Row, _ other: Row) -> Int {
+            (text(other, ["note"]) == text(row, ["note"]) ? 0 : 2) + (text(other, ["time"]) == text(row, ["time"]) ? 0 : 1)
+        }
+        // Exact twins pair first, so a look-alike never takes another entry's partner.
+        var paired = Set<String>()
+        for (allowed, row) in (0...3).flatMap({ d in rows("tx", incoming).map { (d, $0) } }) {
+            guard let id = row["id"] as? String, !paired.contains(id), items["tx:\(id)"] == nil else { continue }
             let key = text(row, identity)
-            func distance(_ other: Row) -> Int {
-                (text(other, ["note"]) == text(row, ["note"]) ? 0 : 2) + (text(other, ["time"]) == text(row, ["time"]) ? 0 : 1)
-            }
-            guard let list = free[key], let index = list.indices.min(by: { distance(list[$0]) < distance(list[$1]) }),
+            guard let list = free[key], let index = list.indices.first(where: { distance(row, list[$0]) <= allowed }),
                   let existing = list[index]["id"] as? String else { continue }
             free[key]?.remove(at: index)
+            paired.insert(id)
             // An entry imported earlier without its link to a loan, trade or claim gets it now.
             if Self.isLinkedId(id) && !Self.isLinkedId(existing) {
                 var row = list[index]
@@ -271,7 +322,42 @@ extension LedgerBook {
         applySync(items, ledgerId: ledgerId)
     }
 
+    /// The account among `candidates` sharing the most entries (day and amount) with `account`.
+    private static func sameEntries(as account: String, in theirs: [Transaction], among candidates: [String],
+                                    of mine: [Transaction], atLeastHalf: Bool = true) -> String? {
+        func keys(_ id: String, _ list: [Transaction]) -> [String: Int] {
+            list.reduce(into: [:]) { out, tx in
+                if tx.accountId == id || tx.peerAccountId == id { out["\(tx.dayKey)|\(tx.amountMinor)", default: 0] += 1 }
+            }
+        }
+        let wanted = keys(account, theirs)
+        let total = wanted.values.reduce(0, +)
+        let scored = candidates.map { id -> (String, Int) in
+            let have = keys(id, mine)
+            return (id, wanted.reduce(0) { $0 + min($1.value, have[$1.key] ?? 0) })
+        }
+        guard let best = scored.max(by: { $0.1 < $1.1 }), best.1 > 0, !atLeastHalf || best.1 * 2 >= total else { return nil }
+        return best.0
+    }
+
     private static func isLinkedId(_ id: String) -> Bool {
         ["loan-", "pay-", "int-", "trade-", "pnl-", "adv-", "claim-"].contains { id.hasPrefix($0) }
+    }
+}
+
+private extension RepairReport {
+    mutating func compare(_ old: LedgerBook, _ new: LedgerBook) {
+        for account in new.accounts {
+            let before = old.balance(accountId: account.id)
+            guard let after = new.balance(accountId: account.id), before != after else { continue }
+            balances.append(Balance(name: account.name, before: before, after: after))
+        }
+        let known = Set(old.transactions.map(\.id))
+        entries = new.transactions.filter { !known.contains($0.id) }.sorted { $0.dayKey > $1.dayKey }
+        // A link put back on an old entry renames it; that is not a new entry.
+        if entries.count > added["tx"] ?? 0 {
+            let removed = old.transactions.filter { tx in !new.transactions.contains { $0.id == tx.id } }
+            entries.removeAll { tx in removed.contains { $0.dayKey == tx.dayKey && $0.amountMinor == tx.amountMinor && $0.accountId == tx.accountId } }
+        }
     }
 }

@@ -75,6 +75,7 @@ struct WelcomeView: View {
                     if !store.restore(data) {
                         store.clearError()
                         if store.importSMB(data) == nil { message = store.takeError() }
+                        else { store.notice = T("備份還原成功") }
                     }
                 } catch {
                     message = T("讀取失敗：\(L(error.localizedDescription))")

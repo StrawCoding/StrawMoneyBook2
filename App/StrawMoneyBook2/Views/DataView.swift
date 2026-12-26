@@ -15,6 +15,7 @@ struct DataView: View {
     @State private var restoring: Data?
     @State private var repairing: RepairJob?
     @State private var message: String?
+    @State private var confirmingUndo = false
     @State private var confirmingErase = false
     @State private var confirmingEraseAgain = false
 
@@ -34,7 +35,7 @@ struct DataView: View {
     var body: some View {
         Form {
             Section {
-                Button(T("匯出完整備份")) { share("StrawMB-\(store.today.description).json", store.backupData()) }
+                Button(T("匯出完整備份")) { share(BackupDestination.fileName(), store.backupData()) }
                 Button(T("從完整備份還原")) { pick(.restore) }
                 NavigationLink("iCloud") { ICloudBackupView() }
                 NavigationLink("Google Drive") { GoogleDriveView() }
@@ -68,6 +69,15 @@ struct DataView: View {
             Section {
                 Button(T("修復匯入 SMB 的 JSON 備份")) { pick(.repairSMB) }
                 Button(T("修復匯入 CSV")) { pick(.repairCSV) }
+                if store.canUndoRepair {
+                    Button(T("復原上次修復匯入"), role: .destructive) { confirmingUndo = true }
+                        .confirmationDialog(T("回到修復匯入前？之後新增或修改的資料會一併消失。"),
+                                            isPresented: $confirmingUndo, titleVisibility: .visible) {
+                            Button(T("復原"), role: .destructive) {
+                                if !store.undoRepair() { message = store.takeError() }
+                            }
+                        }
+                }
             } header: {
                 Text(T("修復匯入"))
             } footer: {
@@ -96,7 +106,7 @@ struct DataView: View {
         .confirmationDialog(T("還原會取代目前所有資料"), isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
                             titleVisibility: .visible) {
             Button(T("取代並還原"), role: .destructive) {
-                if let data = restoring { message = store.restore(data) ? T("已還原") : store.takeError() }
+                if let data = restoring, !store.restore(data) { message = store.takeError() }
             }
         }
         .alert(T("要補上這些資料嗎？"), isPresented: Binding(get: { repairing != nil }, set: { if !$0 { repairing = nil } }),
@@ -127,6 +137,18 @@ struct DataView: View {
                          ("addon", T("附加項目")), ("rule", T("自動分類規則")), ("rate", T("匯率"))]
             var lines = names.compactMap { kind, name in report.added[kind].map { "\(name) +\($0)" } }
             if report.filled > 0 { lines.append(T("補齊欄位的紀錄：\(report.filled)")) }
+            if !report.balances.isEmpty {
+                lines.append("")
+                lines.append(T("帳戶餘額變化"))
+                lines += report.balances.map {
+                    "\($0.name)：\($0.before.map { MoneyFormat.text($0) } ?? T("新帳戶")) → \(MoneyFormat.text($0.after))"
+                }
+            }
+            if !report.entries.isEmpty {
+                lines.append("")
+                lines += report.entries.prefix(5).map { "\($0.dayKey) \(MoneyFormat.text($0.amountMinor)) \($0.note)" }
+                if report.entries.count > 5 { lines.append("…") }
+            }
             repairing = RepairJob(data: data, csv: csv, summary: lines.joined(separator: "\n"))
         } catch {
             message = L(error.localizedDescription)

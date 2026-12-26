@@ -1,4 +1,5 @@
 import Foundation
+import StrawCore
 
 /// The four backup destinations share one set of rules (SMB auto backup):
 /// one file per day, a list to restore from, and optional automatic runs.
@@ -13,13 +14,15 @@ enum BackupDestination: String, CaseIterable {
     var lastBackup: Date? { defaults.object(forKey: "auto.\(rawValue).last") as? Date }
     var lastError: String? { defaults.string(forKey: "auto.\(rawValue).error") }
 
-    static func fileName(day: String) -> String { "StrawMB-\(day).json" }
+    /// How many backups to keep at this destination.
+    var keep: Int { max(1, defaults.object(forKey: "auto.\(rawValue).keep") as? Int ?? BackupFiles.defaultKeep) }
 
-    /// Backup files only, newest first. The "latest" copy from older versions goes last.
-    static func backupNames(_ names: [String]) -> [String] {
-        let all = Set(names).filter { $0.hasPrefix("StrawMB-") && $0.hasSuffix(".json") }
-        let dated = all.filter { $0 != "StrawMB-latest.json" }.sorted(by: >)
-        return all.contains("StrawMB-latest.json") ? dated + ["StrawMB-latest.json"] : dated
+    static func fileName(_ date: Date = Date()) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        return BackupFiles.name(stamp: formatter.string(from: date))
     }
 
     private var remoteTarget: RemoteTarget {
@@ -33,8 +36,8 @@ enum BackupDestination: String, CaseIterable {
     private var password: String { Secrets.load(account: "password.\(self == .sftp ? "SFTP" : "WebDAV")") }
 
     @MainActor
-    func upload(_ data: Data, day: String) async throws {
-        let name = Self.fileName(day: day)
+    func upload(_ data: Data) async throws {
+        let name = Self.fileName()
         switch self {
         case .icloud: try await Task.detached { try ICloudBackup.upload(data, name: name) }.value
         case .google: try await GoogleDrive().upload(data, name: name)
@@ -42,15 +45,30 @@ enum BackupDestination: String, CaseIterable {
         }
         defaults.set(Date(), forKey: "auto.\(rawValue).last")
         defaults.removeObject(forKey: "auto.\(rawValue).error")
+        // The backup is already safe; a failed cleanup is only reported.
+        do { try await prune() } catch {
+            defaults.set(L(error.localizedDescription), forKey: "auto.\(rawValue).error")
+        }
+    }
+
+    @MainActor
+    private func prune() async throws {
+        for name in BackupFiles.expired(try await list(), keep: keep) {
+            switch self {
+            case .icloud: try await Task.detached { try ICloudBackup.delete(name) }.value
+            case .google: try await GoogleDrive().delete(name: name)
+            case .webdav, .sftp: try await RemoteBackup.delete(name, from: remoteTarget, password: password)
+            }
+        }
     }
 
     @MainActor
     func list() async throws -> [String] {
         switch self {
-        case .icloud: return Self.backupNames(try await Task.detached { try ICloudBackup.list() }.value)
-        case .google: return Self.backupNames(try await GoogleDrive().backups().map(\.name))
+        case .icloud: return BackupFiles.sorted(try await Task.detached { try ICloudBackup.list() }.value)
+        case .google: return BackupFiles.sorted(try await GoogleDrive().backups().map(\.name))
         case .webdav, .sftp:
-            return Self.backupNames(try await RemoteBackup.list(remoteTarget, password: password))
+            return BackupFiles.sorted(try await RemoteBackup.list(remoteTarget, password: password))
         }
     }
 
@@ -79,7 +97,7 @@ enum BackupDestination: String, CaseIterable {
                 Date().timeIntervalSince($0) >= Double(destination.intervalHours) * 3600
             } ?? true
             guard due || (changed && destination.onChange), let data = store.backupData() else { continue }
-            do { try await destination.upload(data, day: store.today.description) }
+            do { try await destination.upload(data) }
             catch { UserDefaults.standard.set(L(error.localizedDescription), forKey: "auto.\(destination.rawValue).error") }
         }
     }

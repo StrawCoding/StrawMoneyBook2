@@ -41,6 +41,12 @@ struct StrawMoneyBook2App: App {
                     tabs
                 }
             }
+            .alert(store.notice ?? "", isPresented: Binding(
+                get: { store.notice != nil },
+                set: { if !$0 { store.notice = nil } }
+            )) {
+                Button(T("好"), role: .cancel) {}
+            }
             // A new language rebuilds every screen.
             .id(language)
             .environment(\.locale, AppLanguage.locale)

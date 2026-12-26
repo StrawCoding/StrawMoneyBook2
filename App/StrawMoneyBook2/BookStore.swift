@@ -8,6 +8,8 @@ final class BookStore: ObservableObject {
     @Published private(set) var book: LedgerBook
     @Published var activeLedgerId: String
     @Published var lastError: String?
+    /// A success message shown as a popup over whatever screen is up.
+    @Published var notice: String?
     let membership = Membership()
     private(set) lazy var cloud = CloudSync(store: self)
 
@@ -161,6 +163,18 @@ final class BookStore: ObservableObject {
     @discardableResult
     func setArchived(_ archived: Bool, categoryId: String) -> Bool {
         mutate { try $0.setArchived(archived, categoryId: categoryId) }
+    }
+
+    @discardableResult
+    func arrangeCategories(_ order: [(id: String, group: String)]) -> Bool {
+        let ledgerId = activeLedgerId
+        return mutate { $0.arrangeCategories(ledgerId: ledgerId, order) }
+    }
+
+    @discardableResult
+    func renameCategoryGroup(kind: CategoryKind, from old: String, to new: String) -> Bool {
+        let ledgerId = activeLedgerId
+        return mutate { $0.renameCategoryGroup(ledgerId: ledgerId, kind: kind, from: old, to: new) }
     }
 
     @discardableResult
@@ -352,6 +366,7 @@ final class BookStore: ObservableObject {
             book = restored
             activeLedgerId = restored.ledgers.first?.id ?? ""
             runDue()
+            notice = T("備份還原成功")
             return true
         } catch {
             lastError = T("還原失敗：\(L(error.localizedDescription))")
@@ -380,7 +395,23 @@ final class BookStore: ObservableObject {
 
     func repairImport(_ data: Data, csv: Bool) -> Bool {
         let ledgerId = activeLedgerId
+        do { try LedgerFile.save(book, to: beforeRepairURL) } catch {
+            lastError = T("儲存失敗：\(L(error.localizedDescription))")
+            return false
+        }
         return mutate(unlimited: true) { _ = try Self.repair(&$0, data, csv: csv, ledgerId: ledgerId) }
+    }
+
+    private var beforeRepairURL: URL { fileURL.deletingLastPathComponent().appendingPathComponent("before-repair.json") }
+
+    var canUndoRepair: Bool { FileManager.default.fileExists(atPath: beforeRepairURL.path) }
+
+    /// Puts back the book as it was before the last repair import.
+    func undoRepair() -> Bool {
+        guard let data = try? Data(contentsOf: beforeRepairURL), restore(data) else { return false }
+        try? FileManager.default.removeItem(at: beforeRepairURL)
+        notice = T("已復原到修復匯入前")
+        return true
     }
 
     private static func repair(_ book: inout LedgerBook, _ data: Data, csv: Bool, ledgerId: String) throws -> RepairReport {

@@ -8,6 +8,7 @@ struct CategoriesView: View {
     @State private var kind: CategoryKind = .expense
     @State private var adding = false
     @State private var editing: LedgerCategory?
+    @State private var sorting = false
 
     var body: some View {
         let all = store.categories(kind: kind)
@@ -32,9 +33,11 @@ struct CategoriesView: View {
         }
         .navigationTitle(T("分類"))
         .toolbar {
+            Button(T("排序")) { sorting = true }
             Button { adding = true } label: { Image(systemName: "plus") }
                 .accessibilityLabel(T("新增分類"))
         }
+        .sheet(isPresented: $sorting) { CategoryOrderView(kind: kind) }
         .sheet(isPresented: $adding) { CategoryForm(category: nil, kind: kind) }
         .sheet(item: $editing) { CategoryForm(category: $0, kind: $0.kind) }
     }

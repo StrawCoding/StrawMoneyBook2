@@ -71,6 +71,20 @@ enum RemoteBackup {
         }
     }
 
+    static func delete(_ name: String, from target: RemoteTarget, password: String) async throws {
+        switch target.kind {
+        case .webdav:
+            var request = try webdavRequest(target, password: password, name: name)
+            request.httpMethod = "DELETE"
+            let (_, response) = try await send(request, body: nil)
+            try check(response)
+        case .sftp:
+            try await withSFTP(target, password: password) { sftp, prefix in
+                try await sftp.remove(at: prefix + name)
+            }
+        }
+    }
+
     static func list(_ target: RemoteTarget, password: String) async throws -> [String] {
         switch target.kind {
         case .webdav:
