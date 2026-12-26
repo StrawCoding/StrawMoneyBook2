@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.iOS(.v15), .macOS(.v12)],
     products: [
         .library(name: "StrawCore", targets: ["StrawCore"]),
+        .library(name: "StrawOCR", targets: ["StrawOCR"]),
     ],
     targets: [
         // Pure logic: no UIKit / SwiftUI / database imports.
@@ -16,5 +17,8 @@ let package = Package(
             path: "Tests/StrawCoreTests",
             exclude: ["Fixtures"]
         ),
+        // General on-device OCR with Apple Vision; the app does not link it.
+        .target(name: "StrawOCR", path: "Sources/StrawOCR"),
+        .testTarget(name: "StrawOCRTests", dependencies: ["StrawOCR"], path: "Tests/StrawOCRTests"),
     ]
 )
