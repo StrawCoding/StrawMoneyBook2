@@ -1,0 +1,126 @@
+/// One line of a bank statement read from a web page. Parsing follows SMB `HuaNanBankAutomation`.
+public struct BankRow: Equatable, Identifiable {
+    /// Same line again (another scrape of the same days) → same id.
+    public let id: String
+    public let dayKey: String
+    /// Signed: money out < 0.
+    public let amountMinor: MinorAmount
+    public let summary: String
+
+    /// Rows of every table that has a date column and a 支出／存入 column.
+    /// Each table is a list of rows, each row a list of cell texts, header first.
+    public static func huaNan(tables: [[[String]]]) -> [BankRow] {
+        var out: [BankRow] = []
+        var seen: [String: Int] = [:]
+        for table in tables {
+            // The header is the first row naming the columns; a title row may sit above it.
+            guard let start = table.firstIndex(where: { column($0, dateNames) != nil && column($0, outNames + inNames) != nil })
+            else { continue }
+            let header = table[start]
+            let dateColumn = column(header, dateNames)!
+            let outColumn = column(header, outNames), inColumn = column(header, inNames)
+            let summaryColumn = column(header, ["摘要", "說明", "交易內容", "備註"])
+            for cells in table.dropFirst(start + 1) {
+                func cell(_ index: Int?) -> String {
+                    guard let index, cells.indices.contains(index) else { return "" }
+                    return cells[index].split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                }
+                let line = cells.joined(separator: " ")
+                if ["合計", "小計", "查無", "沒有資料"].contains(where: line.contains) { continue }
+                // A debit card purchase also shows the advance deduction; counting both would double it.
+                if line.contains("簽帳扣") && (line.contains("金融卡") || line.contains("簽章")) { continue }
+                guard let day = dayKey(cell(dateColumn)) else { continue }
+                let amount = (minor(cell(inColumn)) ?? 0) - (minor(cell(outColumn)) ?? 0)
+                guard amount != 0 else { continue }
+                let summary = cell(summaryColumn)
+                let base = "\(day)|\(amount)|\(summary)"
+                let occurrence = seen[base, default: 0]
+                seen[base] = occurrence + 1
+                out.append(BankRow(id: "bank-hncb-" + hash("\(base)|\(occurrence)"), dayKey: day,
+                                   amountMinor: amount, summary: summary))
+            }
+        }
+        return out
+    }
+
+    private static let dateNames = ["交易日", "日期"]
+    private static let outNames = ["支出", "提款", "提金", "提匯"]
+    private static let inNames = ["存入", "存款金額", "存金"]
+
+    private static func column(_ header: [String], _ names: [String]) -> Int? {
+        // Earlier names win: 交易日 before any other 日期.
+        for name in names {
+            if let index = header.firstIndex(where: { $0.filter { !$0.isWhitespace }.contains(name) }) { return index }
+        }
+        return nil
+    }
+
+    /// "115/09/01", "2026-09-01 12:30" → "2026-09-01". Years below 1911 are ROC years.
+    static func dayKey(_ text: String) -> String? {
+        let parts = text.split(whereSeparator: { !$0.isNumber }).prefix(3).compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        let year = parts[0] < 1911 ? parts[0] + 1911 : parts[0]
+        guard (1...12).contains(parts[1]), parts[2] >= 1, year >= 2000, year < 2200,
+              parts[2] <= CivilDate.daysIn(year: year, month: parts[1]) else { return nil }
+        return CivilDate(year: year, month: parts[1], day: parts[2]).description
+    }
+
+    /// "1,234.50" → 123450; nil when the cell holds no number.
+    static func minor(_ text: String) -> MinorAmount? {
+        let digits = text.filter { $0.isASCII && ($0.isNumber || $0 == ".") }
+        guard let value = Double(digits), value.isFinite, value < 1e11 else { return nil }
+        return MinorAmount((value * 100).rounded())
+    }
+
+    /// FNV-1a; only has to be stable between runs.
+    private static func hash(_ text: String) -> String {
+        var value: UInt64 = 0xcbf29ce484222325
+        for byte in text.utf8 { value = (value ^ UInt64(byte)) &* 0x100000001b3 }
+        return String(value, radix: 16)
+    }
+}
+
+extension LedgerBook {
+    /// The rows that are not in the account yet: neither imported before, nor matched by an entry
+    /// of the same day and amount (each entry accounts for one row).
+    public func newBankRows(_ rows: [BankRow], accountId: String) -> [BankRow] {
+        let ids = Set(transactions.map(\.id))
+        var have: [String: Int] = [:]
+        for tx in transactions {
+            let signed: MinorAmount
+            if tx.kind == .transfer {
+                if tx.accountId == accountId { signed = -tx.amountMinor }
+                else if tx.peerAccountId == accountId { signed = tx.peerAmountMinor ?? tx.amountMinor }
+                else { continue }
+            } else {
+                guard tx.accountId == accountId else { continue }
+                signed = tx.amountMinor
+            }
+            // Entries already tied to a bank row are matched by id below, not by amount.
+            if !tx.id.hasPrefix("bank-") { have["\(tx.dayKey)|\(signed)", default: 0] += 1 }
+        }
+        return rows.filter { row in
+            if ids.contains("\(row.id)-\(accountId)") { return false }
+            let key = "\(row.dayKey)|\(row.amountMinor)"
+            guard let count = have[key], count > 0 else { return true }
+            have[key] = count - 1
+            return false
+        }
+    }
+
+    /// Books the new rows as income or expense without a category. Returns how many were added.
+    @discardableResult
+    public mutating func importBankRows(_ rows: [BankRow], ledgerId: String, accountId: String) throws -> Int {
+        guard let account = accounts.first(where: { $0.id == accountId && $0.ledgerId == ledgerId }) else {
+            throw LedgerBookError.notFound("帳戶")
+        }
+        guard account.currencyCode == Self.baseCurrency else { throw StrawCoreError("銀行明細只能匯入台幣帳戶") }
+        let fresh = newBankRows(rows, accountId: accountId)
+        for row in fresh {
+            append(Transaction(id: "\(row.id)-\(accountId)", ledgerId: ledgerId, accountId: accountId, categoryId: "",
+                               kind: row.amountMinor < 0 ? .expense : .income, amountMinor: row.amountMinor,
+                               dayKey: row.dayKey, note: row.summary))
+        }
+        return fresh.count
+    }
+}

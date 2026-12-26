@@ -1015,4 +1015,21 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 分享|Share|共有
 從備份還原（點一下還原，左滑刪除）|Restore from a backup (tap to restore, swipe to delete)|バックアップから復元（タップで復元、左スワイプで削除）
 刪除這個備份？無法復原。|Delete this backup? This cannot be undone.|このバックアップを削除しますか？元に戻せません。
+銀行明細僅限會員使用|Bank entries are for members|銀行明細は会員限定です
+華南銀行明細|Hua Nan Bank entries|華南銀行の明細
+使用前請閱讀|Please read first|ご利用前にお読みください
+我已滿 18 歲，或已取得法定代理人同意|I am 18 or older, or my legal guardian agrees|18歳以上、または法定代理人の同意があります
+我已閱讀並同意上述條款|I have read and agree to the terms above|上記の条項を読み、同意します
+以 Face ID／密碼簽署|Sign with Face ID or passcode|Face ID／パスコードで署名
+簽署銀行明細條款|Sign the bank entries terms|銀行明細の条項に署名
+請先在系統設定登入 iCloud 帳號|Sign in to iCloud in Settings first|先に設定で iCloud にサインインしてください
+請在下方登入華南網路銀行，進入帳務查詢的「明細」並查詢一個帳戶，看到結果後按「擷取」。|Sign in to Hua Nan online banking below, open the transaction inquiry for one account, then tap Read.|下で華南ネットバンキングにログインし、1つの口座の明細を照会してから「読み取る」を押してください。
+擷取本頁明細|Read entries on this page|このページの明細を読み取る
+這一頁沒有找到交易明細|No transactions found on this page|このページに取引明細がありません
+匯出簽署紀錄|Export the signed record|署名記録を書き出す
+撤回同意|Withdraw consent|同意を撤回
+匯入明細|Import entries|明細を取り込む
+{0} · 已有紀錄|{0} · already recorded|{0} · 記録済み
+將新增 {0} 筆|{0} to be added|{0} 件を追加します
+銀行明細只能匯入台幣帳戶|Bank entries go into TWD accounts only|銀行明細は台湾ドル口座のみ取り込めます
 """#
