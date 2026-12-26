@@ -8,8 +8,11 @@ final class SmokeTests: XCTestCase {
         app.launchArguments += ["-language", "zh"]
         app.launch()
         if app.buttons["下一步"].waitForExistence(timeout: 10) {
+            keep("welcome-1", app)
             app.buttons["下一步"].tap()
+            keep("welcome-2", app)
             app.buttons["開始使用"].tap()
+            keep("intro", app)
             app.buttons["先開始使用"].tap()
         }
         return app
