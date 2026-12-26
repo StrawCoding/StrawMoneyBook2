@@ -9,7 +9,7 @@ struct EInvoiceView: View {
     var onFinished: (() -> Void)? = nil
 
     @State private var showPage = false
-    private var hidden: Bool { Automation.sync && !showPage }
+    private var hidden: Bool { Automation.sync && !showPage && !portal.needsHelp }
     @EnvironmentObject private var store: BookStore
     @EnvironmentObject private var membership: Membership
     @StateObject private var portal = InvoicePortal()
@@ -125,6 +125,10 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     private var waited = 0
     private var month = 0
     private var clicks = 0
+    /// The query page was not recognised: the website is shown for the user to press 查詢.
+    @Published private(set) var needsHelp = false
+    private var stuck = 0
+    private var loggedShapes: Set<String> = []
 
     var seen = BankPortal.settings
 
@@ -136,6 +140,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
 
     func reload() {
         (filled, queried, finished, clicks, month, captcha) = (false, false, false, 0, 0, nil)
+        (needsHelp, stuck) = (false, 0)
         status = T("正在連線…")
         view?.load(URLRequest(url: Self.login))
     }
@@ -147,6 +152,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
               host == "einvoice.nat.gov.tw" || host.hasSuffix(".einvoice.nat.gov.tw") else { return }
         if await run("!!document.querySelector('#mobile_phone')") as? Bool == true {
             (queried, clicks, month, finished) = (false, 0, 0, false)
+            (needsHelp, stuck) = (false, 0)
             if !filled, Automation.login, LoginVault.has(Self.site) {
                 filled = true
                 if let fields = LoginVault.load(Self.site), fields.count == 2 {
@@ -161,6 +167,14 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         }
         captcha = nil
         guard Automation.sync, !finished else { return }
+        if needsHelp {
+            // The user queries by hand; once something has arrived, carry on as usual.
+            if !invoices.isEmpty {
+                waited += 1
+                if waited >= 6 { finished = true }
+            }
+            return
+        }
         let ranges = Self.ranges()
         if queried {
             // Give the platform's answer time to arrive before the next month.
@@ -178,10 +192,37 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
             queried = true
             waited = 0
             status = T("已送出查詢")
+        } else if result == "pressed" {
+            // Pressed 查詢 without knowing the date fields, so there is only the one query.
+            (queried, waited, month) = (true, 0, ranges.count - 1)
+            status = T("已送出查詢")
         } else if result == "clicked" {
             clicks += 1
+        } else if filled {
+            stuck += 1
+            if stuck == 8 {
+                needsHelp = true
+                waited = 0
+                status = T("認不出查詢頁。請在下方網頁按「查詢」，查到的發票會自動收下。")
+                let shape = await run(Self.shapeScript) as? String ?? ""
+                AppLog.shared.write("發票查詢頁結構：\(shape)")
+            }
         }
     }
+
+    /// Field names and the labels of buttons about querying; other text is blanked.
+    private static let shapeScript = """
+    (function(){
+      function label(e) { var t = (e.innerText || '').trim().slice(0, 12);
+        return /查詢|搜尋|發票|載具|日期|期別|月份|消費/.test(t) ? t.replace(/[0-9]/g, '9') : (t ? '字' : ''); }
+      var inputs = Array.from(document.querySelectorAll('input:not([type=hidden]),select')).slice(0, 20).map(function(e){
+        return [e.tagName, e.type || '', e.id, e.name, e.placeholder || '', String(e.className).slice(0, 40)].join('/'); });
+      var buttons = Array.from(document.querySelectorAll('button,a')).slice(0, 60).map(function(e){
+        var href = (e.getAttribute('href') || '').split('?')[0];
+        return label(e) + (e.id ? '#' + e.id : '') + (/btc/.test(href) ? '@' + href : ''); }).filter(Boolean);
+      return location.pathname + ' | ' + inputs.join(' ; ') + ' | ' + buttons.join(' ; ');
+    })();
+    """
 
     static func markSynced() { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastKey) }
 
@@ -259,6 +300,9 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
           p[0].dispatchEvent(new Event('input', {bubbles: true})); p[0].dispatchEvent(new Event('change', {bubbles: true})); });
         button.click(); return 'queried';
       }
+      var press = Array.from(document.querySelectorAll('button')).find(function(b){
+        return (b.innerText || '').trim() === '查詢' && !b.disabled && b.offsetParent; });
+      if (press) { press.click(); return 'pressed'; }
       var nav = document.querySelector("a[href*='btc']");
       if (nav && cfg[1]) { nav.click(); return 'clicked'; }
       return 'idle';
@@ -282,8 +326,28 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         guard host == "einvoice.nat.gov.tw" || host.hasSuffix(".einvoice.nat.gov.tw"),
               let text = message.body as? String else { return }
         let known = Set(invoices.map(\.number))
-        let new = EInvoice.parse(json: text).filter { !known.contains($0.number) }
+        let parsed = EInvoice.parse(json: text)
+        if parsed.isEmpty { logShape(of: text, path: message.frameInfo.request.url?.path ?? "") }
+        let new = parsed.filter { !known.contains($0.number) }
         if !new.isEmpty { invoices = (invoices + new).sorted { $0.dayKey > $1.dayKey } }
+    }
+
+    /// Which fields an unread reply has (names only), in case the invoice list is named differently.
+    private func logShape(of json: String, path: String) {
+        guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8), options: .fragmentsAllowed) else { return }
+        var keys: Set<String> = []
+        func walk(_ value: Any, _ depth: Int) {
+            guard depth < 4 else { return }
+            if let list = value as? [Any] { list.first.map { walk($0, depth + 1) } }
+            for (key, inner) in value as? [String: Any] ?? [:] {
+                keys.insert(key)
+                walk(inner, depth + 1)
+            }
+        }
+        walk(root, 0)
+        let shape = keys.sorted().prefix(40).joined(separator: ",")
+        guard loggedShapes.count < 8, loggedShapes.insert(shape).inserted else { return }
+        AppLog.shared.write("發票回應欄位（\(path)）：\(shape)")
     }
 
     /// The content controller keeps its handler alive, so it only gets a weak link back.
