@@ -207,6 +207,20 @@ final class CloudSync: ObservableObject {
         return saved
     }
 
+    /// Ends the sharing of one of the user's own ledgers. Allowed without membership: leaving must always work.
+    func stopSharing(ledgerId: String) async {
+        guard let entry = entries[ledgerId], !entry.shared else { return }
+        do {
+            _ = try await database(entry).deleteRecord(
+                withID: CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zoneID(ledgerId, entry)))
+            message = T("已停止分享")
+        } catch let error as CKError where error.code == .unknownItem || error.code == .zoneNotFound {
+            message = T("這個帳本沒有分享")
+        } catch {
+            message = T("停止分享失敗：\(L(error.localizedDescription))")
+        }
+    }
+
     func accept(_ metadata: CKShare.Metadata) async {
         do {
             _ = try await container.accept(metadata)

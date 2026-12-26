@@ -25,15 +25,17 @@ public enum SeedModel {
     private static let models: [CategoryKind: CategoryModel] = {
         var out: [CategoryKind: CategoryModel] = [:]
         for kind in [CategoryKind.expense, .income] {
-            var examples: [(categoryId: String, text: String, amountMinor: MinorAmount, dayKey: String, time: String?)] = []
+            var examples: [(label: String, entry: CategoryModel.Entry)] = []
             for concept in concepts where concept.kind == kind {
                 for word in concept.words.split(separator: " ") {
                     // Amount 0 and no date: only the words are learned.
-                    examples.append((concept.name, String(word), 0, "", nil))
+                    examples.append((concept.name, CategoryModel.Entry(text: String(word), amountMinor: 0, dayKey: "")))
                 }
             }
             // A classifier needs something to choose against.
-            if Set(examples.map(\.categoryId)).count == 1 { examples += [("none", "轉帳 提款", 0, "", nil), ("none", "手續費 利息", 0, "", nil)] }
+            if Set(examples.map(\.label)).count == 1 {
+                examples += ["轉帳 提款", "手續費 利息"].map { ("none", CategoryModel.Entry(text: $0, amountMinor: 0, dayKey: "")) }
+            }
             out[kind] = CategoryModel(examples)
         }
         return out
@@ -47,7 +49,7 @@ public enum SeedModel {
             concept.kind == kind && concept.words.split(separator: " ").contains { lower.contains($0) }
         }
         guard !known.isEmpty else { return nil }
-        let guess = models[kind]?.guess(text: text, amountMinor: 0, dayKey: "", time: nil)?.categoryId
+        let guess = models[kind]?.guess(CategoryModel.Entry(text: text, amountMinor: 0, dayKey: ""))?.categoryId
         return known.contains { $0.name == guess } ? guess : known[0].name
     }
 

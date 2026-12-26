@@ -38,6 +38,7 @@ struct AutomationView: View {
     @AppStorage(Automation.syncKey) private var sync = true
     @AppStorage(Automation.writeKey) private var write = true
     @AppStorage(Automation.learnKey) private var learn = true
+    @EnvironmentObject private var membership: Membership
     @State private var editing: Editing?
     @State private var loginSite: LoginSite?
 
@@ -65,14 +66,12 @@ struct AutomationView: View {
 
     var body: some View {
         List {
-            Section(T("帳號密碼")) {
-                loginRow(T("華南銀行"), .hncb)
-                loginRow(T("電子發票"), .einvoice)
-            }
-            .sheet(item: $loginSite) { site in
-                LoginForm(site: site.rawValue, fields: site == .hncb
-                    ? [(T("身分證字號"), true), (T("使用者代號"), false), (T("網路密碼"), true)]
-                    : [(T("手機號碼"), false), (T("驗證碼（載具密碼）"), true)])
+            // Only members can use them; others see nothing unless something is already saved, to remove it.
+            if membership.isMember || LoginVault.has(LoginSite.hncb.rawValue) || LoginVault.has(LoginSite.einvoice.rawValue) {
+                Section(T("帳號密碼")) {
+                    loginRow(T("華南銀行"), .hncb)
+                    loginRow(T("電子發票"), .einvoice)
+                }
             }
             Section {
                 Toggle(T("自動登入"), isOn: $login)
@@ -99,6 +98,11 @@ struct AutomationView: View {
         }
         .navigationTitle(T("自動登入與同步設定"))
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $loginSite) { site in
+            LoginForm(site: site.rawValue, fields: site == .hncb
+                ? [(T("身分證字號"), true), (T("使用者代號"), false), (T("網路密碼"), true)]
+                : [(T("手機號碼"), false), (T("驗證碼（載具密碼）"), true)])
+        }
         .sheet(item: $editing) { ImportRuleForm(rule: $0.rule) }
     }
 

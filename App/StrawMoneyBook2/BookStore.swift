@@ -380,7 +380,8 @@ final class BookStore: ObservableObject {
 
     func importSMB(_ data: Data) -> ImportReport? {
         var report: ImportReport?
-        guard mutate(unlimited: true, { report = try $0.importSMBBackup(data) }) else { return nil }
+        // Moving over from SMB into an empty book is never limited; adding another book on top is.
+        guard mutate(unlimited: book.transactions.isEmpty, { report = try $0.importSMBBackup(data) }) else { return nil }
         if activeLedgerId.isEmpty { activeLedgerId = book.ledgers.first?.id ?? "" }
         return report
     }
@@ -388,7 +389,7 @@ final class BookStore: ObservableObject {
     func importCSV(_ text: String) -> ImportReport? {
         var report: ImportReport?
         let ledgerId = activeLedgerId
-        return mutate(unlimited: true) { report = try $0.importCSV(text, ledgerId: ledgerId) } ? report : nil
+        return mutate { report = try $0.importCSV(text, ledgerId: ledgerId) } ? report : nil
     }
 
     /// What a repair import would put back, without changing anything.

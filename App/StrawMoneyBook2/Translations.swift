@@ -1142,4 +1142,12 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 開啟|Turn on|オンにする
 不使用|No thanks|使わない
 先用內建的預訓練模型猜分類，之後依您自己的記帳習慣訓練。只在本機運算，資料不上傳。可隨時在「自動登入與同步設定」更改。|A built-in model guesses categories at first, then it learns your own habits. Everything runs on this device; nothing is uploaded. Change it any time in Sign-in and sync settings.|最初は内蔵モデルがカテゴリを推測し、その後はあなたの記帳習慣を学習します。端末内で処理し、アップロードしません。「ログインと同期の設定」でいつでも変更できます。
+最多 5 張|Up to 5|最大 5 件
+免費版請款單最多 5 張|The free plan allows up to 5 claim sheets|無料版の請求書は 5 件までです
+停止同步與分享|Stop sync and sharing|同期と共有の停止
+關閉同步|Turn off sync|同期をオフ
+停止分享|Stop sharing|共有を停止
+已停止分享|Sharing stopped|共有を停止しました
+這個帳本沒有分享|This ledger is not shared|この帳簿は共有されていません
+停止分享失敗：{0}|Could not stop sharing: {0}|共有の停止に失敗しました：{0}
 """#

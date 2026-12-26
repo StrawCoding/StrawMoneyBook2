@@ -2,13 +2,13 @@ import Foundation
 
 /// SMB `membership.service.js`: free-tier limits and their messages. Members have no limits.
 public enum MembershipFeature: CaseIterable {
-    case ledger, account, savingsJar, loan, reimbursement, subscription, aiBookkeeping
+    case ledger, account, savingsJar, loan, reimbursement, claimSheet, subscription, aiBookkeeping
 
     public var freeLimit: Int {
         switch self {
         case .ledger, .savingsJar, .subscription: return 1
         case .account: return 3
-        case .loan, .reimbursement, .aiBookkeeping: return 5
+        case .loan, .reimbursement, .claimSheet, .aiBookkeeping: return 5
         }
     }
 
@@ -19,6 +19,7 @@ public enum MembershipFeature: CaseIterable {
         case .savingsJar: return "免費版存錢罐最多 1 個"
         case .loan: return "免費版借貸最多 5 筆"
         case .reimbursement: return "免費版報銷最多 5 筆"
+        case .claimSheet: return "免費版請款單最多 5 張"
         case .subscription: return "免費版訂閱項目最多 1 個"
         case .aiBookkeeping: return "免費版 AI 記帳每日最多 5 次"
         }
@@ -37,6 +38,7 @@ extension LedgerBook {
         case .loan: return (loans ?? []).filter { $0.ledgerId == ledgerId }.count
         case .reimbursement:
             return transactions.filter { $0.ledgerId == ledgerId && $0.isReimbursable == true }.count
+        case .claimSheet: return (claims ?? []).filter { $0.ledgerId == ledgerId }.count
         case .subscription: return (subscriptions ?? []).filter { $0.ledgerId == ledgerId }.count
         case .aiBookkeeping: return 0
         }

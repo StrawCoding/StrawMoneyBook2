@@ -21,6 +21,26 @@ struct CloudSyncView: View {
                     Text(T("帳本同步與共同帳本是會員功能。"))
                     NavigationLink(T("會員權益")) { MembershipView() }
                 }
+                // Membership lapsed: what was turned on can still be turned off.
+                let used = store.book.ledgers.filter { cloud.entries[$0.id] != nil }
+                if !used.isEmpty {
+                    Section(T("停止同步與分享")) {
+                        ForEach(used) { ledger in
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(ledger.name)
+                                if cloud.isEnabled(ledger.id) {
+                                    Button(T("關閉同步")) { Task { await cloud.setEnabled(false, ledgerId: ledger.id) } }
+                                }
+                                if cloud.entries[ledger.id]?.shared != true {
+                                    Button(T("停止分享"), role: .destructive) {
+                                        Task { await cloud.stopSharing(ledgerId: ledger.id) }
+                                    }
+                                }
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                }
             } else {
                 Section {
                     ForEach(store.book.ledgers) { ledger in

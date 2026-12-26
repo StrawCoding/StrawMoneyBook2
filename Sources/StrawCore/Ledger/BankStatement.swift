@@ -158,14 +158,20 @@ extension LedgerBook {
         // Trained once, before this batch adds its own guesses to the book.
         let out = learn ? categoryModel(ledgerId: ledgerId, kind: .expense) : nil
         let into = learn ? categoryModel(ledgerId: ledgerId, kind: .income) : nil
+        let claimed = learn ? reimbursableModel(ledgerId: ledgerId) : nil
         for row in fresh {
             let spent = row.amountMinor < 0
             let category = importCategory(ledgerId: ledgerId, kind: spent ? .expense : .income,
                                           amountMinor: row.amountMinor, text: row.summary,
-                                          dayKey: row.dayKey, time: row.time, model: spent ? out : into) ?? ""
-            append(Transaction(id: "\(row.id)-\(accountId)", ledgerId: ledgerId, accountId: accountId,
+                                          dayKey: row.dayKey, time: row.time, accountId: accountId,
+                                          model: spent ? out : into) ?? ""
+            var entry = Transaction(id: "\(row.id)-\(accountId)", ledgerId: ledgerId, accountId: accountId,
                                categoryId: category, kind: spent ? .expense : .income, amountMinor: row.amountMinor,
-                               dayKey: row.dayKey, note: row.summary, time: row.time))
+                               dayKey: row.dayKey, note: row.summary, time: row.time)
+            if spent, claimed?.saysReimbursable(CategoryModel.Entry(
+                text: row.summary, amountMinor: row.amountMinor, dayKey: row.dayKey, time: row.time,
+                accountId: accountId, categoryId: category)) == true { entry.isReimbursable = true }
+            append(entry)
         }
         logImports(after: before, batch: batch)
         return fresh.count

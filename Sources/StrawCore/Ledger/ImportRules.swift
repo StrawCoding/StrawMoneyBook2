@@ -80,7 +80,8 @@ extension LedgerBook {
     /// The first import rule that fits; otherwise a keyword rule of 智慧記帳; otherwise what `model`
     /// (learned from earlier entries) is confident of; otherwise nil.
     public func importCategory(ledgerId: String, kind: CategoryKind, amountMinor: MinorAmount, text: String,
-                               dayKey: String, time: String?, model: CategoryModel? = nil) -> String? {
+                               dayKey: String, time: String?, accountId: String = "",
+                               model: CategoryModel? = nil) -> String? {
         func usable(_ id: String) -> Bool {
             categories.contains { $0.id == id && $0.ledgerId == ledgerId && $0.kind == kind && $0.archived != true }
         }
@@ -89,7 +90,8 @@ extension LedgerBook {
             if rule.matches(text: text, amount: amount, dayKey: dayKey, time: time) { return rule.categoryId }
         }
         if let id = matchingRule(text, ledgerId: ledgerId)?.categoryId, usable(id) { return id }
-        if let guess = model?.guess(text: text, amountMinor: amountMinor, dayKey: dayKey, time: time),
+        if let guess = model?.guess(CategoryModel.Entry(text: text, amountMinor: amountMinor, dayKey: dayKey,
+                                                      time: time, accountId: accountId)),
            guess.confidence >= CategoryModel.threshold, usable(guess.categoryId) { return guess.categoryId }
         // Learning switched on (a model was given) but nothing learned fits: the shipped model.
         if model != nil {
