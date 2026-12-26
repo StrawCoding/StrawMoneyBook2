@@ -27,7 +27,10 @@ extension LedgerBook {
             throw StrawCoreError("這個帳戶還有排程中的交割，請先處理")
         }
         var rules = autoRules ?? []
-        for j in rules.indices where rules[j].accountId == id { rules[j].accountId = nil }
+        for j in rules.indices {
+            if rules[j].accountId == id { rules[j].accountId = nil }
+            if rules[j].peerAccountId == id { rules[j].peerAccountId = nil }
+        }
         if autoRules != nil { autoRules = rules }
         if accountHasHistory(id) {
             accounts[i].archived = true

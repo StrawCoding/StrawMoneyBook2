@@ -973,4 +973,13 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 交易明細|Transactions|取引明細
 調整|Adjustment|調整
 已花 {0}|Spent {0}|支出済み {0}
+新增群組…|New group…|新しいグループ…
+新群組名稱|New group name|新しいグループ名
+備註或 AI 記帳的文字符合關鍵字時，自動帶入規則設定的欄位。點一下編輯，左滑刪除。|When a note or AI entry matches the keyword, the rule's fields are filled in. Tap to edit, swipe to delete.|メモや AI 記帳の文がキーワードに一致すると、ルールの項目が自動入力されます。タップで編集、左スワイプで削除。
+編輯規則|Edit rule|ルールを編集
+多個關鍵字可用「或」（任一個）或「和」（全部）連接。|Join keywords with 或 / or (any) or 和 / and (all).|複数のキーワードは「or」（いずれか）か「and」（すべて）でつなげます。
+金額（選填）|Amount (optional)|金額（任意）
+先到「附加項目」建立項目|Create items under Add-ons first|先に「追加項目」で項目を作成してください
+加入附加項目|Add an add-on|追加項目を入れる
+請輸入關鍵字|Enter a keyword|キーワードを入力してください
 """#

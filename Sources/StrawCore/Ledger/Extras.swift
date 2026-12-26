@@ -68,15 +68,6 @@ public struct AddonTemplate: Codable, Equatable, Identifiable {
     public var isMinus: Bool? = nil
 }
 
-/// SMB auto-fill rule: text containing `keyword` picks a category and optionally an account.
-public struct AutoRule: Codable, Equatable, Identifiable {
-    public let id: String
-    public let ledgerId: String
-    public var keyword: String
-    public var categoryId: String
-    public var accountId: String?
-}
-
 extension LedgerBook {
     public func budgetPools(ledgerId: String, periodKey: String) -> [BudgetPool] {
         (budgetPools ?? []).filter { $0.ledgerId == ledgerId && $0.periodKey == periodKey }
@@ -141,24 +132,6 @@ extension LedgerBook {
     }
 
     public mutating func deleteAddon(id: String) { addons = (addons ?? []).filter { $0.id != id } }
-
-    public mutating func saveRule(id: String = UUID().uuidString, ledgerId: String, keyword: String,
-                                  categoryId: String, accountId: String?) throws {
-        guard categories.contains(where: { $0.id == categoryId && $0.ledgerId == ledgerId }) else {
-            throw LedgerBookError.notFound("分類")
-        }
-        autoRules = (autoRules ?? []).filter { $0.id != id }
-            + [AutoRule(id: id, ledgerId: ledgerId, keyword: try Self.cleanName(keyword),
-                        categoryId: categoryId, accountId: accountId)]
-    }
-
-    public mutating func deleteRule(id: String) { autoRules = (autoRules ?? []).filter { $0.id != id } }
-
-    /// Longest matching keyword wins.
-    public func matchingRule(_ text: String, ledgerId: String) -> AutoRule? {
-        (autoRules ?? []).filter { $0.ledgerId == ledgerId && text.localizedCaseInsensitiveContains($0.keyword) }
-            .max { $0.keyword.count < $1.keyword.count }
-    }
 
     // MARK: - Foreign currency
 

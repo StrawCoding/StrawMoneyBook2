@@ -303,10 +303,7 @@ final class BookStore: ObservableObject {
     @discardableResult
     func deleteAddon(id: String) -> Bool { mutate { $0.deleteAddon(id: id) } }
     @discardableResult
-    func saveRule(keyword: String, categoryId: String, accountId: String?) -> Bool {
-        let ledgerId = activeLedgerId
-        return mutate { try $0.saveRule(ledgerId: ledgerId, keyword: keyword, categoryId: categoryId, accountId: accountId) }
-    }
+    func saveRule(_ rule: AutoRule) -> Bool { mutate { try $0.saveRule(rule) } }
     @discardableResult
     func deleteRule(id: String) -> Bool { mutate { $0.deleteRule(id: id) } }
 

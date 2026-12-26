@@ -311,10 +311,28 @@ extension LedgerBook {
         }
         for item in (smb.setting("ai_bookkeeping.auto_fill_rules") as? [[String: Any]]) ?? [] {
             let keyword = smb.text(item, "keyword")
-            guard !keyword.isEmpty, let category = categoryIds[smb.text(item, "categoryId")] else { continue }
+            guard !keyword.isEmpty else { continue }
+            func minor(_ value: Any?) -> MinorAmount? {
+                guard let major = (value as? NSNumber)?.doubleValue ?? (value as? String).flatMap(Double.init),
+                      major > 0, major * 100 <= Double(Self.maxAmountMinor) else { return nil }
+                return MinorAmount((major * 100).rounded())
+            }
+            let ruleAddons: [RuleAddon] = ((item["addonItems"] as? [[String: Any]]) ?? []).compactMap { row in
+                let name = smb.text(row, "label")
+                guard !name.isEmpty, let amount = minor(row["deltaMajor"] ?? row["amountMajor"]) else { return nil }
+                let isMinus = (addons ?? []).first { $0.ledgerId == ledgerId && $0.name == name }?.isMinus ?? false
+                return RuleAddon(name: name, amountMinor: amount, isMinus: isMinus)
+            }
+            let type = TransactionKind(rawValue: smb.text(item, "type")) ?? .expense
+            let note = smb.text(item, "note")
             autoRules = (autoRules ?? []) + [AutoRule(
-                id: UUID().uuidString, ledgerId: ledgerId, keyword: keyword, categoryId: category,
-                accountId: accountIds[smb.text(item, "accountId")])]
+                ledgerId: ledgerId, keyword: keyword,
+                categoryId: type == .transfer ? "" : categoryIds[smb.text(item, "categoryId")] ?? "",
+                accountId: accountIds[smb.text(item, "accountId")], type: type,
+                peerAccountId: accountIds[smb.text(item, "peerAccountId")], amountMinor: minor(item["amountMajor"]),
+                note: note.isEmpty ? nil : note,
+                reimbursable: (item["isReimbursable"] as? NSNumber)?.boolValue,
+                addons: ruleAddons.isEmpty ? nil : ruleAddons)]
         }
 
         // Advances

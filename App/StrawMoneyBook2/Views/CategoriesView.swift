@@ -57,13 +57,21 @@ struct CategoryForm: View {
     @State private var loaded = false
     @State private var pickingPhoto = false
     @State private var pickingFile = false
+    @State private var newGroup = false
+
+    private static let addGroup = "\u{1}new"
 
     var body: some View {
         NavigationView {
             Form {
                 Section {
                     TextField(T("分類名稱"), text: $profile.name)
-                    TextField(T("所屬群組（選填）"), text: $profile.group)
+                    Picker(T("所屬群組"), selection: groupChoice) {
+                        Text(T("未分組")).tag("")
+                        ForEach(groupNames, id: \.self) { Text($0).tag($0) }
+                        Text(T("新增群組…")).tag(Self.addGroup)
+                    }
+                    if newGroup { TextField(T("新群組名稱"), text: $profile.group) }
                 }
                 Section(T("圖示")) {
                     NavigationLink {
@@ -121,6 +129,20 @@ struct CategoryForm: View {
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    /// Groups already used by categories of this kind.
+    private var groupNames: [String] {
+        var seen = Set<String>()
+        return (store.categories(kind: profile.kind) + store.archivedCategories(kind: profile.kind))
+            .compactMap(\.group).filter { seen.insert($0).inserted }
+    }
+
+    private var groupChoice: Binding<String> {
+        Binding(get: { newGroup ? Self.addGroup : profile.group }, set: { choice in
+            newGroup = choice == Self.addGroup
+            profile.group = newGroup ? "" : choice
+        })
     }
 
     private func use(_ image: UIImage) {

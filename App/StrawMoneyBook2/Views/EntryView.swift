@@ -74,22 +74,39 @@ struct EntryView: View {
             .onChange(of: extras.note) { note in
                 // Auto-fill only for new entries that have no category yet.
                 guard editing == nil, categoryId.isEmpty,
-                      let rule = store.book.matchingRule(note, ledgerId: store.activeLedgerId),
-                      store.categories(kind: kind == .income ? .income : .expense).contains(where: { $0.id == rule.categoryId })
-                else { return }
-                categoryId = rule.categoryId
-                if let account = rule.accountId, store.activeAccounts.contains(where: { $0.id == account }) { accountId = account }
+                      let rule = store.book.matchingRule(note, ledgerId: store.activeLedgerId) else { return }
+                apply(rule)
             }
             .onChange(of: categoryId) { id in
                 // New entries take the category's defaults; edits keep what was saved.
                 guard editing == nil, let profile = store.book.categories.first(where: { $0.id == id })?.profile else { return }
-                extras.isReimbursable = profile.defaultReimbursable
+                let rule = store.book.matchingRule(extras.note, ledgerId: store.activeLedgerId)
+                let on = profile.defaultReimbursable || (rule?.categoryId == id && rule?.reimbursable == true)
+                extras.isReimbursable = on
                 // A reimbursable expense is money to get back, so it starts outside budget and statistics.
-                extras.includeInBudget = profile.defaultInBudget && !profile.defaultReimbursable
-                extras.includeInAnalysis = profile.defaultInAnalysis && !profile.defaultReimbursable
+                extras.includeInBudget = profile.defaultInBudget && !on
+                extras.includeInAnalysis = profile.defaultInAnalysis && !on
             }
         }
         .navigationViewStyle(.stack)
+    }
+
+    /// Fills the fields a rule sets, without overwriting anything already entered.
+    private func apply(_ rule: AutoRule) {
+        if let type = rule.type, type != kind { return }
+        let active = Set(store.activeAccounts.map(\.id))
+        if let account = rule.accountId, active.contains(account) { accountId = account }
+        if let peer = rule.peerAccountId, active.contains(peer), kind == .transfer { peerAccountId = peer }
+        if expression.isEmpty, let amount = rule.amountMinor { expression = plain(Double(amount) / 100) }
+        if addonRows.isEmpty, kind != .transfer {
+            addonRows = (rule.addons ?? []).map {
+                AddonRow(name: $0.name, isMinus: $0.isMinus, amount: editableAmount($0.amountMinor))
+            }
+        }
+        if kind != .transfer,
+           store.categories(kind: kind == .income ? .income : .expense).contains(where: { $0.id == rule.categoryId }) {
+            categoryId = rule.categoryId
+        }
     }
 
     /// Turning 報銷 on switches both records off; turning it off goes back to the category's defaults.

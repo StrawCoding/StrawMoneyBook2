@@ -103,40 +103,158 @@ struct AddonsView: View {
     }
 }
 
-/// 自動分類規則（SMB `SettingsAutoFillRulesPage.vue`）。
+/// 自動分類規則（SMB `SettingsAutoFillRulesPage.vue` 與 `SettingsAutoFillRuleEditPage.vue`）。
 struct RulesView: View {
     @EnvironmentObject private var store: BookStore
-    @State private var keyword = ""
-    @State private var categoryId = ""
-    @State private var accountId = ""
+    @State private var adding = false
+    @State private var editing: AutoRule?
 
     var body: some View {
-        Form {
+        List {
             Section {
-                TextField(T("關鍵字"), text: $keyword)
-                GroupedPicker(title: T("分類"), selection: $categoryId, groups: categoryGroups(store.categories(kind: .expense) + store.categories(kind: .income)))
-                GroupedPicker(title: T("帳戶（選填）"), selection: $accountId, groups: accountGroups(store.activeAccounts), emptyLabel: T("不指定"))
-                Button(T("新增規則")) {
-                    if store.saveRule(keyword: keyword, categoryId: categoryId,
-                                      accountId: accountId.isEmpty ? nil : accountId) {
-                        keyword = ""
-                    }
-                }
-                .disabled(keyword.isEmpty || categoryId.isEmpty)
-            } footer: {
-                Text(T("備註或 AI 記帳的文字包含關鍵字時，自動帶入分類與帳戶。"))
-            }
-            Section(T("規則（左滑刪除）")) {
                 ForEach(store.rules) { rule in
-                    HStack {
-                        Text("\(rule.keyword) →")
-                        Label { Text(store.name(ofCategory: rule.categoryId)) } icon: { CategoryIcon(icon: store.icon(ofCategory: rule.categoryId)) }
+                    Button { editing = rule } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(rule.keyword).foregroundColor(.primary)
+                            Text(summary(rule)).font(.caption).foregroundColor(.secondary)
+                        }
                     }
                 }
                 .onDelete { offsets in offsets.map { store.rules[$0].id }.forEach { store.deleteRule(id: $0) } }
+            } footer: {
+                Text(T("備註或 AI 記帳的文字符合關鍵字時，自動帶入規則設定的欄位。點一下編輯，左滑刪除。"))
             }
         }
         .navigationTitle(T("自動分類規則"))
+        .toolbar {
+            Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel(T("新增規則"))
+        }
+        .sheet(isPresented: $adding) { RuleForm(rule: nil) }
+        .sheet(item: $editing) { RuleForm(rule: $0) }
+    }
+
+    private func summary(_ rule: AutoRule) -> String {
+        var parts: [String] = []
+        if !rule.categoryId.isEmpty { parts.append(store.name(ofCategory: rule.categoryId)) }
+        if let account = rule.accountId {
+            parts.append(store.name(ofAccount: account)
+                + (rule.peerAccountId.map { " → " + store.name(ofAccount: $0) } ?? ""))
+        }
+        if let amount = rule.amountMinor { parts.append(MoneyFormat.text(amount)) }
+        if let note = rule.note { parts.append(note) }
+        if rule.reimbursable == true { parts.append(T("報銷")) }
+        parts += (rule.addons ?? []).map(\.name)
+        return parts.joined(separator: " · ")
+    }
+}
+
+struct RuleForm: View {
+    let rule: AutoRule?
+
+    @EnvironmentObject private var store: BookStore
+    @State private var keyword = ""
+    @State private var type: TransactionKind = .expense
+    @State private var accountId = ""
+    @State private var peerId = ""
+    @State private var categoryId = ""
+    @State private var amount = ""
+    @State private var note = ""
+    @State private var reimbursable = false
+    @State private var rows: [AddonRow] = []
+    @State private var loaded = false
+
+    var body: some View {
+        SheetForm(title: rule == nil ? T("新增規則") : T("編輯規則"), save: save) {
+            Section {
+                TextField(T("關鍵字"), text: $keyword)
+                Picker(T("類型"), selection: $type) {
+                    Text(T("支出")).tag(TransactionKind.expense)
+                    Text(T("收入")).tag(TransactionKind.income)
+                    Text(T("轉帳")).tag(TransactionKind.transfer)
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: type) { _ in
+                    if !categoryGroups(categories).flatMap(\.options).contains(where: { $0.id == categoryId }) {
+                        categoryId = ""
+                    }
+                }
+            } footer: {
+                Text(T("多個關鍵字可用「或」（任一個）或「和」（全部）連接。"))
+            }
+            Section {
+                GroupedPicker(title: type == .transfer ? T("轉出帳戶") : T("帳戶"), selection: $accountId,
+                              groups: accountGroups(store.activeAccounts), emptyLabel: T("不指定"))
+                if type == .transfer {
+                    GroupedPicker(title: T("轉入帳戶"), selection: $peerId,
+                                  groups: accountGroups(store.activeAccounts), emptyLabel: T("不指定"))
+                } else {
+                    GroupedPicker(title: T("分類"), selection: $categoryId, groups: categoryGroups(categories),
+                                  emptyLabel: T("不指定"))
+                }
+                TextField(T("金額（選填）"), text: $amount).keyboardType(.decimalPad)
+                TextField(T("備註（選填）"), text: $note)
+                if type == .expense { Toggle(T("報銷"), isOn: $reimbursable) }
+            }
+            if type != .transfer {
+                Section(T("附加項目")) {
+                    ForEach($rows) { $row in
+                        HStack {
+                            Text("\(row.name) \(row.isMinus ? "−" : "+")")
+                            TextField(T("金額"), text: $row.amount)
+                                .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                        }
+                    }
+                    .onDelete { rows.remove(atOffsets: $0) }
+                    if store.addons.isEmpty {
+                        Text(T("先到「附加項目」建立項目")).foregroundColor(.secondary)
+                    } else {
+                        Menu(T("加入附加項目")) {
+                            ForEach(store.addons) { addon in
+                                Button(addon.name) {
+                                    rows.append(AddonRow(
+                                        name: addon.name, isMinus: addon.isMinus ?? false,
+                                        amount: addon.amountMinor > 0 ? editableAmount(addon.amountMinor) : ""))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear(perform: load)
+    }
+
+    private var categories: [LedgerCategory] { store.categories(kind: type == .income ? .income : .expense) }
+
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        guard let rule else { return }
+        keyword = rule.keyword
+        type = rule.type ?? (store.categories(kind: .income).contains { $0.id == rule.categoryId } ? .income : .expense)
+        accountId = rule.accountId ?? ""
+        peerId = rule.peerAccountId ?? ""
+        categoryId = rule.categoryId
+        amount = rule.amountMinor.map(editableAmount) ?? ""
+        note = rule.note ?? ""
+        reimbursable = rule.reimbursable ?? false
+        rows = (rule.addons ?? []).map { AddonRow(name: $0.name, isMinus: $0.isMinus, amount: editableAmount($0.amountMinor)) }
+    }
+
+    private func save() -> String? {
+        guard !keyword.trimmingCharacters(in: .whitespaces).isEmpty else { return T("請輸入關鍵字") }
+        if !amount.isEmpty && positiveMinor(amount) == nil { return T("請輸入大於 0 的金額") }
+        var addons: [RuleAddon] = []
+        for row in rows where type != .transfer {
+            guard let minor = positiveMinor(row.amount) else { return T("請填寫附加項目金額") }
+            addons.append(RuleAddon(name: row.name, amountMinor: minor, isMinus: row.isMinus))
+        }
+        let saved = AutoRule(
+            id: rule?.id ?? UUID().uuidString, ledgerId: store.activeLedgerId, keyword: keyword, categoryId: categoryId,
+            accountId: accountId.isEmpty ? nil : accountId, type: type, peerAccountId: peerId.isEmpty ? nil : peerId,
+            amountMinor: amount.isEmpty ? nil : positiveMinor(amount), note: note.isEmpty ? nil : note,
+            reimbursable: reimbursable, addons: addons.isEmpty ? nil : addons)
+        return store.formResult(store.saveRule(saved))
     }
 }
 

@@ -71,7 +71,9 @@ struct TextEntryView: View {
             let ok = store.saveTransaction(
                 id: nil, kind: draft.kind, accountId: draft.accountId, peerAccountId: draft.peerAccountId,
                 categoryId: draft.categoryId, amountMajor: Double(draft.amountMinor) / 100, dayKey: draft.dayKey,
-                extras: TransactionExtras(note: draft.note))
+                extras: TransactionExtras(note: draft.note, includeInBudget: draft.includeInBudget,
+                                          includeInAnalysis: draft.includeInAnalysis,
+                                          isReimbursable: draft.isReimbursable))
             if !ok { left.append(draft) }
         }
         drafts = left

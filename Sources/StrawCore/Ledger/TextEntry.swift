@@ -10,6 +10,9 @@ public struct TextDraft: Equatable, Identifiable {
     public var peerAccountId: String?
     public var categoryId: String
     public var note: String
+    public var includeInBudget = true
+    public var includeInAnalysis = true
+    public var isReimbursable = false
 }
 
 extension LedgerBook {
@@ -70,18 +73,27 @@ extension LedgerBook {
         }
         found.sort { $0.position < $1.position }
 
-        guard let amount = Self.amount(in: text), amount.value > 0,
-              let minor = try? MoneyScale.minor(fromMajor: amount.value), minor <= Self.maxAmountMinor
-        else { return nil }
-        text.replaceSubrange(amount.range, with: " ")
+        let rule = matchingRule(original, ledgerId: ledgerId)
+        var parsed: MinorAmount?
+        if let amount = Self.amount(in: text), amount.value > 0,
+           let value = try? MoneyScale.minor(fromMajor: amount.value) {
+            parsed = value
+            text.replaceSubrange(amount.range, with: " ")
+        }
+        guard let minor = parsed ?? rule?.amountMinor, minor <= Self.maxAmountMinor else { return nil }
+        let activeIds = Set(active.map(\.id))
+        func usableAccount(_ id: String?) -> String? { id.flatMap { activeIds.contains($0) ? $0 : nil } }
 
-        if found.count >= 2 && original.contains("轉") {
+        if (found.count >= 2 && original.contains("轉")) || rule?.type == .transfer {
+            guard let from = found.first?.account.id ?? usableAccount(rule?.accountId),
+                  let to = found.dropFirst().first?.account.id ?? usableAccount(rule?.peerAccountId), from != to
+            else { return nil }
             return TextDraft(id: UUID().uuidString, kind: .transfer, amountMinor: minor, dayKey: day.description,
-                             accountId: found[0].account.id, peerAccountId: found[1].account.id, categoryId: "", note: original)
+                             accountId: from, peerAccountId: to, categoryId: "", note: rule?.note ?? original)
         }
 
-        let kind: TransactionKind = ["收入", "薪水", "薪資", "獎金", "零用錢", "收到", "中獎", "退款", "退費", "退稅", "退貨", "還我"].contains { original.contains($0) }
-            ? .income : .expense
+        let kind: TransactionKind = rule?.type ?? (["收入", "薪水", "薪資", "獎金", "零用錢", "收到", "中獎", "退款", "退費", "退稅", "退貨", "還我"].contains { original.contains($0) }
+            ? .income : .expense)
         let wanted: CategoryKind = kind == .income ? .income : .expense
         let usable = categories.filter { $0.ledgerId == ledgerId && $0.kind == wanted && !$0.isArchived }
         let note = text.replacingOccurrences(of: "元", with: " ").replacingOccurrences(of: "塊", with: " ")
@@ -94,7 +106,6 @@ extension LedgerBook {
             ("娛樂", ["電影", "遊戲", "唱歌"]), ("醫療", ["看醫生", "掛號", "藥"]), ("文具", ["筆", "文具"]),
             ("書本", ["書", "講義"]), ("薪資", ["薪水", "薪資"]), ("零用錢", ["零用錢"]),
         ]
-        let rule = matchingRule(original, ledgerId: ledgerId)
         var category = usable.first { $0.id == rule?.categoryId }
         if category == nil {
             category = usable.filter { original.contains($0.name) }.max { $0.name.count < $1.name.count }
@@ -111,15 +122,32 @@ extension LedgerBook {
         if category == nil { category = usable.first { $0.name == "其他" } ?? usable.first }
         guard let category else { return nil }
 
-        var accountId: String? = found.first?.account.id ?? active.first { $0.id == rule?.accountId }?.id
+        var accountId: String? = found.first?.account.id ?? usableAccount(rule?.accountId)
         if accountId == nil {
-            let activeIds = Set(active.map(\.id))
             accountId = history.first { $0.categoryId == category.id && activeIds.contains($0.accountId) }?.accountId
                 ?? active.first?.id
         }
         guard let accountId else { return nil }
-        return TextDraft(id: UUID().uuidString, kind: kind, amountMinor: minor, dayKey: day.description,
-                         accountId: accountId, peerAccountId: nil, categoryId: category.id, note: note)
+        var total = minor
+        var lines = note
+        if let extra = rule?.note, !extra.isEmpty, !note.contains(extra) {
+            lines = note.isEmpty ? extra : "\(extra) \(note)"
+        }
+        if let addons = rule?.addons, !addons.isEmpty {
+            total = addons.reduce(total) { $0 + ($1.isMinus ? -$1.amountMinor : $1.amountMinor) }
+            guard total > 0, total <= Self.maxAmountMinor else { return nil }
+            let summary = AddonNote.prefix + addons.map {
+                "\($0.name)\($0.isMinus ? "-" : "+")\(String(format: "%.2f", Double($0.amountMinor) / 100))"
+            }.joined(separator: "、")
+            lines = lines.isEmpty ? summary : lines + "\n" + summary
+        }
+        // The category's defaults apply here too, as they do when picked by hand.
+        let profile = category.profile
+        let reimbursable = kind == .expense && (profile.defaultReimbursable || rule?.reimbursable == true)
+        return TextDraft(id: UUID().uuidString, kind: kind, amountMinor: total, dayKey: day.description,
+                         accountId: accountId, peerAccountId: nil, categoryId: category.id, note: lines,
+                         includeInBudget: profile.defaultInBudget && !reimbursable,
+                         includeInAnalysis: profile.defaultInAnalysis && !reimbursable, isReimbursable: reimbursable)
     }
 
     /// The amount in a line: one written with a currency wins, counts such as "2杯" come last,

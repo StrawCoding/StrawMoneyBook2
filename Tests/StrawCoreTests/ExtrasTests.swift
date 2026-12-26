@@ -53,4 +53,31 @@ final class ExtrasTests: XCTestCase {
         let draft = b.parseEntries("客運 50", ledgerId: "L", today: march.start)[0]
         XCTAssertEqual(draft.categoryId, "bus")
     }
+
+    func testRuleExpressionAndFields() throws {
+        var b = LedgerBook()
+        _ = try b.addLedger(id: "L", name: "個人")
+        try b.saveAccount(id: "cash", ledgerId: "L", profile: AccountProfile(name: "現金"))
+        try b.saveAccount(id: "bank", ledgerId: "L", profile: AccountProfile(name: "銀行"))
+        _ = try b.saveCategory(id: "food", ledgerId: "L",
+                               profile: CategoryProfile(name: "飲食", kind: .expense, defaultInAnalysis: false))
+        try b.saveRule(AutoRule(id: "r", ledgerId: "L", keyword: "星巴克 或 咖啡 和 外帶", categoryId: "food",
+                                accountId: "bank", type: .expense, amountMinor: 12_000, note: "公司",
+                                reimbursable: true, addons: [RuleAddon(name: "手續費", amountMinor: 1_500, isMinus: false)]))
+        XCTAssertNil(b.matchingRule("咖啡", ledgerId: "L"))
+        XCTAssertNotNil(b.matchingRule("外帶 咖啡", ledgerId: "L"))
+        let draft = try XCTUnwrap(b.parseEntries("星巴克", ledgerId: "L", today: CivilDate(dayKey: "2026-12-26")!).first)
+        XCTAssertEqual(draft.amountMinor, 13_500)
+        XCTAssertEqual(draft.accountId, "bank")
+        XCTAssertTrue(draft.isReimbursable)
+        XCTAssertFalse(draft.includeInBudget)
+        XCTAssertEqual(AddonNote.deltaMinor(draft.note), 1_500)
+
+        try b.saveRule(AutoRule(id: "t", ledgerId: "L", keyword: "提款", type: .transfer, peerAccountId: "cash"))
+        XCTAssertNil(b.parseEntries("提款500", ledgerId: "L", today: CivilDate(dayKey: "2026-12-26")!).first)
+        try b.saveRule(AutoRule(id: "t", ledgerId: "L", keyword: "提款", accountId: "bank", type: .transfer,
+                                peerAccountId: "cash"))
+        let move = try XCTUnwrap(b.parseEntries("提款500", ledgerId: "L", today: CivilDate(dayKey: "2026-12-26")!).first)
+        XCTAssertEqual([move.accountId, move.peerAccountId ?? ""], ["bank", "cash"])
+    }
 }
