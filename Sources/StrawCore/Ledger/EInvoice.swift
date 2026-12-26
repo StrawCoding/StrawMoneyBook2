@@ -1,7 +1,7 @@
 import Foundation
 
 /// A carrier invoice from the 財政部電子發票 platform (SMB `invoice-normalize.js`).
-public struct EInvoice: Equatable, Identifiable {
+public struct EInvoice: Codable, Equatable, Identifiable {
     public let number: String
     /// Whole NT dollars, as the platform reports them.
     public let amount: Int64

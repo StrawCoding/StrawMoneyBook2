@@ -82,6 +82,7 @@ struct FeaturesView: View {
                 Section(T("進階功能")) {
                     NavigationLink { EInvoiceView() } label: { FALabel(T("電子發票"), "fa-receipt") }
                     NavigationLink { BankHubView() } label: { FALabel(T("銀行同步"), "fa-building-columns") }
+                    NavigationLink { PendingView() } label: { FALabel(T("待匯入清單"), "fa-receipt") }
                     NavigationLink { CloudSyncView() } label: { FALabel(T("帳本同步與共享"), "fa-users") }
                     NavigationLink { DataView() } label: { FALabel(T("備份與匯入"), "fa-cloud-arrow-up") }
                 }

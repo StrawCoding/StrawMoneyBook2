@@ -1,7 +1,7 @@
 import Foundation
 
 /// One line of a bank statement read from a web page. Parsing follows SMB `HuaNanBankAutomation`.
-public struct BankRow: Equatable, Identifiable {
+public struct BankRow: Codable, Equatable, Identifiable {
     /// Same line again (another scrape of the same days) → same id.
     public let id: String
     public let dayKey: String

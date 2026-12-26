@@ -1160,4 +1160,9 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 已選 {0} 個|{0} selected|{0} 件選択
 全部結餘|Everything left over|残り全部
 其他池|Other pools|その他の枠
+待匯入清單|Waiting to import|取り込み待ち
+沒有待匯入的明細|Nothing waiting|取り込み待ちはありません
+寫入 {0} 筆|Save {0}|{0} 件を記帳
+捨棄|Discard|破棄
+已放入暫存清單，共 {0} 筆待確認|Added to the waiting list; {0} to check|一時リストに追加、確認待ち {0} 件
 """#

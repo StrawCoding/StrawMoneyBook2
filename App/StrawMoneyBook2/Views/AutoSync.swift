@@ -142,12 +142,13 @@ struct AutoSyncView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var index = 0
+    @ObservedObject private var inbox = PendingInbox.shared
 
     var body: some View {
         NavigationView {
             Group {
                 if index >= sources.count {
-                    ImportLogView()
+                    if inbox.items.count > 0 { PendingView() } else { ImportLogView() }
                 } else if sources[index] == .bank {
                     BankView(onFinished: next)
                 } else {

@@ -73,12 +73,10 @@ struct EInvoiceView: View {
         .onChange(of: portal.finished) { done in
             guard done else { return }
             portal.autoImport(portal.invoices, into: bookStore)
-            // Not all booked: automatic booking is off, or the account was never chosen.
-            if !portal.invoices.allSatisfy({ bookStore.book.hasInvoice($0.number) }) { choosing = true }
-            else {
-                InvoicePortal.markSynced()
-                onFinished?()
-            }
+            // What was not booked automatically waits in the list for the user.
+            PendingInbox.shared.change { $0.add(portal.invoices, book: bookStore.book) }
+            InvoicePortal.markSynced()
+            onFinished?()
         }
         .sheet(isPresented: $showingRules) { NavigationView { AutomationView() }.navigationViewStyle(.stack) }
         .onAppear { portal.restartIfChanged() }

@@ -16,6 +16,7 @@ struct BankHubView: View {
                 .foregroundColor(.secondary)
             }
             Section {
+                NavigationLink { PendingView() } label: { FALabel(T("待匯入清單"), "fa-receipt") }
                 NavigationLink { AutomationView() } label: { FALabel(T("自動登入與同步設定"), "fa-gear") }
                 NavigationLink { ImportLogView() } label: { FALabel(T("匯入紀錄"), "fa-clock-rotate-left") }
             }
@@ -572,7 +573,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 status = T("已自動匯入 \(added) 筆")
             }
         } else {
-            preview = Preview(rows: found, bankAccount: failed ? nil : account, accountId: accountId)
+            PendingInbox.shared.change { $0.add(found, accountId: accountId, book: store.book) }
+            // Kept on the phone from here on, so the next run can continue after it.
+            if !failed { Self.synced(account) }
+            status = T("已放入暫存清單，共 \(PendingInbox.shared.items.count) 筆待確認")
         }
     }
 
