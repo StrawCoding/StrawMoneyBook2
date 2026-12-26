@@ -2,56 +2,84 @@ import LocalAuthentication
 import Security
 import SwiftUI
 
-/// Website logins for automatic filling. They stay in this phone's keychain, are not synced or
-/// backed up. Filling is automatic, so whoever can open the unlocked app can have them filled in.
+/// Website logins for automatic filling, in a file of the app: protected while the phone is locked
+/// and left out of device backups. Never part of the ledger, its backups or sync.
 enum LoginVault {
+    /// Counts changes, so that an open sync screen can start over.
+    private(set) static var revision = 0
+
+    private static var url: URL {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent("logins.json")
+    }
+
+    private static func read() -> [String: [String]] {
+        guard let data = try? Data(contentsOf: url) else { return [:] }
+        return (try? JSONDecoder().decode([String: [String]].self, from: data)) ?? [:]
+    }
+
+    private static func write(_ all: [String: [String]]) -> Bool {
+        do {
+            try JSONEncoder().encode(all).write(to: url, options: [.atomic, .completeFileProtection])
+            var file = url
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try file.setResourceValues(values)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func has(_ site: String) -> Bool { load(site) != nil }
+
+    static func save(_ fields: [String], site: String) -> Bool {
+        var all = read()
+        all[site] = fields
+        guard write(all) else { return false }
+        revision += 1
+        return true
+    }
+
+    static func load(_ site: String) -> [String]? { read()[site] ?? moveFromKeychain(site) }
+
+    static func delete(_ site: String) {
+        var all = read()
+        all[site] = nil
+        _ = write(all)
+        SecItemDelete(keychainQuery(site) as CFDictionary)
+        revision += 1
+    }
+
+    static func deleteAll() {
+        try? FileManager.default.removeItem(at: url)
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword,
+                       kSecAttrService as String: service] as CFDictionary)
+        revision += 1
+    }
+
+    // MARK: Logins saved by earlier versions
+
     private static let service = "com.strawcoding.strawmoneybook2.login"
 
-    private static func query(_ site: String) -> [String: Any] {
+    private static func keychainQuery(_ site: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
          kSecAttrAccount as String: site]
     }
 
-    /// Whether something is saved, without asking for Face ID.
-    static func has(_ site: String) -> Bool { UserDefaults.standard.bool(forKey: "login.\(site)") }
-
-    static func save(_ fields: [String], site: String) -> Bool {
-        delete(site)
-        guard let data = try? JSONEncoder().encode(fields) else { return false }
-        var item = query(site)
-        item[kSecValueData as String] = data
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
-        let ok = SecItemAdd(item as CFDictionary, nil) == errSecSuccess
-        UserDefaults.standard.set(ok, forKey: "login.\(site)")
-        UserDefaults.standard.set(ok, forKey: "login.open.\(site)")
-        return ok
-    }
-
-    /// Blocks while the system asks for Face ID, so it runs off the main thread.
-    static func load(_ site: String) async -> [String]? {
-        let fields: [String]? = await Task.detached {
-            let context = LAContext()
-            context.localizedReason = "StrawMB"
-            var q = query(site)
-            q[kSecReturnData as String] = true
-            q[kSecUseAuthenticationContext as String] = context
-            var out: CFTypeRef?
-            guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-            return try? JSONDecoder().decode([String].self, from: data)
-        }.value
-        // Saved by an earlier version with Face ID on the item: that asks once more, then never.
-        if let fields, !UserDefaults.standard.bool(forKey: "login.open.\(site)") { _ = save(fields, site: site) }
+    /// Moves a login out of the keychain. One that would need Face ID is left to be typed again.
+    private static func moveFromKeychain(_ site: String) -> [String]? {
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        var query = keychainQuery(site)
+        query[kSecReturnData as String] = true
+        query[kSecUseAuthenticationContext as String] = context
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data,
+              let fields = try? JSONDecoder().decode([String].self, from: data), save(fields, site: site) else { return nil }
+        SecItemDelete(keychainQuery(site) as CFDictionary)
         return fields
-    }
-
-    static func delete(_ site: String) {
-        SecItemDelete(query(site) as CFDictionary)
-        UserDefaults.standard.removeObject(forKey: "login.\(site)")
-    }
-
-    static func deleteAll() {
-        SecItemDelete([kSecClass as String: kSecClassGenericPassword,
-                       kSecAttrService as String: service] as CFDictionary)
     }
 }
 
@@ -81,7 +109,7 @@ struct LoginForm: View {
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
                 } footer: {
-                    Text(T("只存在這支手機的鑰匙圈，會自動填入、不再要求 Face ID。驗證碼每次仍由您輸入。"))
+                    Text(T("只存在這支手機的 App 內，不進備份與同步。驗證仍由您完成。"))
                 }
                 if LoginVault.has(site) {
                     Button(T("刪除已儲存的帳密"), role: .destructive) {
@@ -98,7 +126,7 @@ struct LoginForm: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(T("儲存")) {
                         if LoginVault.save(values, site: site) { dismiss() }
-                        else { message = T("儲存失敗：請先在系統設定開啟螢幕鎖密碼") }
+                        else { message = T("儲存失敗") }
                     }
                     .disabled(values.contains { $0.isEmpty })
                 }

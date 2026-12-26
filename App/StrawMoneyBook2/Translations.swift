@@ -1113,4 +1113,9 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 正在連線…|Connecting…|接続中…
 自動登入與同步設定|Sign-in and sync settings|ログインと同期の設定
 帳號密碼|Saved logins|ログイン情報
+只存在這支手機的 App 內，不進備份與同步。驗證仍由您完成。|Kept inside the app on this phone, not in backups or sync. You still complete the verification.|この端末のアプリ内にのみ保存し、バックアップや同期には含みません。認証はご自身で行います。
+帳密已填好，請完成驗證後按登入。|Login filled in. Complete the check, then press sign in.|入力しました。認証を完了してログインしてください。
+請勾選下方的驗證|Tick the box below|下のチェックボックスを押してください
+找不到登入頁或明細頁。可按「重新連線」，或在右上角顯示網頁查看。|Neither the sign-in nor the inquiry page was found. Reconnect, or show the page from the top right.|ログイン画面も照会画面も見つかりません。再接続するか、右上からページを表示してください。
+無法連線：{0}|Cannot connect: {0}|接続できません：{0}
 """#

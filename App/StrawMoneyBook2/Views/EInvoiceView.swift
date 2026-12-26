@@ -57,7 +57,7 @@ struct EInvoiceView: View {
                 } label: { Image(systemName: "ellipsis.circle") }
             }
         }
-        .sheet(isPresented: $settingLogin, onDismiss: { portal.fillAgain() }) {
+        .sheet(isPresented: $settingLogin, onDismiss: { portal.restartIfChanged() }) {
             LoginForm(site: InvoicePortal.site, fields: [(T("手機號碼"), false), (T("驗證碼（載具密碼）"), true)])
         }
         .sheet(isPresented: $choosing, onDismiss: {
@@ -78,6 +78,7 @@ struct EInvoiceView: View {
             }
         }
         .sheet(isPresented: $showingRules) { NavigationView { AutomationView() }.navigationViewStyle(.stack) }
+        .onAppear { portal.restartIfChanged() }
         .onChange(of: portal.invoices) { portal.autoImport($0, into: bookStore) }
         .task {
             await Consent.upload()
@@ -125,7 +126,13 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     private var month = 0
     private var clicks = 0
 
-    func fillAgain() { filled = false }
+    var seen = BankPortal.settings
+
+    func restartIfChanged() {
+        guard seen != BankPortal.settings else { return }
+        seen = BankPortal.settings
+        reload()
+    }
 
     func reload() {
         (filled, queried, finished, clicks, month, captcha) = (false, false, false, 0, 0, nil)
@@ -142,7 +149,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
             (queried, clicks, month, finished) = (false, 0, 0, false)
             if !filled, Automation.login, LoginVault.has(Self.site) {
                 filled = true
-                if let fields = await LoginVault.load(Self.site), fields.count == 2 {
+                if let fields = LoginVault.load(Self.site), fields.count == 2 {
                     _ = await run(Self.fillScript + "(" + jsLiteral(fields) + ")")
                     status = T("帳密已填好，請輸入驗證碼並按登入。")
                 }

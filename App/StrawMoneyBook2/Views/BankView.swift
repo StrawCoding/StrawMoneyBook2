@@ -111,15 +111,31 @@ private struct BankPortalView: View {
     var body: some View {
         VStack(spacing: 0) {
             if !hidden { Text(portal.status).font(.footnote).foregroundColor(.secondary).padding(8) }
+            let checking = hidden && portal.verifying
+            if checking {
+                Spacer()
+                Text(T("請勾選下方的驗證")).font(.headline).padding(.bottom, 8)
+            }
             ZStack {
                 // Kept on screen underneath so that its scripts keep running.
-                BankWebView(portal: portal).accessibilityHidden(hidden)
-                if hidden {
-                    PortalCover(status: portal.status, captcha: portal.captcha, finished: portal.finished,
+                BankWebView(portal: portal)
+                    .frame(height: checking ? 90 : nil)
+                    .accessibilityHidden(hidden && !checking)
+                if hidden && !checking {
+                    PortalCover(status: portal.status, captcha: nil, finished: portal.finished,
                                 hasLogin: Automation.login && LoginVault.has(BankPortal.site),
-                                submit: { portal.submit($0) }, setUpLogin: { settingLogin = true },
+                                submit: { _ in }, setUpLogin: { settingLogin = true },
                                 reload: { portal.reload() })
                 }
+            }
+            if checking {
+                Button(T("登入並同步")) { portal.submit() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!portal.verified)
+                    .padding(.top, 12)
+                Button(T("重新連線")) { portal.reload() }.font(.footnote).padding(8)
+                Spacer()
+                NavigationLink { AutomationView() } label: { FALabel(T("自動登入與同步設定"), "fa-gear") }.padding()
             }
             if !hidden { Button(T("擷取本頁明細")) { portal.scrapeByHand() }.padding(12) }
         }
@@ -135,9 +151,10 @@ private struct BankPortalView: View {
                 }
             } label: { Image(systemName: "ellipsis.circle") }
         }
-        .sheet(isPresented: $settingLogin, onDismiss: { portal.fillAgain() }) {
+        .sheet(isPresented: $settingLogin, onDismiss: { portal.restartIfChanged() }) {
             LoginForm(site: BankPortal.site, fields: [(T("身分證字號"), true), (T("使用者代號"), false), (T("網路密碼"), true)])
         }
+        .onAppear { portal.restartIfChanged() }
         .onChange(of: portal.finished) { if $0 { onFinished?() } }
         .sheet(item: $portal.preview) { BankImportForm(preview: $0) }
         .sheet(isPresented: $portal.needsMapping) { BankMappingForm(portal: portal) }
@@ -294,7 +311,19 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var status = T("正在連線…")
     @Published var preview: Preview?
     @Published var needsMapping = false
-    @Published private(set) var captcha: UIImage?
+    @Published private(set) var verifying = false
+    @Published private(set) var verified = false
+    private var idle = 0
+    var seen = BankPortal.settings
+
+    static var settings: String { "\(LoginVault.revision)-\(Automation.login)-\(Automation.sync)" }
+
+    /// Starts over when the saved login or the switches changed while another screen was up.
+    func restartIfChanged() {
+        guard seen != Self.settings else { return }
+        seen = Self.settings
+        reload()
+    }
     @Published private(set) var finished = false
     @Published private(set) var bankAccounts: [BankAccount] = []
 
@@ -332,7 +361,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func fillAgain() { filled = false }
 
     func reload() {
-        (queried, done, clicks, added, filled, finished, captcha) = (nil, [], 0, 0, false, false, nil)
+        (queried, done, clicks, added, filled, finished, verifying, idle) = (nil, [], 0, 0, false, false, false, 0)
         status = T("正在連線…")
         view.load(URLRequest(url: Self.login))
     }
@@ -354,14 +383,17 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         switch step["state"] as? String {
         case "login":
             (done, added, clicks, finished) = ([], 0, 0, false)
+            idle = 0
             await fill()
-            captcha = filled && LoginVault.has(Self.site) ? await view.captchaImage("#code_Cap") : nil
+            let check = await run(Self.verifyScript) as? String ?? "none"
+            verifying = filled
+            verified = check != "wait"
         case "clicked":
-            captcha = nil
+            verifying = false
             clicks += 1
             status = T("正在開啟帳務查詢…")
         case "form":
-            captcha = nil
+            (verifying, idle) = (false, 0)
             guard syncing else {
                 status = T("自動同步已關閉：查詢後按「擷取本頁明細」。")
                 break
@@ -378,25 +410,41 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             waited = 0
             status = T("查詢中…")
         default:
-            break
+            verifying = false
+            idle += 1
+            if idle == 20 && !finished {
+                let inputs = await run("Array.from(document.querySelectorAll('input:not([type=hidden])')).map(function(e){return e.name}).join(',')")
+                AppLog.shared.write("華南停在未知頁面：\(view.url?.path ?? "") 欄位=\(inputs as? String ?? "")")
+                status = T("找不到登入頁或明細頁。可按「重新連線」，或在右上角顯示網頁查看。")
+            }
         }
     }
 
-    /// The captcha the user typed, then the page's own login button.
-    func submit(_ code: String) {
-        captcha = nil
-        let script = """
-        (function visit(win, code) {
-          try {
-            var el = win.document.querySelector('#TrxCaptchaKey, input[name="TrxCaptchaKey"]');
-            if (el) { el.value = code; if (typeof win.doSubmit === 'function') win.doSubmit(); return true; }
-            for (var i = 0; i < win.frames.length; i++) if (visit(win.frames[i], code)) return true;
-          } catch (e) {}
-          return false;
-        })(window,
-        """
-        view.evaluateJavaScript(script + " " + jsLiteral(code) + ");")
+    /// The page's own login button, pressed by the user from the app's screen.
+    func submit() {
+        verifying = false
+        view.evaluateJavaScript("if (typeof doSubmit === 'function') doSubmit();")
     }
+
+    /// Leaves only the "are you human" box of the login page on screen; the user ticks it.
+    private static let verifyScript = """
+    (function(){
+      var box = document.querySelector('.turnstile-region');
+      if (!box) return 'none';
+      if (!document.getElementById('smb-only')) {
+        var style = document.createElement('style');
+        style.id = 'smb-only';
+        style.textContent = 'html,body{overflow:hidden!important;background:#fff!important}body *{visibility:hidden!important}'
+          + '.turnstile-region,.turnstile-region *{visibility:visible!important}'
+          + '.turnstile-region{position:fixed!important;left:0;top:0;z-index:2147483647;transform-origin:0 0;'
+          + 'transform:scale(' + (window.innerWidth / 320) + ')}';
+        document.head.appendChild(style);
+        window.scrollTo(0, 0);
+      }
+      var token = document.querySelector('[name="verifyResponse"]');
+      return token && token.value ? 'ok' : 'wait';
+    })();
+    """
 
     private func fill() async {
         guard !filled, Automation.login, LoginVault.has(Self.site) else {
@@ -404,10 +452,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             return
         }
         filled = true   // once per page visit, so a cancelled Face ID is not asked again and again
-        guard let fields = await LoginVault.load(Self.site), fields.count == 3,
+        guard let fields = LoginVault.load(Self.site), fields.count == 3,
               let host = view.url?.host, Self.isBank(host) else { return }
         _ = await run(Self.fillScript + "(" + jsLiteral(fields) + ")")
-        status = T("帳密已填好，請輸入驗證碼並按登入。")
+        status = T("帳密已填好，請完成驗證後按登入。")
     }
 
     private func readResult(_ account: String) async {
@@ -501,8 +549,6 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
       set('#USERID, input[name="USERID"]', f[0]);
       set('#NICKNAME, input[name="NICKNAME"]', f[1]);
       set('#password, input[name="PASSWORD"]', f[2]);
-      var c = document.querySelector('#TrxCaptchaKey, input[name="TrxCaptchaKey"]');
-      if (c) c.focus();
       return true;
     })
     """
@@ -512,7 +558,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     (function(cfg){
       var docs = [];
       (function visit(win) { try { docs.push([win.document, win]); for (var i = 0; i < win.frames.length; i++) visit(win.frames[i]); } catch (e) {} })(window);
-      if (docs.some(function(d){ return d[0].querySelector('#TrxCaptchaKey, input[name="TrxCaptchaKey"]'); })) return {state: 'login'};
+      if (docs.some(function(d){ return d[0].querySelector('#USERIDTEXT, input[name="USERIDTEXT"]'); })) return {state: 'login'};
       for (var i = 0; i < docs.length; i++) {
         var doc = docs[i][0], win = docs[i][1];
         var acct = doc.querySelector('#acct1, select[name="acct1"]');
@@ -558,6 +604,13 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { filled = false }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        // -999: replaced by another navigation.
+        guard (error as NSError).code != NSURLErrorCancelled else { return }
+        status = T("無法連線：\(error.localizedDescription)")
+        AppLog.shared.write("華南連線失敗：\(error.localizedDescription)")
+    }
 
     /// Links that open a new window stay in this one.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
