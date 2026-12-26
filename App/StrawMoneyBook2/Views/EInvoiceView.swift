@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import StrawCore
+import StrawOCR
 
 /// 電子發票：在 App 內登入財政部平台查詢載具發票，勾選後記成支出。
 /// Everything happens in Apple's WebKit on this device; StrawMB never sees or stores the password.
@@ -267,13 +268,13 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     static func markSynced() { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastKey) }
 
     func submit(_ code: String) {
-        captcha = nil
         view?.evaluateJavaScript("""
         (function(code){ var el = document.querySelector('#captcha'), b = document.querySelector('#submitBtn');
           if (!el || !b) return;
-          el.value = code; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true}));
+          el.value = imageToText(captcha); el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true}));
           b.click(); })(
         """ + jsLiteral(code) + ");")
+        captcha = nil
     }
 
     /// First and last ROC day of each month to query. Without a date set by the user it starts two
