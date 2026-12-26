@@ -268,12 +268,17 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     static func markSynced() { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastKey) }
 
     func submit(_ code: String) {
+        if code.isEmpty { 
+          let botcode = imageToText(captcha)
+        }else{
+          let botcode = code
+        }
         view?.evaluateJavaScript("""
-        (function(code){ var el = document.querySelector('#captcha'), b = document.querySelector('#submitBtn');
+        (function(botcode){ var el = document.querySelector('#captcha'), b = document.querySelector('#submitBtn');
           if (!el || !b) return;
-          el.value = imageToText(captcha); el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true}));
+          el.value = botcode; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true}));
           b.click(); })(
-        """ + jsLiteral(code) + ");")
+        """ + jsLiteral(botcode) + ");")
         captcha = nil
     }
 
