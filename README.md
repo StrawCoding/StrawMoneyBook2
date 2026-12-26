@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./App/StrawMoneyBook2/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="StrawMoneyBook2 logo" width="220">
+  <img src="./assets/logo.png" alt="StrawMoneyBook2 logo" width="220">
 </p>
 
 # StrawMoneyBook2
