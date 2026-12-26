@@ -122,10 +122,12 @@ enum AutoSync {
     enum Source: String { case bank, invoice }
 
     private static let dayKey = "auto.lastDay"
+    /// Temporarily off: nothing is loaded from the bank or e-invoice site when the app opens.
+    static let onLaunch = false
 
     /// The sources to run now; at most once a day.
     static func due(member: Bool) -> [Source] {
-        guard member, Automation.login, Automation.sync, Consent.record != nil else { return [] }
+        guard onLaunch, member, Automation.login, Automation.sync, Consent.record != nil else { return [] }
         let today = String(LedgerBook.batchStamp().prefix(10))
         guard UserDefaults.standard.string(forKey: dayKey) != today else { return [] }
         var sources: [Source] = []

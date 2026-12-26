@@ -129,9 +129,13 @@ struct TransactionCard: View {
                         .font(.caption).foregroundColor(theme.muted).lineLimit(1)
                 }
                 Spacer()
-                Text(store.money(tx.amountMinor, accountId: tx.accountId, signed: !transfer))
-                    .foregroundColor(transfer ? theme.muted : (tx.amountMinor < 0 ? theme.danger : theme.ok))
-                    .monospacedDigit()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(store.money(tx.amountMinor, accountId: tx.accountId, signed: !transfer))
+                        .foregroundColor(transfer ? theme.muted : (tx.amountMinor < 0 ? theme.danger : theme.ok))
+                        .monospacedDigit()
+                    Text(store.accountLabel(of: tx))
+                        .font(.caption).foregroundColor(theme.muted).lineLimit(1)
+                }
             }
         }
     }

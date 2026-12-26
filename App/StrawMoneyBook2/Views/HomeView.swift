@@ -199,9 +199,6 @@ struct HomeView: View {
     private func row(_ tx: StrawCore.Transaction) -> some View {
         let isTransfer = tx.kind == .transfer
         let title = store.title(of: tx)
-        let account = isTransfer
-            ? "\(store.name(ofAccount: tx.accountId)) → \(store.name(ofAccount: tx.peerAccountId ?? ""))"
-            : store.name(ofAccount: tx.accountId)
         return HStack(spacing: 12) {
             CategoryIcon(icon: isTransfer ? "arrow.left.arrow.right" : store.icon(ofCategory: tx.categoryId))
                 .foregroundColor(theme.primary)
@@ -209,13 +206,17 @@ struct HomeView: View {
                 .background(Circle().fill(theme.primary.opacity(0.14)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).foregroundColor(theme.text)
-                Text([tx.time, tx.note.isEmpty ? account : tx.note].compactMap { $0 }.joined(separator: "  "))
+                Text([tx.time, tx.note.isEmpty ? nil : tx.note].compactMap { $0 }.joined(separator: "  "))
                     .font(.caption).foregroundColor(theme.muted).lineLimit(1)
             }
             Spacer()
-            Text(store.money(tx.amountMinor, accountId: tx.accountId, signed: !isTransfer))
-                .foregroundColor(isTransfer ? theme.muted : (tx.amountMinor < 0 ? theme.danger : theme.ok))
-                .monospacedDigit()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(store.money(tx.amountMinor, accountId: tx.accountId, signed: !isTransfer))
+                    .foregroundColor(isTransfer ? theme.muted : (tx.amountMinor < 0 ? theme.danger : theme.ok))
+                    .monospacedDigit()
+                Text(store.accountLabel(of: tx))
+                    .font(.caption).foregroundColor(theme.muted).lineLimit(1)
+            }
         }
         .contentShape(Rectangle())
     }

@@ -491,6 +491,12 @@ final class BookStore: ObservableObject {
         id.hasPrefix(addonSharePrefix) ? "fa-receipt" : book.categories.first { $0.id == id }?.icon ?? "tag.fill"
     }
     func name(ofAccount id: String) -> String { book.accounts.first { $0.id == id }?.name ?? "" }
+    /// The account under a transaction's amount; both sides for a transfer.
+    func accountLabel(of tx: StrawCore.Transaction) -> String {
+        tx.kind == .transfer
+            ? "\(name(ofAccount: tx.accountId)) → \(name(ofAccount: tx.peerAccountId ?? ""))"
+            : name(ofAccount: tx.accountId)
+    }
 }
 
 /// Kept outside the @MainActor class so it can serve as a default argument.
