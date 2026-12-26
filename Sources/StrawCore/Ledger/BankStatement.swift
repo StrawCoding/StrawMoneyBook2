@@ -148,29 +148,23 @@ extension LedgerBook {
     /// Books the new rows as income or expense, categorised by the import rules. Returns how many were added.
     @discardableResult
     public mutating func importBankRows(_ rows: [BankRow], ledgerId: String, accountId: String,
-                                        batch: String = LedgerBook.batchStamp(), learn: Bool = true) throws -> Int {
+                                        batch: String = LedgerBook.batchStamp(), learn: Bool = true,
+                                        choices: [String: ImportChoice] = [:], skip: Set<String> = []) throws -> Int {
         guard let account = accounts.first(where: { $0.id == accountId && $0.ledgerId == ledgerId }) else {
             throw LedgerBookError.notFound("帳戶")
         }
         guard account.currencyCode == Self.baseCurrency else { throw StrawCoreError("銀行明細只能匯入台幣帳戶") }
         let fresh = newBankRows(rows, accountId: accountId)
         let before = transactions.count
-        // Trained once, before this batch adds its own guesses to the book.
-        let out = learn ? categoryModel(ledgerId: ledgerId, kind: .expense) : nil
-        let into = learn ? categoryModel(ledgerId: ledgerId, kind: .income) : nil
-        let claimed = learn ? reimbursableModel(ledgerId: ledgerId) : nil
-        for row in fresh {
-            let spent = row.amountMinor < 0
-            let category = importCategory(ledgerId: ledgerId, kind: spent ? .expense : .income,
-                                          amountMinor: row.amountMinor, text: row.summary,
-                                          dayKey: row.dayKey, time: row.time, accountId: accountId,
-                                          model: spent ? out : into) ?? ""
+        // Guessed once, before this batch adds its own entries to the book.
+        let guessed = bankChoices(fresh, ledgerId: ledgerId, accountId: accountId, learn: learn)
+        // Skipped here rather than before, so that duplicates are still matched against every row.
+        for row in fresh where !skip.contains(row.id) {
+            let choice = choices[row.id] ?? guessed[row.id] ?? ImportChoice(categoryId: "", reimbursable: false)
             var entry = Transaction(id: "\(row.id)-\(accountId)", ledgerId: ledgerId, accountId: accountId,
-                               categoryId: category, kind: spent ? .expense : .income, amountMinor: row.amountMinor,
-                               dayKey: row.dayKey, note: row.summary, time: row.time)
-            if spent, claimed?.saysReimbursable(CategoryModel.Entry(
-                text: row.summary, amountMinor: row.amountMinor, dayKey: row.dayKey, time: row.time,
-                accountId: accountId, categoryId: category)) == true { entry.isReimbursable = true }
+                                    categoryId: choice.categoryId, kind: row.amountMinor < 0 ? .expense : .income,
+                                    amountMinor: row.amountMinor, dayKey: row.dayKey, note: row.summary, time: row.time)
+            if choice.reimbursable && row.amountMinor < 0 { entry.isReimbursable = true }
             append(entry)
         }
         logImports(after: before, batch: batch)

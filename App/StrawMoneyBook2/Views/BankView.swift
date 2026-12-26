@@ -200,47 +200,68 @@ private struct BankImportForm: View {
 
     @EnvironmentObject private var store: BookStore
     @State private var accountId = ""
+    @State private var suggested: [String: ImportChoice] = [:]
+    @State private var edited: [String: ImportChoice] = [:]
+    @State private var skipped: Set<String> = []
 
     var body: some View {
-        SheetForm(title: T("匯入明細"), save: {
+        SheetForm(title: T("確認匯入明細"), save: {
             guard !accountId.isEmpty else { return T("請選擇帳戶") }
             let ledgerId = store.activeLedgerId
             let result = store.formResult(store.run {
-                _ = try $0.importBankRows(preview.rows, ledgerId: ledgerId, accountId: accountId, learn: Automation.learn)
+                _ = try $0.importBankRows(preview.rows, ledgerId: ledgerId, accountId: accountId, learn: Automation.learn,
+                                          choices: suggested.merging(edited) { $1 }, skip: skipped)
             })
             if result == nil, let bank = preview.bankAccount { BankPortal.synced(bank) }
             return result
         }) {
             AccountPicker(title: T("帳戶"), selection: $accountId)
             let fresh = Set(store.book.newBankRows(preview.rows, accountId: accountId).map(\.id))
-            let ledgerId = store.activeLedgerId
-            let spending = Automation.learn ? store.book.categoryModel(ledgerId: ledgerId, kind: .expense) : nil
-            let earning = Automation.learn ? store.book.categoryModel(ledgerId: ledgerId, kind: .income) : nil
             Section {
-                ForEach(preview.rows) { row in
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text(row.summary)
-                            Text(fresh.contains(row.id) ? "\(row.dayKey) \(category(row, row.amountMinor < 0 ? spending : earning))" : T("\(row.dayKey) · 已有紀錄"))
-                                .font(.caption).foregroundColor(.secondary)
+                Text(T("將新增 \(fresh.subtracting(skipped).count) 筆"))
+            }
+            ForEach(preview.rows) { row in
+                let new = fresh.contains(row.id)
+                Section {
+                    Button {
+                        if skipped.contains(row.id) { skipped.remove(row.id) } else { skipped.insert(row.id) }
+                    } label: {
+                        HStack {
+                            Image(systemName: !new ? "checkmark.seal" : skipped.contains(row.id) ? "circle" : "checkmark.circle.fill")
+                            VStack(alignment: .leading) {
+                                Text(row.summary).foregroundColor(.primary)
+                                Text(new ? row.dayKey : T("\(row.dayKey) · 已有紀錄"))
+                                    .font(.caption).foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Text(MoneyFormat.text(row.amountMinor, signed: true)).foregroundColor(.primary).monospacedDigit()
                         }
-                        Spacer()
-                        Text(MoneyFormat.text(row.amountMinor, signed: true)).monospacedDigit()
                     }
-                    .opacity(fresh.contains(row.id) ? 1 : 0.4)
+                    .disabled(!new)
+                    if new && !skipped.contains(row.id) {
+                        let income = row.amountMinor >= 0
+                        ChoiceRows(categories: store.categories(kind: income ? .income : .expense), income: income,
+                                   choice: binding(row.id))
+                    }
                 }
-            } header: {
-                Text(T("將新增 \(fresh.count) 筆"))
+                .opacity(new ? 1 : 0.4)
             }
         }
-        .onAppear { if accountId.isEmpty { accountId = preview.accountId } }
+        .onAppear {
+            if accountId.isEmpty { accountId = preview.accountId }
+            suggest()
+        }
+        .onChange(of: accountId) { _ in suggest() }
     }
 
-    private func category(_ row: BankRow, _ model: CategoryModel?) -> String {
-        let id = store.book.importCategory(ledgerId: store.activeLedgerId, kind: row.amountMinor < 0 ? .expense : .income,
-                                           amountMinor: row.amountMinor, text: row.summary,
-                                           dayKey: row.dayKey, time: row.time, model: model)
-        return store.book.categories.first { $0.id == id }?.name ?? T("未分類")
+    private func suggest() {
+        suggested = store.book.bankChoices(preview.rows, ledgerId: store.activeLedgerId, accountId: accountId,
+                                           learn: Automation.learn)
+    }
+
+    private func binding(_ id: String) -> Binding<ImportChoice> {
+        Binding(get: { edited[id] ?? suggested[id] ?? ImportChoice(categoryId: "", reimbursable: false) },
+                set: { edited[id] = $0 })
     }
 }
 

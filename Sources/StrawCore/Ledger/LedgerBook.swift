@@ -393,11 +393,13 @@ public struct LedgerBook: Codable, Equatable {
         categoryId: String = "",
         amountMajor: Double,
         dayKey: String,
-        extras: TransactionExtras = TransactionExtras()
+        extras: TransactionExtras = TransactionExtras(),
+        allowNoCategory: Bool = false
     ) throws -> Transaction {
         let tx = try makeTransaction(
             id: id, ledgerId: ledgerId, kind: kind, accountId: accountId, peerAccountId: peerAccountId,
-            categoryId: categoryId, amountMajor: amountMajor, dayKey: dayKey, extras: extras)
+            categoryId: categoryId, amountMajor: amountMajor, dayKey: dayKey, extras: extras,
+            allowNoCategory: allowNoCategory)
         try requireUnmanaged(id)
         if let index = transactions.firstIndex(where: { $0.id == id }) {
             guard transactions[index].ledgerId == ledgerId else { throw LedgerBookError.wrongLedger("交易") }
@@ -410,7 +412,7 @@ public struct LedgerBook: Codable, Equatable {
 
     private func makeTransaction(
         id: String, ledgerId: String, kind: TransactionKind, accountId: String, peerAccountId: String?,
-        categoryId: String, amountMajor: Double, dayKey: String, extras: TransactionExtras
+        categoryId: String, amountMajor: Double, dayKey: String, extras: TransactionExtras, allowNoCategory: Bool = false
     ) throws -> Transaction {
         try requireLedger(ledgerId)
         _ = try requireAccount(accountId, ledgerId: ledgerId)
@@ -425,7 +427,8 @@ public struct LedgerBook: Codable, Equatable {
             _ = try requireAccount(destination, ledgerId: ledgerId)
             guard destination != accountId else { throw LedgerBookError.sameAccount }
             peer = destination
-        } else {
+        } else if !(allowNoCategory && categoryId.isEmpty) {
+            // Imports may leave an entry uncategorised; a category that is given still has to fit.
             let category = try requireCategory(categoryId, ledgerId: ledgerId)
             guard category.kind.rawValue == kind.rawValue else {
                 throw LedgerBookError.kindMismatch(category: category.kind, transaction: kind)

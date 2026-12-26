@@ -1150,4 +1150,7 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 已停止分享|Sharing stopped|共有を停止しました
 這個帳本沒有分享|This ledger is not shared|この帳簿は共有されていません
 停止分享失敗：{0}|Could not stop sharing: {0}|共有の停止に失敗しました：{0}
+確認匯入明細|Confirm transactions|明細の取り込み確認
+確認匯入發票|Confirm invoices|インボイスの取り込み確認
+判斷不出時的分類|Category when unsure|判定できない場合のカテゴリ
 """#

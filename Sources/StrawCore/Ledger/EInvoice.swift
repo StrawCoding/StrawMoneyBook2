@@ -81,24 +81,22 @@ extension LedgerBook {
     public mutating func importInvoices(_ invoices: [EInvoice], ledgerId: String, accountId: String,
                                         categoryId: String,
                                         batch: String = LedgerBook.batchStamp(),
-                                        learn: Bool = true) throws -> (imported: Int, skipped: Int) {
+                                        learn: Bool = true,
+                                        choices: [String: ImportChoice] = [:]) throws -> (imported: Int, skipped: Int) {
         var copy = self
         var imported = 0, skipped = 0
-        let model = learn ? categoryModel(ledgerId: ledgerId, kind: .expense) : nil
-        let claimed = learn ? reimbursableModel(ledgerId: ledgerId) : nil
+        let guessed = invoiceChoices(invoices, ledgerId: ledgerId, accountId: accountId, fallback: categoryId,
+                                     learn: learn)
         for invoice in invoices {
             let id = "einvoice-\(invoice.number)"
             if copy.hasInvoice(invoice.number) { skipped += 1; continue }
-            let category = copy.importCategory(
-                ledgerId: ledgerId, kind: .expense, amountMinor: MinorAmount(invoice.amount) * 100,
-                text: invoice.merchant, dayKey: invoice.dayKey, time: nil, accountId: accountId, model: model) ?? categoryId
-            let claim = claimed?.saysReimbursable(CategoryModel.Entry(
-                text: invoice.merchant, amountMinor: MinorAmount(invoice.amount) * 100, dayKey: invoice.dayKey,
-                accountId: accountId, categoryId: category)) == true
+            let choice = choices[invoice.number] ?? guessed[invoice.number]
+                ?? ImportChoice(categoryId: categoryId, reimbursable: false)
             _ = try copy.saveTransaction(id: id, ledgerId: ledgerId, kind: .expense, accountId: accountId,
-                                         categoryId: category,
+                                         categoryId: choice.categoryId,
                                          amountMajor: Double(invoice.amount),
-                                         dayKey: invoice.dayKey, extras: TransactionExtras(note: invoice.merchant, isReimbursable: claim))
+                                         dayKey: invoice.dayKey, extras: TransactionExtras(note: invoice.merchant, isReimbursable: choice.reimbursable),
+                                         allowNoCategory: true)
             copy.importedInvoices = (copy.importedInvoices ?? []) + [invoice.number]
             imported += 1
         }

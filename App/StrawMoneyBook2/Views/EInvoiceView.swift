@@ -400,16 +400,18 @@ struct InvoiceImportForm: View {
     @State private var picked: Set<String> = []
     @State private var accountId = ""
     @State private var categoryId = ""
+    @State private var suggested: [String: ImportChoice] = [:]
+    @State private var edited: [String: ImportChoice] = [:]
     @State private var loaded = false
 
     var body: some View {
-        SheetForm(title: T("匯入發票"), save: {
+        SheetForm(title: T("確認匯入發票"), save: {
             guard !picked.isEmpty else { return T("請選擇發票") }
             let chosen = invoices.filter { picked.contains($0.number) }
             let ledgerId = store.activeLedgerId
             let result = store.formResult(store.run {
                 _ = try $0.importInvoices(chosen, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId,
-                                          learn: Automation.learn)
+                                          learn: Automation.learn, choices: suggested.merging(edited) { $1 })
             })
             if result == nil {
                 UserDefaults.standard.set(accountId, forKey: "einvoice.account")
@@ -418,30 +420,53 @@ struct InvoiceImportForm: View {
             return result
         }) {
             AccountPicker(title: T("帳戶"), selection: $accountId)
-            GroupedPicker(title: T("分類"), selection: $categoryId, groups: categoryGroups(store.categories(kind: .expense)))
+            GroupedPicker(title: T("判斷不出時的分類"), selection: $categoryId,
+                          groups: categoryGroups(store.categories(kind: .expense)), emptyLabel: T("未分類"))
             ForEach(invoices) { invoice in
                 let done = store.book.hasInvoice(invoice.number)
-                Button {
-                    if picked.contains(invoice.number) { picked.remove(invoice.number) } else { picked.insert(invoice.number) }
-                } label: {
-                    HStack {
-                        Image(systemName: done ? "checkmark.seal" : picked.contains(invoice.number) ? "checkmark.circle.fill" : "circle")
-                        VStack(alignment: .leading) {
-                            Text(invoice.merchant.isEmpty ? invoice.number : invoice.merchant).foregroundColor(.primary)
-                            Text(done ? T("\(invoice.dayKey) · 已匯入") : invoice.dayKey)
-                                .font(.caption).foregroundColor(.secondary)
+                Section {
+                    Button {
+                        if picked.contains(invoice.number) { picked.remove(invoice.number) } else { picked.insert(invoice.number) }
+                    } label: {
+                        HStack {
+                            Image(systemName: done ? "checkmark.seal" : picked.contains(invoice.number) ? "checkmark.circle.fill" : "circle")
+                            VStack(alignment: .leading) {
+                                Text(invoice.merchant.isEmpty ? invoice.number : invoice.merchant).foregroundColor(.primary)
+                                Text(done ? T("\(invoice.dayKey) · 已匯入") : invoice.dayKey)
+                                    .font(.caption).foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Text("\(invoice.amount)").foregroundColor(.primary).monospacedDigit()
                         }
-                        Spacer()
-                        Text("\(invoice.amount)").foregroundColor(.primary).monospacedDigit()
+                    }
+                    .disabled(done)
+                    if !done && picked.contains(invoice.number) {
+                        ChoiceRows(categories: store.categories(kind: .expense), income: false,
+                                   choice: binding(invoice.number))
                     }
                 }
-                .disabled(done)
             }
         }
         .onAppear {
             guard !loaded else { return }
             loaded = true
             picked = Set(invoices.map(\.number).filter { !store.book.hasInvoice($0) })
+            let defaults = UserDefaults.standard
+            accountId = defaults.string(forKey: "einvoice.account") ?? accountId
+            categoryId = defaults.string(forKey: "einvoice.category") ?? categoryId
+            suggest()
         }
+        .onChange(of: accountId) { _ in suggest() }
+        .onChange(of: categoryId) { _ in suggest() }
+    }
+
+    private func suggest() {
+        suggested = store.book.invoiceChoices(invoices, ledgerId: store.activeLedgerId, accountId: accountId,
+                                              fallback: categoryId, learn: Automation.learn)
+    }
+
+    private func binding(_ number: String) -> Binding<ImportChoice> {
+        Binding(get: { edited[number] ?? suggested[number] ?? ImportChoice(categoryId: categoryId, reimbursable: false) },
+                set: { edited[number] = $0 })
     }
 }

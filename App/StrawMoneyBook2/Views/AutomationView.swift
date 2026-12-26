@@ -7,7 +7,7 @@ enum Automation {
     static var learn: Bool { UserDefaults.standard.object(forKey: learnKey) as? Bool ?? true }
     static var login: Bool { UserDefaults.standard.object(forKey: loginKey) as? Bool ?? true }
     static var sync: Bool { UserDefaults.standard.object(forKey: syncKey) as? Bool ?? true }
-    static var write: Bool { UserDefaults.standard.object(forKey: writeKey) as? Bool ?? true }
+    static var write: Bool { UserDefaults.standard.object(forKey: writeKey) as? Bool ?? false }
 }
 
 /// Asked once, the first time bank sync or e-invoice is opened.
@@ -36,7 +36,7 @@ struct AutomationView: View {
     @EnvironmentObject private var store: BookStore
     @AppStorage(Automation.loginKey) private var login = true
     @AppStorage(Automation.syncKey) private var sync = true
-    @AppStorage(Automation.writeKey) private var write = true
+    @AppStorage(Automation.writeKey) private var write = false
     @AppStorage(Automation.learnKey) private var learn = true
     @EnvironmentObject private var membership: Membership
     @State private var editing: Editing?
@@ -119,6 +119,19 @@ struct AutomationView: View {
             Text(category).foregroundColor(.primary)
             Text(parts.isEmpty ? T("所有明細") : parts.joined(separator: " · ")).font(.caption).foregroundColor(.secondary)
         }
+    }
+}
+
+/// The guessed category and claim mark of one line in a confirmation list, both changeable.
+struct ChoiceRows: View {
+    let categories: [LedgerCategory]
+    let income: Bool
+    @Binding var choice: ImportChoice
+
+    var body: some View {
+        GroupedPicker(title: T("分類"), selection: $choice.categoryId, groups: categoryGroups(categories),
+                      emptyLabel: T("未分類"))
+        if !income { Toggle(T("可報銷"), isOn: $choice.reimbursable) }
     }
 }
 
