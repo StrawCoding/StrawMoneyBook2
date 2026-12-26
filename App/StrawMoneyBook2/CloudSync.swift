@@ -64,10 +64,13 @@ final class CloudSync: ObservableObject {
     }
 
     /// Pulls, merges and pushes every enabled ledger. `discover` also looks for ledgers from other devices or people.
-    func sync(discover: Bool = false) async {
+    func sync(discover requested: Bool = false) async {
+        // A shared ledger accepted before buying still has to be found.
+        let discover = requested || UserDefaults.standard.bool(forKey: "cloud.pendingDiscover")
         // An empty book must never be read as "every ledger was deleted".
         guard let store, store.membership.isMember, store.loadFailure == nil, !store.needsSetup else { return }
         guard discover || anyEnabled else { return }
+        UserDefaults.standard.set(false, forKey: "cloud.pendingDiscover")
         if busy { again = true; return }
         busy = true
         message = nil
@@ -207,6 +210,7 @@ final class CloudSync: ObservableObject {
     func accept(_ metadata: CKShare.Metadata) async {
         do {
             _ = try await container.accept(metadata)
+            UserDefaults.standard.set(true, forKey: "cloud.pendingDiscover")
             await sync(discover: true)
             if store?.membership.isMember != true { message = T("已加入共享帳本；開通會員後才會同步") }
         } catch {

@@ -91,6 +91,10 @@ extension LedgerBook {
         if let id = matchingRule(text, ledgerId: ledgerId)?.categoryId, usable(id) { return id }
         if let guess = model?.guess(text: text, amountMinor: amountMinor, dayKey: dayKey, time: time),
            guess.confidence >= CategoryModel.threshold, usable(guess.categoryId) { return guess.categoryId }
+        // Learning switched on (a model was given) but nothing learned fits: the shipped model.
+        if model != nil {
+            return SeedModel.category(of: text, kind: kind, among: categories.filter { $0.ledgerId == ledgerId })
+        }
         return nil
     }
 }

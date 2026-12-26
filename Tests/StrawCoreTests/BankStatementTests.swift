@@ -88,6 +88,23 @@ final class BankStatementTests: XCTestCase {
         XCTAssertEqual(b.transactions.suffix(3).map(\.categoryId), [food, ride, ""])
     }
 
+    func testShippedModelWorksBeforeAnyHistory() throws {
+        var b = LedgerBook()
+        let ledger = try b.addLedger(name: "個人").id
+        let account = try b.addAccount(ledgerId: ledger, name: "華南", openingMinor: 0).id
+        let food = try b.addCategory(ledgerId: ledger, name: "飲食", kind: .expense).id
+        let ride = try b.addCategory(ledgerId: ledger, name: "交通", kind: .expense).id
+        _ = try b.addCategory(ledgerId: ledger, name: "購物", kind: .expense)
+        let rows = BankRow.huaNan(tables: [[
+            ["交易日期", "摘要", "支出金額"],
+            ["115/12/01", "麥當勞大溪店", "110"],
+            ["115/12/01", "台鐵自動加值", "500"],
+            ["115/12/01", "大溪某某商行", "77"],
+        ]])
+        try b.importBankRows(rows, ledgerId: ledger, accountId: account)
+        XCTAssertEqual(b.transactions.map(\.categoryId), [food, ride, ""])
+    }
+
     func testLayoutHidesContents() {
         let report = BankRow.layout(tables: [[["交易日期", "戶名王小明的帳本紀錄"], ["115/12/01", "王小明 12345"]]])
         XCTAssertTrue(report.contains("交易日期"))

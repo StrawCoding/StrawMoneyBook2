@@ -15,11 +15,12 @@ struct TextEntryView: View {
                 Section {
                     TextEditor(text: $text).frame(minHeight: 110)
                     Button(T("辨識")) {
-                        guard store.membership.useAI(today: store.today.description) else {
+                        guard store.membership.canUseAI(today: store.today.description) else {
                             message = L(MembershipFeature.aiBookkeeping.limitMessage) + T("。可到「設定 → 會員權益」升級。")
                             return
                         }
                         drafts = store.book.parseEntries(text, ledgerId: store.activeLedgerId, today: store.today)
+                        if !drafts.isEmpty { store.membership.countAI(today: store.today.description) }
                         message = drafts.isEmpty ? T("沒有辨識到金額") : nil
                     }
                 } header: {

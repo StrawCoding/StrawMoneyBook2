@@ -50,6 +50,7 @@ struct BankView: View {
         .navigationTitle(T("華南銀行"))
         .navigationBarTitleDisplayMode(.inline)
         .logged("華南銀行")
+        .modifier(LearningPrompt())
         .task { await Consent.upload() }
     }
 }
@@ -313,11 +314,19 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     /// The day the user set for this run; accounts otherwise continue from their last sync.
     private var picked: Date?
     /// What the date field shows.
-    @Published var start = BankPortal.saved(BankPortal.runKey)
+    /// The last sync; before any has finished, the day chosen then.
+    @Published var start = BankPortal.saved(BankPortal.runKey) ?? BankPortal.saved(BankPortal.firstKey)
         ?? Taipei.calendar.dateInterval(of: .month, for: Date())?.start ?? Date() {
-        didSet { picked = start }
+        didSet {
+            picked = start
+            // Kept even if this run fails or is closed half way.
+            if BankPortal.saved(BankPortal.runKey) == nil {
+                UserDefaults.standard.set(start.timeIntervalSince1970, forKey: BankPortal.firstKey)
+            }
+        }
     }
     @Published private(set) var needsStart = BankPortal.saved(BankPortal.runKey) == nil
+        && BankPortal.saved(BankPortal.firstKey) == nil
 
     func confirmStart() {
         picked = start
@@ -388,6 +397,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         UserDefaults.standard.removeObject(forKey: Self.mapKey)
         for account in bankAccounts { UserDefaults.standard.removeObject(forKey: "\(Self.lastKey).\(account.id)") }
         UserDefaults.standard.removeObject(forKey: Self.runKey)
+        UserDefaults.standard.removeObject(forKey: Self.firstKey)
         needsStart = true
         (done, part, collected) = ([], 0, [])
         clicks = 0

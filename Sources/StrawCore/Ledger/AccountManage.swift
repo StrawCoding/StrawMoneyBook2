@@ -40,6 +40,16 @@ extension LedgerBook {
         }
     }
 
+    /// Removes an emptied savings jar; its account is treated like any deleted account.
+    public mutating func deleteJar(id: String) throws {
+        guard (jars ?? []).contains(where: { $0.id == id }) else { throw LedgerBookError.notFound("存錢筒") }
+        guard balance(accountId: id) == 0 else { throw StrawCoreError("請先把存錢筒裡的錢提領完") }
+        var copy = self
+        copy.jars?.removeAll { $0.id == id }
+        try copy.deleteAccount(id: id)
+        self = copy
+    }
+
     /// The ledger's accounts with their groups in the chosen order; groups not listed keep their place after.
     public func orderedAccounts(ledgerId: String) -> [Account] {
         let order = ledgers.first { $0.id == ledgerId }?.accountGroupOrder ?? []

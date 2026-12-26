@@ -71,7 +71,7 @@ SMB_FRONTEND=/path/to/StrawMoneyBook/frontend TZ=Asia/Taipei node tools/export-g
 
 - `normalizeMinor` 依 SMB 實際行為使用 JavaScript `Math.round`（`-2.5 → -2`）。
 - 訂閱扣款日（刻意修正）：沒有設定扣款日時以起始日為準（1/31 → 2/28 → 3/31），不會停在 28 號。
-- 尚未包含：銀行同步、Wear、問答記帳、外幣帳戶用於借貸／請款／證券、同步衝突處理。
+- 尚未包含：Wear、問答記帳、外幣帳戶用於借貸／請款／證券、同步衝突處理。
 - 電子發票、iCloud、內購等尚未在真機完整驗證。
 
 ## 授權

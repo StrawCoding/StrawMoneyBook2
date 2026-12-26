@@ -451,7 +451,7 @@ AI 記帳每日次數|AI entries per day|AI 記帳の1日回数
 存錢罐數|Savings jars|貯金箱の数
 借貸筆數|Loans|貸借の件数
 最多 5 筆|Up to 5|5件まで
-報銷筆數|Claims|精算の件数
+報銷筆數|Reimbursable entries|立替の件数
 訂閱項目|Subscriptions|サブスク項目
 帳本同步與共同帳本|Sync and shared ledgers|同期と共有帳簿
 目前方案|Current plan|現在のプラン
@@ -1064,7 +1064,7 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 已自動匯入 {0} 張發票|{0} invoices imported automatically|{0} 枚の発票を自動で取り込みました
 自動同步|Automatic sync|自動同期
 自動寫入|Automatic booking|自動記帳
-自動登入：填入已儲存的帳密，驗證碼仍由您輸入。自動同步：登入後自動查詢。自動寫入：不經預覽直接記帳。機器學習分類：規則都不符合時，依您過去的分類推測；只在本機運算，改正分類後下次就會學到。|Sign-in: fills the saved login; you type the captcha. Sync: queries after sign-in. Booking: records without a preview. Learned categories: when no rule fits, guessed on this device from your earlier entries; corrections are learned.|ログイン：保存した情報を入力（認証コードは手動）。同期：ログイン後に照会。記帳：プレビューなしで記録。学習分類：ルールに一致しない場合、過去の分類から端末内で推測し、修正すると次回から反映します。
+自動登入：填入已儲存的帳密，驗證碼仍由您輸入。自動同步：登入後自動查詢。自動寫入：不經預覽直接記帳。機器學習分類：規則都不符合時，依內建模型與您過去的分類推測；只在本機運算，改正分類後下次就會學到。|Sign-in: fills the saved login; you type the captcha. Sync: queries after sign-in. Booking: records without a preview. Learned categories: when no rule fits, guessed on this device from your earlier entries; corrections are learned.|ログイン：保存した情報を入力（認証コードは手動）。同期：ログイン後に照会。記帳：プレビューなしで記録。学習分類：ルールに一致しない場合、過去の分類から端末内で推測し、修正すると次回から反映します。
 上移|Move up|上へ
 分析規則|Analysis rules|分析ルール
 由上往下比對，第一條符合的生效；向左滑可上移或刪除。沒有符合時沿用智慧記帳的關鍵字規則。|Checked from the top; the first match wins. Swipe left to move up or delete. Otherwise the smart entry keyword rules apply.|上から順に判定し、最初の一致を使います。左にスワイプで上へ移動・削除。一致がなければスマート記帳のキーワードルールを使います。
@@ -1128,4 +1128,18 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 之後預設從上次同步的時間接著查，也可以再改。|Later syncs continue from the last one; you can still change the date.|次回からは前回の続きから照会します。日付は変更できます。
 起始日期|From|開始日
 機器學習分類|Learned categories|学習分類
+銀行同步（華南銀行）|Bank sync (Hua Nan)|銀行同期（華南銀行）
+電子發票載具同步|E-invoice carrier sync|電子発票の同期
+開 App 自動同步|Sync when the app opens|起動時の自動同期
+帳戶數含封存帳戶；各項上限（帳本除外）以每本帳本計；借貸與報銷含已結清的。小工具、備份、匯出、預算與分析免費使用。|Archived accounts count. Limits other than ledgers are per ledger; settled loans and reimbursements count. The widget, backups, export, budgets and analysis are free.|口座数にはアーカイブも含みます。帳簿以外の上限は帳簿ごとで、精算済みも数えます。ウィジェット、バックアップ、書き出し、予算、分析は無料です。
+改買永久會員不會停止月訂閱，請另外到「管理訂閱」取消。|Buying lifetime does not stop the monthly subscription; cancel it under Manage subscriptions.|永久会員を購入しても月額は停止しません。「サブスクリプションの管理」で解約してください。
+已開通永久會員。月訂閱仍會續訂，請到「管理訂閱」取消。|Lifetime unlocked. The monthly subscription still renews; cancel it under Manage subscriptions.|永久会員になりました。月額は更新されるので「サブスクリプションの管理」で解約してください。
+目前讀不到商店價格，請稍後再試|The store returned no prices; try again later|価格を取得できません。後でもう一度お試しください
+刪除存錢筒|Delete jar|貯金箱を削除
+請先把存錢筒裡的錢提領完|Withdraw the money from the jar first|先に貯金箱のお金を引き出してください
+找不到存錢筒|Jar not found|貯金箱が見つかりません
+自動判斷分類|Categorise automatically|カテゴリを自動判定
+開啟|Turn on|オンにする
+不使用|No thanks|使わない
+先用內建的預訓練模型猜分類，之後依您自己的記帳習慣訓練。只在本機運算，資料不上傳。可隨時在「自動登入與同步設定」更改。|A built-in model guesses categories at first, then it learns your own habits. Everything runs on this device; nothing is uploaded. Change it any time in Sign-in and sync settings.|最初は内蔵モデルがカテゴリを推測し、その後はあなたの記帳習慣を学習します。端末内で処理し、アップロードしません。「ログインと同期の設定」でいつでも変更できます。
 """#

@@ -10,6 +10,28 @@ enum Automation {
     static var write: Bool { UserDefaults.standard.object(forKey: writeKey) as? Bool ?? true }
 }
 
+/// Asked once, the first time bank sync or e-invoice is opened.
+struct LearningPrompt: ViewModifier {
+    @State private var asking = false
+    private static let askedKey = "auto.learn.asked"
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { asking = !UserDefaults.standard.bool(forKey: Self.askedKey) }
+            .alert(T("自動判斷分類"), isPresented: $asking) {
+                Button(T("開啟")) { answer(true) }
+                Button(T("不使用"), role: .cancel) { answer(false) }
+            } message: {
+                Text(T("先用內建的預訓練模型猜分類，之後依您自己的記帳習慣訓練。只在本機運算，資料不上傳。可隨時在「自動登入與同步設定」更改。"))
+            }
+    }
+
+    private func answer(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Automation.learnKey)
+        UserDefaults.standard.set(true, forKey: Self.askedKey)
+    }
+}
+
 struct AutomationView: View {
     @EnvironmentObject private var store: BookStore
     @AppStorage(Automation.loginKey) private var login = true
@@ -58,7 +80,7 @@ struct AutomationView: View {
                 Toggle(T("自動寫入"), isOn: $write)
                 Toggle(T("機器學習分類"), isOn: $learn)
             } footer: {
-                Text(T("自動登入：填入已儲存的帳密，驗證碼仍由您輸入。自動同步：登入後自動查詢。自動寫入：不經預覽直接記帳。機器學習分類：規則都不符合時，依您過去的分類推測；只在本機運算，改正分類後下次就會學到。"))
+                Text(T("自動登入：填入已儲存的帳密，驗證碼仍由您輸入。自動同步：登入後自動查詢。自動寫入：不經預覽直接記帳。機器學習分類：規則都不符合時，依內建模型與您過去的分類推測；只在本機運算，改正分類後下次就會學到。"))
             }
             Section {
                 ForEach(rules) { rule in

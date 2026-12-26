@@ -5,10 +5,19 @@ import StrawCore
 struct MembershipView: View {
     @EnvironmentObject private var membership: Membership
 
-    private let comparison: [(String, String)] = [
-        (T("帳本同步與共同帳本"), T("不可使用")), (T("多帳本"), T("最多 1 個")), (T("AI 記帳每日次數"), T("每天 5 次")),
-        (T("帳戶數"), T("最多 3 個")), (T("存錢罐數"), T("最多 1 個")), (T("借貸筆數"), T("最多 5 筆")),
-        (T("報銷筆數"), T("最多 5 筆")), (T("訂閱項目"), T("最多 1 個")),
+    /// Name, what the free plan gets, what members get.
+    private let comparison: [(String, String, String)] = [
+        (T("帳本同步與共同帳本"), T("不可使用"), T("可使用")),
+        (T("銀行同步（華南銀行）"), T("不可使用"), T("可使用")),
+        (T("電子發票載具同步"), T("不可使用"), T("可使用")),
+        (T("開 App 自動同步"), T("不可使用"), T("可使用")),
+        (T("多帳本"), T("最多 1 個"), T("無限制")),
+        (T("AI 記帳每日次數"), T("每天 5 次"), T("無限制")),
+        (T("帳戶數"), T("最多 3 個"), T("無限制")),
+        (T("存錢罐數"), T("最多 1 個"), T("無限制")),
+        (T("借貸筆數"), T("最多 5 筆"), T("無限制")),
+        (T("報銷筆數"), T("最多 5 筆"), T("無限制")),
+        (T("訂閱項目"), T("最多 1 個"), T("無限制")),
     ]
 
     var body: some View {
@@ -26,9 +35,13 @@ struct MembershipView: View {
                         Text(row.0)
                         Spacer()
                         Text(row.1).font(.caption).foregroundColor(.secondary)
-                        Text(row.0 == T("帳本同步與共同帳本") ? T("可使用") : T("無限制")).font(.caption)
+                        Text(row.2).font(.caption)
                     }
                 }
+            }
+            Section {
+                Text(T("帳戶數含封存帳戶；各項上限（帳本除外）以每本帳本計；借貸與報銷含已結清的。小工具、備份、匯出、預算與分析免費使用。"))
+                    .font(.footnote).foregroundColor(.secondary)
             }
             if membership.plan != .lifetime {
                 Section {
@@ -54,7 +67,9 @@ struct MembershipView: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                 } footer: {
-                    Text(T("月訂閱到期前 24 小時自動續訂，可隨時在 Apple ID 的訂閱項目取消。"))
+                    Text(membership.plan == .monthly
+                        ? T("改買永久會員不會停止月訂閱，請另外到「管理訂閱」取消。")
+                        : T("月訂閱到期前 24 小時自動續訂，可隨時在 Apple ID 的訂閱項目取消。"))
                 }
             }
             Section {

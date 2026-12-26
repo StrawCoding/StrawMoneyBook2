@@ -9,11 +9,11 @@ final class Membership: ObservableObject {
     static let monthlyId = "com.strawcoding.strawmoneybook2.monthly"
     static let lifetimeId = "com.strawcoding.strawmoneybook2.lifetime"
 
-    enum Plan { case monthly, lifetime }
+    enum Plan: String { case monthly, lifetime }
 
     /// Cached so limits are right before StoreKit answers.
     @Published private(set) var isMember = UserDefaults.standard.bool(forKey: "membership.member")
-    @Published private(set) var plan: Plan?
+    @Published private(set) var plan = Plan(rawValue: UserDefaults.standard.string(forKey: "membership.plan") ?? "")
     @Published private(set) var products: [Product] = []
     @Published private(set) var trialEligible = false
     @Published var message: String?
@@ -45,14 +45,19 @@ final class Membership: ObservableObject {
         plan = found
         isMember = found != nil
         UserDefaults.standard.set(isMember, forKey: "membership.member")
+        UserDefaults.standard.set(found?.rawValue, forKey: "membership.plan")
     }
+
+    private var offline: String { T("目前無法連線 App Store，請稍後再試") }
 
     func loadProducts() async {
         do {
             products = try await Product.products(for: [Self.monthlyId, Self.lifetimeId])
             trialEligible = await monthly?.subscription?.isEligibleForIntroOffer ?? false
+            if products.isEmpty { message = T("目前讀不到商店價格，請稍後再試") }
+            else if message == offline { message = nil }
         } catch {
-            message = T("目前無法連線 App Store，請稍後再試")
+            message = offline
         }
     }
 
@@ -60,6 +65,7 @@ final class Membership: ObservableObject {
         guard !busy else { return }
         busy = true
         defer { busy = false }
+        let wasMonthly = plan == .monthly
         do {
             switch try await product.purchase() {
             case .success(let result):
@@ -67,6 +73,8 @@ final class Membership: ObservableObject {
                 await transaction.finish()
                 await refresh()
                 message = product.id == Self.lifetimeId ? T("已開通永久會員") : T("已開通 1 個月會員")
+                // Buying once does not stop a subscription that is already running.
+                if product.id == Self.lifetimeId && wasMonthly { message = T("已開通永久會員。月訂閱仍會續訂，請到「管理訂閱」取消。") }
             case .userCancelled: message = T("你已取消購買")
             case .pending: message = T("購買等待核准中")
             @unknown default: message = T("訂閱失敗")
@@ -90,16 +98,17 @@ final class Membership: ObservableObject {
 
     func redeemCode() { SKPaymentQueue.default().presentCodeRedemptionSheet() }
 
-    /// Counts one AI bookkeeping use; false when the free quota for today is gone.
-    func useAI(today: String) -> Bool {
-        if isMember { return true }
-        let defaults = UserDefaults.standard
-        let used = defaults.string(forKey: "ai.day") == today ? defaults.integer(forKey: "ai.used") : 0
-        guard used < MembershipFeature.aiBookkeeping.freeLimit else {
-            return false
-        }
-        defaults.set(today, forKey: "ai.day")
-        defaults.set(used + 1, forKey: "ai.used")
-        return true
+    private func aiUsed(today: String) -> Int {
+        UserDefaults.standard.string(forKey: "ai.day") == today ? UserDefaults.standard.integer(forKey: "ai.used") : 0
+    }
+
+    func canUseAI(today: String) -> Bool { isMember || aiUsed(today: today) < MembershipFeature.aiBookkeeping.freeLimit }
+
+    /// Called once something was recognised; text with nothing in it costs no use.
+    func countAI(today: String) {
+        guard !isMember else { return }
+        let used = aiUsed(today: today)
+        UserDefaults.standard.set(today, forKey: "ai.day")
+        UserDefaults.standard.set(used + 1, forKey: "ai.used")
     }
 }

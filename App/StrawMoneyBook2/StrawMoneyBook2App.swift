@@ -99,6 +99,7 @@ struct StrawMoneyBook2App: App {
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
                 .receive(on: RunLoop.main)) { _ in
                 store.refreshToday()
+                Task { await store.membership.refresh() }
             }
         }
     }
@@ -112,6 +113,9 @@ struct StrawMoneyBook2App: App {
     private var tabs: some View {
         RootTabs()
             .task { await startAutoSync() }
+            .onReceive(store.membership.$isMember.removeDuplicates().dropFirst()) { member in
+                if member { Task { await store.cloud.sync() } }
+            }
             .onChange(of: scenePhase) { if $0 == .active { Task { await startAutoSync() } } }
             // A cover does not inherit these.
             .fullScreenCover(item: $autoSync) { run in

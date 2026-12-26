@@ -48,6 +48,7 @@ struct EInvoiceView: View {
                 }
             }
         }
+        .modifier(LearningPrompt())
         .navigationTitle(T("電子發票"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -134,15 +135,29 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         return time > 0 ? Date(timeIntervalSince1970: time) : nil
     }
 
-    private var picked: Date?
-    @Published var start = InvoicePortal.lastRun
-        ?? Taipei.calendar.dateInterval(of: .month, for: Date())?.start ?? Date() {
-        didSet { picked = start }
+    private static let firstKey = "einvoice.first"
+
+    /// The day chosen for the first sync, kept until one has finished.
+    private static var firstChosen: Date? {
+        let time = UserDefaults.standard.double(forKey: firstKey)
+        return time > 0 ? Date(timeIntervalSince1970: time) : nil
     }
-    @Published private(set) var needsStart = InvoicePortal.lastRun == nil
+
+    private var picked: Date?
+    @Published var start = InvoicePortal.lastRun ?? InvoicePortal.firstChosen
+        ?? Taipei.calendar.dateInterval(of: .month, for: Date())?.start ?? Date() {
+        didSet {
+            picked = start
+            if InvoicePortal.lastRun == nil {
+                UserDefaults.standard.set(start.timeIntervalSince1970, forKey: InvoicePortal.firstKey)
+            }
+        }
+    }
+    @Published private(set) var needsStart = InvoicePortal.lastRun == nil && InvoicePortal.firstChosen == nil
 
     func confirmStart() {
         picked = start
+        UserDefaults.standard.set(start.timeIntervalSince1970, forKey: Self.firstKey)
         needsStart = false
     }
     private var filled = false
@@ -264,7 +279,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     /// First and last ROC day of each month to query. Without a date set by the user it starts two
     /// days before the last sync, because shops may upload late.
     private func ranges() -> [[String]] {
-        let since = picked ?? Self.lastRun.map { $0.addingTimeInterval(-2 * 86400) } ?? start
+        let since = picked ?? Self.lastRun.map { $0.addingTimeInterval(-2 * 86400) } ?? Self.firstChosen ?? start
         func roc(_ day: CivilDate) -> String { String(format: "%03d/%02d/%02d", day.year - 1911, day.month, day.day) }
         return SyncRange.months(from: Taipei.day(max(since, Self.earliest)), to: Taipei.day(Date()))
             .map { [roc($0.start), roc($0.end)] }

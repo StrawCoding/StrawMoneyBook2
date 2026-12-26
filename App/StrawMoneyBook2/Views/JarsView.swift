@@ -165,6 +165,16 @@ struct JarForm: View {
                     }
                     ScheduleSection(draft: $draft)
                 }
+                if let jar {
+                    Button(T("刪除存錢筒"), role: .destructive) {
+                        if store.deleteJar(id: jar.id) {
+                            dismiss()
+                        } else {
+                            formError = store.lastError
+                            store.clearError()
+                        }
+                    }
+                }
                 if let formError { Text(formError).foregroundColor(.red) }
             }
             .navigationTitle(jar == nil ? T("新增存錢筒") : T("編輯存錢筒"))
