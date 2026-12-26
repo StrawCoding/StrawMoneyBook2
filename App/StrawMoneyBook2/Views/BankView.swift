@@ -205,19 +205,22 @@ private struct BankImportForm: View {
             guard !accountId.isEmpty else { return T("請選擇帳戶") }
             let ledgerId = store.activeLedgerId
             let result = store.formResult(store.run {
-                _ = try $0.importBankRows(preview.rows, ledgerId: ledgerId, accountId: accountId)
+                _ = try $0.importBankRows(preview.rows, ledgerId: ledgerId, accountId: accountId, learn: Automation.learn)
             })
             if result == nil, let bank = preview.bankAccount { BankPortal.synced(bank) }
             return result
         }) {
             AccountPicker(title: T("帳戶"), selection: $accountId)
             let fresh = Set(store.book.newBankRows(preview.rows, accountId: accountId).map(\.id))
+            let ledgerId = store.activeLedgerId
+            let spending = Automation.learn ? store.book.categoryModel(ledgerId: ledgerId, kind: .expense) : nil
+            let earning = Automation.learn ? store.book.categoryModel(ledgerId: ledgerId, kind: .income) : nil
             Section {
                 ForEach(preview.rows) { row in
                     HStack {
                         VStack(alignment: .leading) {
                             Text(row.summary)
-                            Text(fresh.contains(row.id) ? "\(row.dayKey) \(category(row))" : T("\(row.dayKey) · 已有紀錄"))
+                            Text(fresh.contains(row.id) ? "\(row.dayKey) \(category(row, row.amountMinor < 0 ? spending : earning))" : T("\(row.dayKey) · 已有紀錄"))
                                 .font(.caption).foregroundColor(.secondary)
                         }
                         Spacer()
@@ -232,10 +235,10 @@ private struct BankImportForm: View {
         .onAppear { if accountId.isEmpty { accountId = preview.accountId } }
     }
 
-    private func category(_ row: BankRow) -> String {
+    private func category(_ row: BankRow, _ model: CategoryModel?) -> String {
         let id = store.book.importCategory(ledgerId: store.activeLedgerId, kind: row.amountMinor < 0 ? .expense : .income,
                                            amountMinor: row.amountMinor, text: row.summary,
-                                           dayKey: row.dayKey, time: row.time)
+                                           dayKey: row.dayKey, time: row.time, model: model)
         return store.book.categories.first { $0.id == id }?.name ?? T("未分類")
     }
 }
@@ -523,7 +526,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         if Automation.write {
             let ledgerId = store.book.accounts.first { $0.id == accountId }?.ledgerId ?? store.activeLedgerId
             var count = 0
-            if store.run({ count = try $0.importBankRows(found, ledgerId: ledgerId, accountId: accountId) }) {
+            if store.run({ count = try $0.importBankRows(found, ledgerId: ledgerId, accountId: accountId, learn: Automation.learn) }) {
                 // An unfinished range is asked for again next time.
                 if !failed { Self.synced(account) }
                 added += count

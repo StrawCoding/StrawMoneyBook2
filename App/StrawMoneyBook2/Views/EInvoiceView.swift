@@ -279,7 +279,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         let fresh = invoices.filter { !store.book.hasInvoice($0.number) }
         guard !fresh.isEmpty else { return }
         let ledgerId = store.activeLedgerId
-        if store.run({ _ = try $0.importInvoices(fresh, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId) }) {
+        if store.run({ _ = try $0.importInvoices(fresh, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId, learn: Automation.learn) }) {
             status = T("已自動匯入 \(fresh.count) 張發票")
         }
     }
@@ -393,7 +393,8 @@ struct InvoiceImportForm: View {
             let chosen = invoices.filter { picked.contains($0.number) }
             let ledgerId = store.activeLedgerId
             let result = store.formResult(store.run {
-                _ = try $0.importInvoices(chosen, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId)
+                _ = try $0.importInvoices(chosen, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId,
+                                          learn: Automation.learn)
             })
             if result == nil {
                 UserDefaults.standard.set(accountId, forKey: "einvoice.account")

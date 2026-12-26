@@ -3,7 +3,8 @@ import StrawCore
 
 /// The three steps of bank and invoice sync the user may hand to the app. The captcha stays manual.
 enum Automation {
-    static let loginKey = "auto.login", syncKey = "auto.sync", writeKey = "auto.write"
+    static let loginKey = "auto.login", syncKey = "auto.sync", writeKey = "auto.write", learnKey = "auto.learn"
+    static var learn: Bool { UserDefaults.standard.object(forKey: learnKey) as? Bool ?? true }
     static var login: Bool { UserDefaults.standard.object(forKey: loginKey) as? Bool ?? true }
     static var sync: Bool { UserDefaults.standard.object(forKey: syncKey) as? Bool ?? true }
     static var write: Bool { UserDefaults.standard.object(forKey: writeKey) as? Bool ?? true }
@@ -14,6 +15,7 @@ struct AutomationView: View {
     @AppStorage(Automation.loginKey) private var login = true
     @AppStorage(Automation.syncKey) private var sync = true
     @AppStorage(Automation.writeKey) private var write = true
+    @AppStorage(Automation.learnKey) private var learn = true
     @State private var editing: Editing?
     @State private var loginSite: LoginSite?
 
@@ -54,8 +56,9 @@ struct AutomationView: View {
                 Toggle(T("自動登入"), isOn: $login)
                 Toggle(T("自動同步"), isOn: $sync)
                 Toggle(T("自動寫入"), isOn: $write)
+                Toggle(T("機器學習分類"), isOn: $learn)
             } footer: {
-                Text(T("自動登入：填入已儲存的帳密，驗證碼仍由您輸入。自動同步：登入後自動查詢。自動寫入：不經預覽直接記帳。"))
+                Text(T("自動登入：填入已儲存的帳密，驗證碼仍由您輸入。自動同步：登入後自動查詢。自動寫入：不經預覽直接記帳。機器學習分類：規則都不符合時，依您過去的分類推測；只在本機運算，改正分類後下次就會學到。"))
             }
             Section {
                 ForEach(rules) { rule in

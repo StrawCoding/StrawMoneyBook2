@@ -67,6 +67,27 @@ final class BankStatementTests: XCTestCase {
         XCTAssertEqual(b.transactions.count, 4)
     }
 
+    func testModelLearnsFromEarlierEntries() throws {
+        var b = LedgerBook()
+        let ledger = try b.addLedger(name: "個人").id
+        let account = try b.addAccount(ledgerId: ledger, name: "華南", openingMinor: 0).id
+        let food = try b.addCategory(ledgerId: ledger, name: "餐飲", kind: .expense).id
+        let ride = try b.addCategory(ledgerId: ledger, name: "交通", kind: .expense).id
+        for (note, category, amount) in [("麥當勞大溪店", food, -12000), ("麥當勞中壢店", food, -9000),
+                                         ("台鐵車票", ride, -4000), ("台鐵加值", ride, -50000)] {
+            b.append(Transaction(id: note, ledgerId: ledger, accountId: account, categoryId: category, kind: .expense,
+                                 amountMinor: MinorAmount(amount), dayKey: "2026-11-02", note: note))
+        }
+        let rows = BankRow.huaNan(tables: [[
+            ["交易日期", "摘要", "支出金額"],
+            ["115/12/01", "麥當勞桃園店", "110"],
+            ["115/12/01", "台鐵自動加值", "500"],
+            ["115/12/01", "XYZ", "77"],
+        ]])
+        try b.importBankRows(rows, ledgerId: ledger, accountId: account)
+        XCTAssertEqual(b.transactions.suffix(3).map(\.categoryId), [food, ride, ""])
+    }
+
     func testLayoutHidesContents() {
         let report = BankRow.layout(tables: [[["交易日期", "戶名王小明的帳本紀錄"], ["115/12/01", "王小明 12345"]]])
         XCTAssertTrue(report.contains("交易日期"))

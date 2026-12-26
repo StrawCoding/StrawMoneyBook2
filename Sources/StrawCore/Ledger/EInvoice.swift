@@ -80,9 +80,11 @@ extension LedgerBook {
     /// Books the invoices as expenses; a number already imported is skipped, even if its entry was deleted.
     public mutating func importInvoices(_ invoices: [EInvoice], ledgerId: String, accountId: String,
                                         categoryId: String,
-                                        batch: String = LedgerBook.batchStamp()) throws -> (imported: Int, skipped: Int) {
+                                        batch: String = LedgerBook.batchStamp(),
+                                        learn: Bool = true) throws -> (imported: Int, skipped: Int) {
         var copy = self
         var imported = 0, skipped = 0
+        let model = learn ? categoryModel(ledgerId: ledgerId, kind: .expense) : nil
         for invoice in invoices {
             let id = "einvoice-\(invoice.number)"
             if copy.hasInvoice(invoice.number) { skipped += 1; continue }
@@ -90,7 +92,7 @@ extension LedgerBook {
                                          categoryId: copy.importCategory(
                                              ledgerId: ledgerId, kind: .expense,
                                              amountMinor: MinorAmount(invoice.amount) * 100, text: invoice.merchant,
-                                             dayKey: invoice.dayKey, time: nil) ?? categoryId,
+                                             dayKey: invoice.dayKey, time: nil, model: model) ?? categoryId,
                                          amountMajor: Double(invoice.amount),
                                          dayKey: invoice.dayKey, extras: TransactionExtras(note: invoice.merchant))
             copy.importedInvoices = (copy.importedInvoices ?? []) + [invoice.number]

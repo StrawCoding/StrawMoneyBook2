@@ -1064,7 +1064,7 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 已自動匯入 {0} 張發票|{0} invoices imported automatically|{0} 枚の発票を自動で取り込みました
 自動同步|Automatic sync|自動同期
 自動寫入|Automatic booking|自動記帳
-自動登入：填入已儲存的帳密，驗證碼仍由您輸入。自動同步：登入後自動查詢。自動寫入：不經預覽直接記帳。|Sign-in: fills the saved login; you type the captcha. Sync: queries after sign-in. Booking: records without a preview.|ログイン：保存した情報を入力（認証コードは手動）。同期：ログイン後に照会。記帳：プレビューなしで記録。
+自動登入：填入已儲存的帳密，驗證碼仍由您輸入。自動同步：登入後自動查詢。自動寫入：不經預覽直接記帳。機器學習分類：規則都不符合時，依您過去的分類推測；只在本機運算，改正分類後下次就會學到。|Sign-in: fills the saved login; you type the captcha. Sync: queries after sign-in. Booking: records without a preview. Learned categories: when no rule fits, guessed on this device from your earlier entries; corrections are learned.|ログイン：保存した情報を入力（認証コードは手動）。同期：ログイン後に照会。記帳：プレビューなしで記録。学習分類：ルールに一致しない場合、過去の分類から端末内で推測し、修正すると次回から反映します。
 上移|Move up|上へ
 分析規則|Analysis rules|分析ルール
 由上往下比對，第一條符合的生效；向左滑可上移或刪除。沒有符合時沿用智慧記帳的關鍵字規則。|Checked from the top; the first match wins. Swipe left to move up or delete. Otherwise the smart entry keyword rules apply.|上から順に判定し、最初の一致を使います。左にスワイプで上へ移動・削除。一致がなければスマート記帳のキーワードルールを使います。
@@ -1127,4 +1127,5 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 開始同步|Start sync|同期を開始
 之後預設從上次同步的時間接著查，也可以再改。|Later syncs continue from the last one; you can still change the date.|次回からは前回の続きから照会します。日付は変更できます。
 起始日期|From|開始日
+機器學習分類|Learned categories|学習分類
 """#

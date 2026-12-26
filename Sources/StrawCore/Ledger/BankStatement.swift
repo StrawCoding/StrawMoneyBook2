@@ -148,20 +148,23 @@ extension LedgerBook {
     /// Books the new rows as income or expense, categorised by the import rules. Returns how many were added.
     @discardableResult
     public mutating func importBankRows(_ rows: [BankRow], ledgerId: String, accountId: String,
-                                        batch: String = LedgerBook.batchStamp()) throws -> Int {
+                                        batch: String = LedgerBook.batchStamp(), learn: Bool = true) throws -> Int {
         guard let account = accounts.first(where: { $0.id == accountId && $0.ledgerId == ledgerId }) else {
             throw LedgerBookError.notFound("帳戶")
         }
         guard account.currencyCode == Self.baseCurrency else { throw StrawCoreError("銀行明細只能匯入台幣帳戶") }
         let fresh = newBankRows(rows, accountId: accountId)
         let before = transactions.count
+        // Trained once, before this batch adds its own guesses to the book.
+        let out = learn ? categoryModel(ledgerId: ledgerId, kind: .expense) : nil
+        let into = learn ? categoryModel(ledgerId: ledgerId, kind: .income) : nil
         for row in fresh {
-            let out = row.amountMinor < 0
-            let category = importCategory(ledgerId: ledgerId, kind: out ? .expense : .income,
+            let spent = row.amountMinor < 0
+            let category = importCategory(ledgerId: ledgerId, kind: spent ? .expense : .income,
                                           amountMinor: row.amountMinor, text: row.summary,
-                                          dayKey: row.dayKey, time: row.time) ?? ""
+                                          dayKey: row.dayKey, time: row.time, model: spent ? out : into) ?? ""
             append(Transaction(id: "\(row.id)-\(accountId)", ledgerId: ledgerId, accountId: accountId,
-                               categoryId: category, kind: out ? .expense : .income, amountMinor: row.amountMinor,
+                               categoryId: category, kind: spent ? .expense : .income, amountMinor: row.amountMinor,
                                dayKey: row.dayKey, note: row.summary, time: row.time))
         }
         logImports(after: before, batch: batch)
