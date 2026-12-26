@@ -15,12 +15,10 @@ struct BankHubView: View {
                 }
                 .foregroundColor(.secondary)
             }
-        }
-        .toolbar {
-            NavigationLink { ImportLogView() } label: { Text(T("匯入紀錄")) }
-        }
-        .safeAreaInset(edge: .bottom) {
-            NavigationLink { AutomationView() } label: { Text(T("自動化與分析規則")) }.padding()
+            Section {
+                NavigationLink { AutomationView() } label: { FALabel(T("自動登入與同步設定"), "fa-gear") }
+                NavigationLink { ImportLogView() } label: { FALabel(T("匯入紀錄"), "fa-clock-rotate-left") }
+            }
         }
         .navigationTitle(T("銀行同步"))
         .navigationBarTitleDisplayMode(.inline)
@@ -99,6 +97,9 @@ private struct BankPortalView: View {
     @EnvironmentObject private var store: BookStore
     @StateObject private var portal = BankPortal()
     @State private var showPage = false
+
+    /// The website shows only when asked for, or when automatic sync is off and it must be used by hand.
+    private var hidden: Bool { Automation.sync && !showPage }
     @State private var settingLogin = false
     @State private var shared: SharedFile?
 
@@ -109,18 +110,23 @@ private struct BankPortalView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(portal.status).font(.footnote).foregroundColor(.secondary).padding(8)
+            if !hidden { Text(portal.status).font(.footnote).foregroundColor(.secondary).padding(8) }
             ZStack {
-                BankWebView(portal: portal)
-                if let image = portal.captcha, !showPage {
-                    CaptchaPanel(image: image, submit: { portal.submit($0) }, showPage: { showPage = true })
+                // Kept on screen underneath so that its scripts keep running.
+                BankWebView(portal: portal).accessibilityHidden(hidden)
+                if hidden {
+                    PortalCover(status: portal.status, captcha: portal.captcha, finished: portal.finished,
+                                hasLogin: Automation.login && LoginVault.has(BankPortal.site),
+                                submit: { portal.submit($0) }, setUpLogin: { settingLogin = true },
+                                reload: { portal.reload() })
                 }
             }
-            Button(T("擷取本頁明細")) { portal.scrapeByHand() }.padding(12)
+            if !hidden { Button(T("擷取本頁明細")) { portal.scrapeByHand() }.padding(12) }
         }
         .toolbar {
             Menu {
                 Button(T("自動登入設定")) { settingLogin = true }
+                Button(showPage ? T("隱藏網頁") : T("顯示網頁（疑難排解）")) { showPage.toggle() }
                 Button(T("重設帳戶對應")) { portal.resetMapping() }
                 Button(T("匯出簽署紀錄")) { shared = Consent.export().map(SharedFile.init) }
                 Button(T("撤回同意"), role: .destructive) {
@@ -285,7 +291,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     weak var store: BookStore?
-    @Published var status = T("請登入華南網路銀行；登入後會自動查詢並匯入。")
+    @Published var status = T("正在連線…")
     @Published var preview: Preview?
     @Published var needsMapping = false
     @Published private(set) var captcha: UIImage?
@@ -325,6 +331,12 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func fillAgain() { filled = false }
 
+    func reload() {
+        (queried, done, clicks, added, filled, finished, captcha) = (nil, [], 0, 0, false, false, nil)
+        status = T("正在連線…")
+        view.load(URLRequest(url: Self.login))
+    }
+
     /// One step of the script per call: fill the login, open the inquiry, query, read.
     func tick() async {
         guard let host = view.url?.host, Self.isBank(host), !view.isLoading,
@@ -343,7 +355,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         case "login":
             (done, added, clicks, finished) = ([], 0, 0, false)
             await fill()
-            captcha = await view.captchaImage("#code_Cap")
+            captcha = filled && LoginVault.has(Self.site) ? await view.captchaImage("#code_Cap") : nil
         case "clicked":
             captcha = nil
             clicks += 1

@@ -15,6 +15,22 @@ struct AutomationView: View {
     @AppStorage(Automation.syncKey) private var sync = true
     @AppStorage(Automation.writeKey) private var write = true
     @State private var editing: Editing?
+    @State private var loginSite: LoginSite?
+
+    private enum LoginSite: String, Identifiable {
+        case hncb, einvoice
+        var id: String { rawValue }
+    }
+
+    private func loginRow(_ title: String, _ site: LoginSite) -> some View {
+        Button { loginSite = site } label: {
+            HStack {
+                Text(title).foregroundColor(.primary)
+                Spacer()
+                Text(LoginVault.has(site.rawValue) ? T("已儲存") : T("未設定")).foregroundColor(.secondary)
+            }
+        }
+    }
 
     private struct Editing: Identifiable {
         let rule: ImportRule?
@@ -25,6 +41,15 @@ struct AutomationView: View {
 
     var body: some View {
         List {
+            Section(T("帳號密碼")) {
+                loginRow(T("華南銀行"), .hncb)
+                loginRow(T("電子發票"), .einvoice)
+            }
+            .sheet(item: $loginSite) { site in
+                LoginForm(site: site.rawValue, fields: site == .hncb
+                    ? [(T("身分證字號"), true), (T("使用者代號"), false), (T("網路密碼"), true)]
+                    : [(T("手機號碼"), false), (T("驗證碼（載具密碼）"), true)])
+            }
             Section {
                 Toggle(T("自動登入"), isOn: $login)
                 Toggle(T("自動同步"), isOn: $sync)
@@ -47,7 +72,7 @@ struct AutomationView: View {
                 Text(T("由上往下比對，第一條符合的生效；向左滑可上移或刪除。沒有符合時沿用智慧記帳的關鍵字規則。"))
             }
         }
-        .navigationTitle(T("自動化與分析規則"))
+        .navigationTitle(T("自動登入與同步設定"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { ImportRuleForm(rule: $0.rule) }
     }

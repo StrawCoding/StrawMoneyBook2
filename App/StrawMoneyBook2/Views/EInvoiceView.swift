@@ -9,6 +9,7 @@ struct EInvoiceView: View {
     var onFinished: (() -> Void)? = nil
 
     @State private var showPage = false
+    private var hidden: Bool { Automation.sync && !showPage }
     @EnvironmentObject private var store: BookStore
     @EnvironmentObject private var membership: Membership
     @StateObject private var portal = InvoicePortal()
@@ -24,12 +25,14 @@ struct EInvoiceView: View {
                 ConsentView { signed = true }
             } else if membership.isMember {
                 VStack(spacing: 0) {
-                    Text(portal.status)
-                        .font(.footnote).foregroundColor(.secondary).padding(8)
+                    if !hidden { Text(portal.status).font(.footnote).foregroundColor(.secondary).padding(8) }
                     ZStack {
-                        PortalWebView(portal: portal)
-                        if let image = portal.captcha, !showPage {
-                            CaptchaPanel(image: image, submit: { portal.submit($0) }, showPage: { showPage = true })
+                        PortalWebView(portal: portal).accessibilityHidden(hidden)
+                        if hidden {
+                            PortalCover(status: portal.status, captcha: portal.captcha, finished: portal.finished,
+                                        hasLogin: Automation.login && LoginVault.has(InvoicePortal.site),
+                                        submit: { portal.submit($0) }, setUpLogin: { settingLogin = true },
+                                        reload: { portal.reload() })
                         }
                     }
                     Button(T("匯入查到的發票（\(portal.invoices.count)）")) { choosing = true }
@@ -49,7 +52,8 @@ struct EInvoiceView: View {
             if signed && membership.isMember {
                 Menu {
                     Button(T("自動登入設定")) { settingLogin = true }
-                    Button(T("自動化與分析規則")) { showingRules = true }
+                    Button(showPage ? T("隱藏網頁") : T("顯示網頁（疑難排解）")) { showPage.toggle() }
+                    Button(T("自動登入與同步設定")) { showingRules = true }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
         }
@@ -110,7 +114,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     """
 
     static let site = "einvoice"
-    @Published var status = T("請登入財政部電子發票平台；登入後會自動查詢發票。")
+    @Published var status = T("正在連線…")
     private weak var view: WKWebView?
     @Published private(set) var captcha: UIImage?
     @Published private(set) var finished = false
@@ -122,6 +126,12 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     private var clicks = 0
 
     func fillAgain() { filled = false }
+
+    func reload() {
+        (filled, queried, finished, clicks, month, captcha) = (false, false, false, 0, 0, nil)
+        status = T("正在連線…")
+        view?.load(URLRequest(url: Self.login))
+    }
 
     /// Fills the login, then opens the carrier query and runs it (SMB `NatGovEInvoiceAutomation`).
     @MainActor

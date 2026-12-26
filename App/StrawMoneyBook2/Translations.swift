@@ -1105,4 +1105,12 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 顯示網頁|Show the page|ページを表示
 略過|Skip|スキップ
 只存在這支手機的鑰匙圈，會自動填入、不再要求 Face ID。驗證碼每次仍由您輸入。|Kept only in this phone's keychain and filled in without Face ID. You still type the captcha each time.|この端末のキーチェーンにのみ保存し、Face ID なしで自動入力します。認証コードは毎回入力します。
+先儲存帳密，之後只需要輸入驗證碼。|Save your login first; after that you only type the captcha.|先にログイン情報を保存してください。以後は認証コードだけで済みます。
+登入失敗時會換一張驗證碼。|A new captcha appears if sign-in fails.|ログインに失敗すると新しい認証コードが表示されます。
+重新連線|Reconnect|再接続
+隱藏網頁|Hide the page|ページを隠す
+顯示網頁（疑難排解）|Show the page (troubleshooting)|ページを表示（トラブル対応）
+正在連線…|Connecting…|接続中…
+自動登入與同步設定|Sign-in and sync settings|ログインと同期の設定
+帳號密碼|Saved logins|ログイン情報
 """#

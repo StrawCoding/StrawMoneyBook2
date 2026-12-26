@@ -2,32 +2,53 @@ import SwiftUI
 import WebKit
 import StrawCore
 
-/// Covers the website while it waits for the captcha, showing only that picture and a field.
-struct CaptchaPanel: View {
-    let image: UIImage
+/// The app's own screen over the website: progress, the captcha, then the result.
+struct PortalCover: View {
+    let status: String
+    let captcha: UIImage?
+    let finished: Bool
+    let hasLogin: Bool
     let submit: (String) -> Void
-    let showPage: () -> Void
+    let setUpLogin: () -> Void
+    let reload: () -> Void
 
     @State private var code = ""
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(T("請輸入驗證碼")).font(.headline)
-            Image(uiImage: image).resizable().scaledToFit().frame(height: 60)
-            TextField(T("驗證碼"), text: $code)
-                .keyboardType(.asciiCapableNumberPad)
-                .multilineTextAlignment(.center)
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 180)
-            Button(T("登入並同步")) { submit(code); code = "" }
-                .buttonStyle(.borderedProminent)
-                .disabled(code.isEmpty)
-            Button(T("顯示網頁"), action: showPage).font(.footnote)
+            if !hasLogin {
+                Text(T("先儲存帳密，之後只需要輸入驗證碼。")).multilineTextAlignment(.center)
+                Button(T("自動登入設定"), action: setUpLogin).buttonStyle(.borderedProminent)
+            } else if let captcha {
+                Text(T("請輸入驗證碼")).font(.headline)
+                Image(uiImage: captcha).resizable().scaledToFit().frame(height: 60)
+                TextField(T("驗證碼"), text: $code)
+                    .keyboardType(.asciiCapableNumberPad)
+                    .multilineTextAlignment(.center)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 180)
+                Button(T("登入並同步")) { submit(code); code = "" }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(code.isEmpty)
+                Text(T("登入失敗時會換一張驗證碼。")).font(.footnote).foregroundColor(.secondary)
+            } else {
+                if finished {
+                    Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundColor(.green)
+                    NavigationLink(T("匯入紀錄")) { ImportLogView() }
+                } else {
+                    ProgressView()
+                }
+                Text(status).multilineTextAlignment(.center).foregroundColor(.secondary)
+            }
+            if hasLogin { Button(T("重新連線"), action: reload).font(.footnote) }
+            Divider()
+            NavigationLink { AutomationView() } label: { FALabel(T("自動登入與同步設定"), "fa-gear") }
         }
+        .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemBackground))
         // A reloaded captcha makes what was typed useless.
-        .onChange(of: image.pngData()) { _ in code = "" }
+        .onChange(of: captcha?.pngData()) { _ in code = "" }
     }
 }
 
