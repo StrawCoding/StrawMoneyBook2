@@ -43,6 +43,7 @@ struct TextEntryView: View {
                                 }
                                 Text("\(draft.dayKey) · \(store.name(ofAccount: draft.accountId))")
                                     .font(.caption).foregroundColor(.secondary)
+                                if draft.kind == .expense { Toggle(T("可報銷"), isOn: reimbursable(draft.id)) }
                             }
                         }
                         .onDelete { drafts.remove(atOffsets: $0) }
@@ -56,6 +57,17 @@ struct TextEntryView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(T("關閉")) { dismiss() } } }
         }
         .navigationViewStyle(.stack)
+    }
+
+    /// As on the entry page: 可報銷 starts outside budget and statistics, off returns to the category's defaults.
+    private func reimbursable(_ id: String) -> Binding<Bool> {
+        Binding(get: { drafts.first { $0.id == id }?.isReimbursable ?? false }, set: { on in
+            guard let i = drafts.firstIndex(where: { $0.id == id }) else { return }
+            let profile = store.book.categories.first { $0.id == drafts[i].categoryId }?.profile
+            drafts[i].isReimbursable = on
+            drafts[i].includeInBudget = !on && (profile?.defaultInBudget ?? true)
+            drafts[i].includeInAnalysis = !on && (profile?.defaultInAnalysis ?? true)
+        })
     }
 
     private func title(_ draft: TextDraft) -> String {

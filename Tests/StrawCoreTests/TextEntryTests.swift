@@ -25,6 +25,15 @@ final class TextEntryTests: XCTestCase {
         XCTAssertEqual(drafts[2].kind, .income)
     }
 
+    func testReimbursementAndRecordWords() throws {
+        let drafts = try book().parseEntries(
+            "午餐120 報銷\n交通50 請款\n午餐80 不報銷\n午餐90\n午餐70 報帳 計入預算\n午餐60 不計入收支\n薪水100 報銷",
+            ledgerId: "L", today: today)
+        XCTAssertEqual(drafts.map(\.isReimbursable), [true, true, false, false, true, false, false])
+        XCTAssertEqual(drafts.map(\.includeInBudget), [false, false, true, true, true, true, true])
+        XCTAssertEqual(drafts.map(\.includeInAnalysis), [false, false, true, true, false, false, true])
+    }
+
     func testTransferBetweenTwoNamedAccounts() throws {
         let draft = try book().parseEntries("從玉山2號轉500到現金", ledgerId: "L", today: today)[0]
         XCTAssertEqual(draft.kind, .transfer)

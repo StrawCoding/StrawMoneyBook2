@@ -143,11 +143,36 @@ extension LedgerBook {
         }
         // The category's defaults apply here too, as they do when picked by hand.
         let profile = category.profile
-        let reimbursable = kind == .expense && (profile.defaultReimbursable || rule?.reimbursable == true)
+        // Words in the line win over the category and the rule (SMB `normalizeReimbursable`).
+        let reimbursable = kind == .expense
+            && (Self.reimbursableWords(original) ?? (profile.defaultReimbursable || rule?.reimbursable == true))
+        let inBudget = Self.budgetWords(original) ?? (profile.defaultInBudget && !reimbursable)
+        let inAnalysis = Self.analysisWords(original) ?? (profile.defaultInAnalysis && !reimbursable)
         return TextDraft(id: UUID().uuidString, kind: kind, amountMinor: total, dayKey: day.description,
                          accountId: accountId, peerAccountId: nil, categoryId: category.id, note: lines,
-                         includeInBudget: profile.defaultInBudget && !reimbursable,
-                         includeInAnalysis: profile.defaultInAnalysis && !reimbursable, isReimbursable: reimbursable)
+                         includeInBudget: inBudget, includeInAnalysis: inAnalysis, isReimbursable: reimbursable)
+    }
+
+    /// nil when the line says nothing about it. The "no" words are checked first: they contain the "yes" ones.
+    private static func said(_ text: String, no: String, yes: String) -> Bool? {
+        if text.range(of: no, options: [.regularExpression, .caseInsensitive]) != nil { return false }
+        if text.range(of: yes, options: [.regularExpression, .caseInsensitive]) != nil { return true }
+        return nil
+    }
+
+    private static func reimbursableWords(_ text: String) -> Bool? {
+        said(text, no: "不(?:可|需|用)?報[銷修]|自費|non[-\\s]?reimbursable|not reimbursable|personal expense|立替不可|精算不可",
+             yes: "報[銷修]|報帳|請款|墊付|\\breimburs(?:e|able)\\b|expense claim|立替|精算")
+    }
+
+    private static func budgetWords(_ text: String) -> Bool? {
+        said(text, no: "不計入預算|不算預算|不記預算|不列預算|不走預算|預算外|exclude from budget|not in budget|budget excluded|予算に?含めない",
+             yes: "計入預算|算進預算|記入預算|納入預算|列入預算|include in budget|count toward budget|budget included|予算に?含める")
+    }
+
+    private static func analysisWords(_ text: String) -> Bool? {
+        said(text, no: "不計入收支|不計收支|不記收支|不計入分析|不算分析|收支外|分析外|exclude from analysis|exclude from reports?|not in analysis|分析に?含めない",
+             yes: "計入收支|記錄收支|計入分析|算進分析|列入收支|列入分析|include in analysis|include in reports?|analyze this|分析に?含める")
     }
 
     /// The amount in a line: one written with a currency wins, counts such as "2杯" come last,
