@@ -1158,4 +1158,6 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 已啟用 {0} 項|{0} on|{0} 件有効
 共用的分類|Shared categories|共有するカテゴリ
 已選 {0} 個|{0} selected|{0} 件選択
+全部結餘|Everything left over|残り全部
+其他池|Other pools|その他の枠
 """#

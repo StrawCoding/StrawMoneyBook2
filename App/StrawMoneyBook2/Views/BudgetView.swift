@@ -426,14 +426,22 @@ struct AutoSaveList: View {
     var body: some View {
         NavigationView {
             List {
+                Section(T("整期結餘")) {
+                    row(T("全部結餘"), .total, "") { Image(systemName: "sum") }
+                }
+                let items = store.book.budgetItems(ledgerId: store.activeLedgerId, periodKey: periodKey)
+                let pools = store.book.budgetPools(ledgerId: store.activeLedgerId, periodKey: periodKey)
                 Section {
-                    row(T("整期結餘"), .total, "")
-                    ForEach(store.book.budgetItems(ledgerId: store.activeLedgerId, periodKey: periodKey)) {
-                        row(store.name(ofCategory: $0.categoryId), .item, $0.id)
+                    ForEach(items) { item in
+                        row(store.name(ofCategory: item.categoryId), .item, item.id) {
+                            CategoryIcon(icon: store.icon(ofCategory: item.categoryId))
+                        }
                     }
-                    ForEach(store.book.budgetPools(ledgerId: store.activeLedgerId, periodKey: periodKey)) {
-                        row($0.name, .pool, $0.id)
+                    ForEach(pools) { pool in
+                        row(pool.name, .pool, pool.id) { Image(systemName: "square.stack.3d.up") }
                     }
+                } header: {
+                    if !items.isEmpty || !pools.isEmpty { Text(T("其他池")) }
                 } footer: {
                     Text(T("固定預算在期間結束後轉帳；日均預算每天結算前一天。轉出帳戶餘額不足時，下次開啟 App 再試。"))
                 }
@@ -445,12 +453,14 @@ struct AutoSaveList: View {
         .navigationViewStyle(.stack)
     }
 
-    private func row(_ title: String, _ scope: BudgetSaveRule.Scope, _ refId: String) -> some View {
+    private func row<Icon: View>(_ title: String, _ scope: BudgetSaveRule.Scope, _ refId: String,
+                                 @ViewBuilder icon: () -> Icon) -> some View {
         let draft = BudgetSaveRule(ledgerId: store.activeLedgerId, periodKey: periodKey, scope: scope, refId: refId,
                                    sourceAccountId: "", targetAccountId: "")
         let current = store.book.budgetSaveRules?.first { $0.id == draft.id }
         return NavigationLink(destination: AutoSaveForm(draft: draft, current: current)) {
-            HStack {
+            HStack(spacing: 12) {
+                icon().frame(width: 28)
                 Text(title)
                 Spacer()
                 Text(current.map { T("存到 \(store.name(ofAccount: $0.targetAccountId))") } ?? T("關閉"))
