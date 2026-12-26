@@ -3,7 +3,8 @@ import CryptoKit
 import Foundation
 import LocalAuthentication
 
-/// The signed agreement needed before bank pages are read. Kept on this phone; the user can export it.
+/// The signed agreement needed before bank pages are read. Kept on this phone (the user can export it)
+/// and copied to the app's CloudKit public database as the developer's proof.
 struct ConsentRecord: Codable {
     var version: Int
     var termsSHA256: String
@@ -15,7 +16,7 @@ struct ConsentRecord: Codable {
 }
 
 enum Consent {
-    static let version = 1
+    static let version = 2
     private static let key = "consent.bank"
 
     static var terms: String {
@@ -28,6 +29,7 @@ enum Consent {
             5. This app is not affiliated with Hua Nan Bank.
             6. As far as the law allows there is no liability for indirect loss; liability for intent or gross negligence is not excluded, nor are your rights under consumer and personal data protection law.
             7. You may withdraw consent at any time.
+            8. Signing or withdrawing sends this to the developer's CloudKit database as proof: your iCloud user identifier, the time, the terms version, a hash of the terms and the signature. No bank data is sent. It is kept for disputes; ask through GitHub Issues to have it deleted.
             """
         case .ja: return """
             1. この機能は、お客様自身が華南銀行のネットバンキングにログインした後、画面の取引明細を読み取ります。ID・パスワード・認証コードは保存せず、代理ログインもしません。
@@ -37,6 +39,7 @@ enum Consent {
             5. 本アプリは華南銀行と提携・代理関係にありません。
             6. 法律の許す範囲で間接損害の責任を負いません。故意・重過失の責任は除外せず、消費者保護法・個人情報保護法上の権利も制限しません。
             7. 同意はいつでも撤回できます。
+            8. 署名・撤回時に、証明として iCloud ユーザー識別子、日時、条項の版とハッシュ、署名を開発者の CloudKit データベースに送ります。銀行データは送りません。紛争に備えて保管し、削除は GitHub Issues で依頼できます。
             """
         default: return """
             1. 本功能只在您自己登入華南網路銀行後，讀取畫面上的交易明細。App 不儲存帳號、密碼與驗證碼，也不代您登入。
@@ -46,6 +49,7 @@ enum Consent {
             5. 本 App 與華南銀行無合作或代理關係。
             6. 在法律允許範圍內不負間接損失責任；不排除故意或重大過失責任，也不限制您依消費者保護法、個人資料保護法享有的權利。
             7. 您可隨時撤回同意。
+            8. 簽署或撤回時，會把您的 iCloud 使用者識別碼、時間、條款版本與雜湊、簽章傳到開發者的 CloudKit 資料庫作為證明。不傳送任何銀行資料。紀錄為處理爭議而保存，要求刪除請至 GitHub Issues 提出。
             """
         }
     }
@@ -56,7 +60,60 @@ enum Consent {
         return record.version == version ? record : nil
     }
 
-    static func revoke() { UserDefaults.standard.removeObject(forKey: key) }
+    static func revoke() {
+        if let record { queue("revoked", record) }
+        UserDefaults.standard.removeObject(forKey: key)
+        Task { await upload() }
+    }
+
+    // MARK: Copy on Apple's server
+
+    private static let pendingKey = "consent.pending"
+
+    private struct Upload: Codable {
+        var name: String
+        var action: String
+        var record: ConsentRecord
+    }
+
+    private static var pending: [Upload] {
+        get {
+            UserDefaults.standard.data(forKey: pendingKey).flatMap { try? JSONDecoder().decode([Upload].self, from: $0) } ?? []
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: pendingKey) }
+    }
+
+    static var waitingForUpload: Bool { !pending.isEmpty }
+
+    private static func queue(_ action: String, _ record: ConsentRecord) {
+        pending += [Upload(name: "consent-\(UUID().uuidString)", action: action, record: record)]
+    }
+
+    /// Sends what is still waiting; a failure stays queued for the next try.
+    static func upload() async {
+        let database = CKContainer(identifier: CloudSync.containerID).publicCloudDatabase
+        for item in pending {
+            let cloud = CKRecord(recordType: "Consent", recordID: CKRecord.ID(recordName: item.name))
+            cloud["action"] = item.action
+            cloud["message"] = message(item.record)
+            cloud["publicKey"] = item.record.publicKey
+            cloud["signature"] = item.record.signature
+            do {
+                _ = try await database.save(cloud)
+            } catch let error as CKError where error.code == .serverRecordChanged {
+                // Already there from an earlier try.
+            } catch {
+                AppLog.shared.write("簽署紀錄上傳失敗：\(error.localizedDescription)")
+                continue
+            }
+            pending = pending.filter { $0.name != item.name }
+        }
+    }
+
+    /// Exactly what the signature covers.
+    private static func message(_ record: ConsentRecord) -> String {
+        "\(record.version)|\(record.termsSHA256)|\(record.account)|\(record.date.timeIntervalSince1970)"
+    }
 
     /// Confirms it is the phone's owner, then signs the terms with a key made for this signature.
     static func sign() async throws {
@@ -69,7 +126,9 @@ enum Consent {
         try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: T("簽署銀行明細條款"))
         let hash = SHA256.hash(data: Data(terms.utf8)).map { String(format: "%02x", $0) }.joined()
         let date = Date()
-        let message = Data("\(version)|\(hash)|\(account)|\(date.timeIntervalSince1970)".utf8)
+        var record = ConsentRecord(version: version, termsSHA256: hash, account: account, date: date,
+                                   publicKey: Data(), signature: Data())
+        let message = Data(self.message(record).utf8)
         let publicKey: Data, signature: Data
         if SecureEnclave.isAvailable {
             let signer = try SecureEnclave.P256.Signing.PrivateKey(authenticationContext: context)
@@ -80,9 +139,11 @@ enum Consent {
             publicKey = signer.publicKey.derRepresentation
             signature = try signer.signature(for: message).derRepresentation
         }
-        let record = ConsentRecord(version: version, termsSHA256: hash, account: account, date: date,
-                                   publicKey: publicKey, signature: signature)
+        record.publicKey = publicKey
+        record.signature = signature
+        queue("signed", record)
         UserDefaults.standard.set(try JSONEncoder().encode(record), forKey: key)
+        await upload()
     }
 
     /// A file with the terms and the signature, for the user to keep.

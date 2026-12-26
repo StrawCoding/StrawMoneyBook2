@@ -25,6 +25,7 @@ struct BankView: View {
         .navigationTitle(T("華南銀行明細"))
         .navigationBarTitleDisplayMode(.inline)
         .logged("華南銀行")
+        .task { await Consent.upload() }
     }
 }
 
