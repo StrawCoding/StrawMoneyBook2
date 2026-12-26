@@ -54,14 +54,27 @@ enum Consent {
         }
     }
 
+    /// Signed once: kept in the keychain so it survives reinstalling, and later wording changes
+    /// do not ask again. Version 3 is the first that covers everything the app does with it.
     static var record: ConsentRecord? {
-        guard let data = UserDefaults.standard.data(forKey: key),
-              let record = try? JSONDecoder().decode(ConsentRecord.self, from: data) else { return nil }
-        return record.version == version ? record : nil
+        var data = Data(Secrets.load(account: key).utf8)
+        // Signed by an earlier build, which kept it with the app's settings.
+        if data.isEmpty, let old = UserDefaults.standard.data(forKey: key) {
+            store(old)
+            data = old
+        }
+        guard let record = try? JSONDecoder().decode(ConsentRecord.self, from: data) else { return nil }
+        return record.version >= 3 ? record : nil
+    }
+
+    private static func store(_ data: Data) {
+        Secrets.save(String(decoding: data, as: UTF8.self), account: key)
+        UserDefaults.standard.removeObject(forKey: key)
     }
 
     static func revoke() {
         if let record { queue("revoked", record) }
+        Secrets.save("", account: key)
         UserDefaults.standard.removeObject(forKey: key)
         Task { await upload() }
     }
@@ -142,7 +155,7 @@ enum Consent {
         record.publicKey = publicKey
         record.signature = signature
         queue("signed", record)
-        UserDefaults.standard.set(try JSONEncoder().encode(record), forKey: key)
+        store(try JSONEncoder().encode(record))
         await upload()
     }
 

@@ -201,18 +201,27 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private static let login = URL(string: "https://netbank.hncb.com.tw/netbank/servlet/TrxDispatcher"
         + "?Recognition=private&state=prompt&target=InsAnTr&trx=com.lb.wibc.trx.Login")!
 
-    /// Cell texts of every table in this page and its same-site frames. Form fields are not read.
+    /// Cell texts of every table in this page and its same-site frames, merged cells repeated so
+    /// that columns line up. Form fields are not read.
     private static let tables = """
     (function(){
       var out = [];
       function visit(win) {
         try {
           win.document.querySelectorAll('table').forEach(function(table) {
-            if (table.querySelector('table, input[type=password], select')) return;
             if (window.__smbFresh && table.hasAttribute('data-smb-old')) return;
-            out.push(Array.from(table.rows).map(function(row) {
-              return Array.from(row.cells).map(function(cell) { return (cell.innerText || '').trim(); });
-            }));
+            var grid = Array.from(table.rows).map(function(){ return []; });
+            Array.from(table.rows).forEach(function(row, y) {
+              var x = 0;
+              Array.from(row.cells).forEach(function(cell) {
+                while (grid[y][x] !== undefined) x++;
+                var text = (cell.innerText || '').trim();
+                for (var dy = 0; dy < (cell.rowSpan || 1) && y + dy < grid.length; dy++)
+                  for (var dx = 0; dx < (cell.colSpan || 1); dx++) grid[y + dy][x + dx] = text;
+                x += cell.colSpan || 1;
+              });
+            });
+            out.push(grid.map(function(r){ return Array.from(r, function(c){ return c || ''; }); }));
           });
           for (var i = 0; i < win.frames.length; i++) visit(win.frames[i]);
         } catch (e) {}
@@ -358,6 +367,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         done.insert(account)
         clicks = 0
         if rows.isEmpty {
+            if !empty {
+                let tables = await run(Self.tables) as? [[[String]]] ?? []
+                AppLog.shared.write("華南自動查詢 0 筆，表格結構：\(BankRow.layout(tables: tables))")
+            }
             status = empty ? T("這個帳戶沒有新明細") : T("這一頁沒有找到交易明細")
             return
         }
@@ -378,7 +391,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func scrapeByHand() {
         Task { @MainActor in
             let found = await rows()
-            if found.isEmpty { status = T("這一頁沒有找到交易明細") }
+            if found.isEmpty { status = T("找不到明細。已記錄頁面結構，請到 設定 → 執行紀錄 分享給開發者。") }
             else { preview = Preview(rows: found, bankAccount: nil, accountId: "") }
         }
     }
@@ -386,7 +399,11 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private func rows(fresh: Bool = false) async -> [BankRow] {
         guard let host = view.url?.host, Self.isBank(host) else { return [] }
         _ = await run("window.__smbFresh = \(fresh)")
-        return BankRow.huaNan(tables: await run(Self.tables) as? [[[String]]] ?? [])
+        let tables = await run(Self.tables) as? [[[String]]] ?? []
+        let rows = BankRow.huaNan(tables: tables)
+        // Without a real sample of the page, this is what a fix is made from. No contents.
+        if rows.isEmpty && !fresh { AppLog.shared.write("華南擷取 0 筆，表格結構：\(BankRow.layout(tables: tables))") }
+        return rows
     }
 
     private func run(_ script: String) async -> Any? {

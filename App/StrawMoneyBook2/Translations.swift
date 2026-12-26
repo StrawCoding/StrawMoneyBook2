@@ -1021,6 +1021,7 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 我已滿 18 歲，或已取得法定代理人同意|I am 18 or older, or my legal guardian agrees|18歳以上、または法定代理人の同意があります
 我已閱讀並同意上述條款|I have read and agree to the terms above|上記の条項を読み、同意します
 以 Face ID／密碼簽署|Sign with Face ID or passcode|Face ID／パスコードで署名
+找不到明細。已記錄頁面結構，請到 設定 → 執行紀錄 分享給開發者。|No entries found. The page layout was logged; share it from Settings → Log.|明細が見つかりません。ページ構造を記録しました。設定 → 実行ログから共有してください。
 簽署同步條款|Sign the sync terms|同期の条項に署名
 請先在系統設定登入 iCloud 帳號|Sign in to iCloud in Settings first|先に設定で iCloud にサインインしてください
 請在下方登入華南網路銀行，進入帳務查詢的「明細」並查詢一個帳戶，看到結果後按「擷取」。|Sign in to Hua Nan online banking below, open the transaction inquiry for one account, then tap Read.|下で華南ネットバンキングにログインし、1つの口座の明細を照会してから「読み取る」を押してください。

@@ -21,6 +21,23 @@ final class BankStatementTests: XCTestCase {
         XCTAssertEqual(rows, BankRow.huaNan(tables: [table]))
     }
 
+    func testSplitHeaderAndCompactDate() {
+        let rows = BankRow.huaNan(tables: [[
+            ["帳務日", "摘要", "金額", "金額"],
+            ["帳務日", "摘要", "支出", "存入"],
+            ["1151201", "提款", "500", ""],
+        ]])
+        XCTAssertEqual(rows.map(\.dayKey), ["2026-12-01"])
+        XCTAssertEqual(rows.map(\.amountMinor), [-50000])
+    }
+
+    func testLayoutHidesContents() {
+        let report = BankRow.layout(tables: [[["交易日期", "戶名王小明的帳本紀錄"], ["115/12/01", "王小明 12345"]]])
+        XCTAssertTrue(report.contains("交易日期"))
+        XCTAssertFalse(report.contains("王"))
+        XCTAssertFalse(report.contains("12345"))
+    }
+
     func testImportAddsOnlyWhatTheAccountLacks() throws {
         var b = LedgerBook()
         let ledger = try b.addLedger(name: "個人").id

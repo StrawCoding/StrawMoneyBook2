@@ -43,7 +43,23 @@ public struct BankRow: Equatable, Identifiable {
         return out
     }
 
-    private static let dateNames = ["交易日", "日期"]
+    /// The shape of the tables with their contents blanked, for a bug report: digits → 9, other
+    /// text → 字, except short cells naming a column.
+    public static func layout(tables: [[[String]]]) -> String {
+        let labels = ["日", "時間", "摘要", "說明", "備註", "支出", "存入", "提", "存款", "餘額", "金額", "交易", "帳號", "幣別"]
+        func mask(_ cell: String) -> String {
+            let text = cell.filter { !$0.isWhitespace }
+            let isLabel = text.count <= 8 && !text.contains(where: \.isNumber) && labels.contains(where: text.contains)
+            if isLabel { return text }
+            return String(text.prefix(12).map { $0.isNumber ? "9" : ($0.isLetter ? "字" : $0) })
+        }
+        let shown = tables.filter { $0.count > 1 }.prefix(8).map { table in
+            "\(table.count)列 " + table.prefix(4).map { "[" + $0.prefix(10).map(mask).joined(separator: "|") + "]" }.joined()
+        }
+        return "表格 \(tables.count) 個；" + shown.joined(separator: "；")
+    }
+
+    private static let dateNames = ["交易日", "帳務日", "記帳日", "日期", "交易時間"]
     private static let outNames = ["支出", "提款", "提金", "提匯"]
     private static let inNames = ["存入", "存款金額", "存金"]
 
@@ -57,7 +73,9 @@ public struct BankRow: Equatable, Identifiable {
 
     /// "115/09/01", "2026-09-01 12:30" → "2026-09-01". Years below 1911 are ROC years.
     static func dayKey(_ text: String) -> String? {
-        let parts = text.split(whereSeparator: { !$0.isNumber }).prefix(3).compactMap { Int($0) }
+        var parts = text.split(whereSeparator: { !$0.isNumber }).prefix(3).compactMap { Int($0) }
+        // Written without separators: 1150901 or 20260901.
+        if let whole = parts.first, whole >= 1_000_000 { parts = [whole / 10000, whole / 100 % 100, whole % 100] }
         guard parts.count == 3 else { return nil }
         let year = parts[0] < 1911 ? parts[0] + 1911 : parts[0]
         guard (1...12).contains(parts[1]), parts[2] >= 1, year >= 2000, year < 2200,
