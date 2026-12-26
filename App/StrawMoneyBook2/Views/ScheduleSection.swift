@@ -59,4 +59,6 @@ func positiveMinor(_ text: String) -> MinorAmount? {
     return try? MoneyScale.minor(fromMajor: value)
 }
 
-func editableAmount(_ minor: MinorAmount) -> String { String(format: "%.2f", Double(minor) / 100) }
+func editableAmount(_ minor: MinorAmount) -> String {
+    String(format: minor % 100 == 0 ? "%.0f" : "%.2f", Double(minor) / 100)
+}

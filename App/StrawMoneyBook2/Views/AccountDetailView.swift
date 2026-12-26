@@ -204,8 +204,8 @@ struct AccountForm: View {
         loaded = true
         guard let account else { profile.kind = initialKind; return }
         profile = account.profile
-        opening = String(format: "%.2f", Double(profile.openingMinor) / 100)
-        limit = profile.creditLimitMinor.map { String(format: "%.2f", Double($0) / 100) } ?? ""
+        opening = editableAmount(profile.openingMinor)
+        limit = profile.creditLimitMinor.map(editableAmount) ?? ""
     }
 
     /// Empty means zero; anything unparsable is rejected.

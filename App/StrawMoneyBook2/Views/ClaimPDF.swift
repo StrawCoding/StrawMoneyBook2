@@ -151,9 +151,9 @@ enum ClaimPDF {
         let formatter = NumberFormatter()
         formatter.locale = AppLanguage.locale
         formatter.numberStyle = .decimal
-        formatter.minimumFractionDigits = 2
+        formatter.minimumFractionDigits = max(0, minor) % 100 == 0 ? 0 : 2
         formatter.maximumFractionDigits = 2
-        return formatter.string(from: NSNumber(value: Double(max(0, minor)) / 100)) ?? "0.00"
+        return formatter.string(from: NSNumber(value: Double(max(0, minor)) / 100)) ?? "0"
     }
 
     private static func date(_ key: String?) -> String { key?.replacingOccurrences(of: "-", with: "/") ?? "-" }

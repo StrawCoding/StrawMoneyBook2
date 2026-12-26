@@ -68,7 +68,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["額度池詳情"].waitForExistence(timeout: 5))
         app.buttons["編輯"].tap()
         XCTAssertTrue(amount.waitForExistence(timeout: 5))
-        XCTAssertEqual(amount.value as? String, "500.00")
+        XCTAssertEqual(amount.value as? String, "500")
         XCTAssertTrue(app.images["pool-picked"].exists)
     }
 

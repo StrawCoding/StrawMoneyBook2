@@ -7,9 +7,10 @@ enum MoneyFormat {
         let major = Double(minor) / 100
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
-        formatter.minimumFractionDigits = 2
+        // Decimals only when there are any: 120, 120.50.
+        formatter.minimumFractionDigits = minor % 100 == 0 ? 0 : 2
         formatter.maximumFractionDigits = 2
-        let body = formatter.string(from: NSNumber(value: abs(major))) ?? "0.00"
+        let body = formatter.string(from: NSNumber(value: abs(major))) ?? "0"
         if signed {
             return (minor < 0 ? "-" : (minor > 0 ? "+" : "")) + body
         }
