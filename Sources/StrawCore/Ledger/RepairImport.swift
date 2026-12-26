@@ -124,6 +124,48 @@ extension LedgerBook {
         func rows(_ kind: String, _ list: SyncItems) -> [Row] {
             list.filter { $0.key.hasPrefix(kind + ":") }.sorted { $0.key < $1.key }.map { object($0.value) }
         }
+        /// Accounts are paired by what they hold, not by name alone: two may share a name.
+        func pairAccounts() {
+            func entries(_ list: SyncItems) -> [Transaction] {
+                list.filter { $0.key.hasPrefix("tx:") }
+                    .compactMap { try? JSONDecoder().decode(Transaction.self, from: Data($0.value.utf8)) }
+            }
+            func keys(_ list: [Transaction]) -> [String: [String: Int]] {
+                list.reduce(into: [:]) { out, tx in
+                    for account in [tx.accountId, tx.peerAccountId].compactMap({ $0 }) {
+                        out[account, default: [:]]["\(tx.dayKey)|\(tx.amountMinor)", default: 0] += 1
+                    }
+                }
+            }
+            let mine = keys(entries(items)), theirs = keys(entries(incoming))
+            var pairs: [(score: [Int], theirs: String, mine: String)] = []
+            for row in rows("account", incoming) {
+                guard let id = row["id"] as? String, items["account:\(id)"] == nil else { continue }
+                let wanted = theirs[id] ?? [:]
+                let total = wanted.values.reduce(0, +)
+                for other in rows("account", items) {
+                    guard let existing = other["id"] as? String, incoming["account:\(existing)"] == nil else { continue }
+                    let have = mine[existing] ?? [:]
+                    let shared = wanted.reduce(0) { $0 + min($1.value, have[$1.key] ?? 0) }
+                    let name = text(row, ["name"]) == text(other, ["name"])
+                    let exact = name && text(row, ["currency"]) == text(other, ["currency"])
+                    let opening = text(row, ["openingMinor", "kind"]) == text(other, ["openingMinor", "kind"])
+                    // Same name, mostly the same entries (renamed here), or an untouched empty account.
+                    let renamed = shared > 0 && shared * 2 >= total
+                    let empty = total == 0 && have.isEmpty && opening && text(row, ["openingMinor"]) != "0"
+                    guard exact || (name && shared > 0) || renamed || empty else { continue }
+                    // Alike in size as well: an empty account goes with the empty one.
+                    let size = -abs(total - have.values.reduce(0, +))
+                    pairs.append(([shared, exact ? 1 : 0, opening ? 1 : 0, size], id, existing))
+                }
+            }
+            var used = Set<String>()
+            for pair in pairs.sorted(by: { $1.score.lexicographicallyPrecedes($0.score) })
+            where ids[pair.theirs] == nil && !used.contains(pair.mine) {
+                ids[pair.theirs] = pair.mine
+                used.insert(pair.mine)
+            }
+        }
         /// Pairs records of one kind by the fields that identify them.
         func match(_ kind: String, _ fields: [String]) {
             remapAll()
@@ -143,29 +185,7 @@ extension LedgerBook {
                 ids[id] = existing
             }
         }
-        match("account", ["name", "currency"])
-        // Renamed here, or imported by an older version without its currency: the entries tell.
-        func entries(_ list: SyncItems) -> [Transaction] {
-            list.filter { $0.key.hasPrefix("tx:") }
-                .compactMap { try? JSONDecoder().decode(Transaction.self, from: Data($0.value.utf8)) }
-        }
-        remapAll()
-        let mineEntries = entries(items), theirEntries = entries(incoming)
-        for row in rows("account", incoming) {
-            guard let id = row["id"] as? String, items["account:\(id)"] == nil else { continue }
-            let taken = Set(rows("account", incoming).compactMap { $0["id"] as? String }).union(ids.values)
-            let free = rows("account", items).filter { !taken.contains($0["id"] as? String ?? "") }
-            let sameName = free.filter { text($0, ["name"]) == text(row, ["name"]) }.compactMap { $0["id"] as? String }
-            var existing = Self.sameEntries(as: id, in: theirEntries, among: sameName, of: mineEntries, atLeastHalf: false)
-                ?? Self.sameEntries(as: id, in: theirEntries, among: free.compactMap { $0["id"] as? String }, of: mineEntries)
-            // Without entries only the opening balance can tell.
-            if existing == nil, !theirEntries.contains(where: { $0.accountId == id || $0.peerAccountId == id }),
-               text(row, ["openingMinor"]) != "0" {
-                let same = free.filter { text($0, ["openingMinor", "kind"]) == text(row, ["openingMinor", "kind"]) }
-                if same.count == 1 { existing = same[0]["id"] as? String }
-            }
-            if let existing { ids[id] = existing }
-        }
+        pairAccounts()
         match("category", ["kind", "name"])
         match("loan", ["counterparty", "isLend", "principalMinor", "dayKey"])
         match("holding", ["symbol", "name"])

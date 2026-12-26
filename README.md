@@ -1,55 +1,67 @@
 # StrawMoneyBook2（SMB2）
 
-StrawMoneyBook 的 iOS 原生重做版。與平台無關的記帳規則抽成 `StrawCore` Swift Package，
-規則以 StrawMoneyBook v1.7.8 的實際計算結果為準（黃金測試比對）。
+StrawMoneyBook 的 iOS 原生版，以 SwiftUI 重寫。App 名稱為 **StrawMB**，支援 iOS 15 以上，
+介面語言有繁體中文、English、日本語。
 
-**狀態：** 核心規則與 P0 介面已寫完；App 介面尚未在真機驗證。
+記帳規則獨立成與平台無關的 `StrawCore` Swift Package，計算結果以 StrawMoneyBook 為準（黃金測試比對）。
+
+## 功能
+
+- **記帳**：支出、收入、轉帳、退款、四則運算鍵盤、文字記帳、自動分類規則、附加項目
+- **帳戶與資產**：多帳本、多幣別與匯率、信用卡帳單與繳款、存錢筒、證券
+- **預算**：曆月或發薪週期、日均額度、共享額度池、結餘自動轉帳
+- **往來款**：借貸、報銷、請款單（可匯出 PDF）
+- **查閱**：分析圖表與 PDF、交易日曆、搜尋、訂閱追蹤
+- **分類**：自訂圖示、拖曳排序、群組管理
+- **其他**：電子發票匯入（手機條碼）、主題、App 鎖、記帳與繳款提醒
+
+## 資料、備份與同步
+
+- 帳本存在裝置上。
+- 備份到 iCloud 雲碟、Google Drive、WebDAV 或 SFTP：每次一個檔案，保留份數可選，可刪除與還原。
+- iCloud 帳本同步與共享。
+- 匯入 SMB 的 JSON 備份與 CSV；「修復匯入」只補缺少的資料，寫入前列出餘額變化，並可復原。
+- 「執行紀錄」記錄錯誤、卡頓與異常結束，只存在手機上，由使用者自行分享。
+
+部分功能需要會員（App 內購買）。
+
+## 尚未包含
+
+銀行同步、Wear、問答記帳、外幣帳戶用於借貸／請款／證券、同步衝突處理。
+許多畫面與外部服務（電子發票、iCloud、內購）尚未在真機完整驗證。
 
 ## 結構
 
 | 路徑 | 說明 |
 |---|---|
-| `Sources/StrawCore` | 純邏輯：金額、四則運算式、過帳符號、曆月／發薪週期、信用卡期間、日均預算、帳本資料模型 |
-| `Tests/StrawCoreTests` | 單元測試與黃金測試（`Fixtures/` 由 SMB 實際程式輸出） |
-| `App/StrawMoneyBook2` | SwiftUI App：首頁、帳戶、分類、新增交易、設定（發薪日） |
-| `UITests` | XCUITest 冒煙測試 |
+| `Sources/StrawCore` | 純邏輯：帳本模型、過帳、預算、信用卡、匯入匯出 |
+| `Tests/StrawCoreTests` | 單元測試與黃金測試 |
+| `App/StrawMoneyBook2` | SwiftUI App |
+| `UITests` | 模擬器 UI 冒煙測試 |
 | `tools/export-golden.mjs` | 從 SMB 的 JavaScript 產生黃金資料 |
-| `docs/PLAN.md` | 計畫與進度 |
 
-## 測試
+## 開發
 
 ```bash
-swift test    # 核心測試，Linux 與 macOS 皆可
+swift test                # 核心測試，Linux 與 macOS 皆可
+
+brew install xcodegen     # 在 Mac 上開啟 App
+xcodegen generate
+open StrawMoneyBook2.xcodeproj
 ```
 
-GitHub Actions（`macos-15`）會跑 `swift test`，並用 XcodeGen 產生專案後建置 iOS 模擬器版本。
+GitHub Actions 會跑核心測試與 iOS 模擬器 UI 測試。發版版本在 Linux 上以 [xtool](https://xtool.sh) 編譯後上傳 TestFlight。
 
-## 重新產生黃金資料
-
-需要本機有 StrawMoneyBook 的 `frontend` 目錄：
+重新產生黃金資料（需要本機有 StrawMoneyBook 的 `frontend` 目錄）：
 
 ```bash
 SMB_FRONTEND=/path/to/StrawMoneyBook/frontend TZ=Asia/Taipei node tools/export-golden.mjs
 ```
 
-## 在 Mac 上開啟 App
+## 與 SMB 的差異
 
-```bash
-brew install xcodegen
-xcodegen generate
-open StrawMoneyBook2.xcodeproj
-```
-
-## 已知差異（相對於 SMB）
-
-- `normalizeMinor` 實際為 JavaScript `Math.round`（`-2.5 → -2`），與 SMB 註解不符，SMB2 照實作。
-- `assertNonZero` 回傳未取整的原值，取整發生在過帳時。
-- 獨立日均規則的 `none` 單位會保留數值，但不影響結果，SMB2 直接丟棄。
-- **訂閱扣款日（刻意修正）**：SMB 在沒有設定扣款日時，會沿用上一期已被截短的日期，1/31 的月繳之後一直停在 28 號。SMB2 改用起始日的「日」作為錨點（1/31 → 2/28 → 3/31）。單步計算 `addInterval` 仍與 SMB 完全一致，以供黃金測試比對。
-
-## 尚未包含
-
-有價證券、報銷與請款、存錢罐、借貸還款分配、分析報表與 PDF、同步與備份、電子發票、銀行同步。真機驗證。
+- `normalizeMinor` 依 SMB 實際行為使用 JavaScript `Math.round`（`-2.5 → -2`）。
+- 訂閱扣款日（刻意修正）：沒有設定扣款日時以起始日為準（1/31 → 2/28 → 3/31），不會停在 28 號。
 
 ## 授權
 

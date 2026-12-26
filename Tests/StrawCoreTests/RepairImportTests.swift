@@ -79,4 +79,24 @@ final class RepairImportTests: XCTestCase {
         XCTAssertEqual(report.balances, [.init(name: "現金", before: balance + 5000, after: balance)])
         XCTAssertEqual(report.entries.map(\.note), ["午餐"])
     }
+
+    func testTwoAccountsWithOneNameNeverSwap() throws {
+        let twins = Data("""
+        {"tables":{
+          "ledgers":[{"id":"l","name":"個人"}],
+          "accounts":[{"id":"a","name":"華南","opening_balance_minor":1000},{"id":"b","name":"華南"}],
+          "categories":[{"id":"c","name":"飲食","kind":"expense"}],
+          "transactions":[
+            {"id":"t1","type":"expense","account_id":"a","category_id":"c","amount_minor":-100,"occurred_at":"2026-12-01"},
+            {"id":"t2","type":"expense","account_id":"a","category_id":"c","amount_minor":-200,"occurred_at":"2026-12-02"}
+          ]
+        }}
+        """.utf8)
+        // The pairing order follows random ids, so one run proves little.
+        for _ in 0..<40 {
+            var b = LedgerBook()
+            _ = try b.importSMBBackup(twins)
+            XCTAssertTrue(try b.repairSMBBackup(twins, into: b.ledgers[0].id).isEmpty)
+        }
+    }
 }
