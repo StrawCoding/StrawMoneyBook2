@@ -136,17 +136,19 @@ extension LedgerBook {
         budgetItems = (budgetItems ?? []).filter { $0.id != id }
     }
 
-    /// SMB `copyPreviousMonthBudget`: the source period replaces the target's budgets. Returns how many were copied.
+    public func hasBudget(ledgerId: String, periodKey: String) -> Bool {
+        !budgetItems(ledgerId: ledgerId, periodKey: periodKey).isEmpty
+            || !budgetPools(ledgerId: ledgerId, periodKey: periodKey).isEmpty
+    }
+
+    /// SMB `copyPreviousMonthBudget`, limited to an empty target. Returns how many items were copied.
     @discardableResult
     public mutating func copyBudget(ledgerId: String, from source: String, to target: String) -> Int {
-        guard source != target, !(budgetItems(ledgerId: ledgerId, periodKey: source).isEmpty
-            && budgetPools(ledgerId: ledgerId, periodKey: source).isEmpty) else { return 0 }
-        budgetItems?.removeAll { $0.ledgerId == ledgerId && $0.periodKey == target }
-        budgetPools?.removeAll { $0.ledgerId == ledgerId && $0.periodKey == target }
+        // Only into a period with no budget yet, so nothing set there is ever replaced.
+        guard source != target, hasBudget(ledgerId: ledgerId, periodKey: source),
+              !hasBudget(ledgerId: ledgerId, periodKey: target) else { return 0 }
         budgetSaveRules?.removeAll { $0.ledgerId == ledgerId && $0.periodKey == target }
-        let existing = Set(budgetItems(ledgerId: ledgerId, periodKey: target).map(\.categoryId))
         let copies = budgetItems(ledgerId: ledgerId, periodKey: source)
-            .filter { !existing.contains($0.categoryId) }
             .map { BudgetItem(ledgerId: ledgerId, periodKey: target, categoryId: $0.categoryId,
                               amountMinor: $0.amountMinor, isDaily: $0.isDaily,
                               ruleUnit: $0.ruleUnit, ruleValues: $0.ruleValues) }

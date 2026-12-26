@@ -136,20 +136,27 @@ struct BudgetView: View {
                                 poolCard(pool, store.book.poolStats(pool, range: period.range, day: store.today))
                             }
                         }
-                        Button(T("新增共享額度池")) { addingPool = true }
-                        if !overview.rows.isEmpty || !pools.isEmpty {
-                            Button(T("結餘自動轉帳")) { autoSaving = true }
+                        let empty = overview.rows.isEmpty && pools.isEmpty
+                        if empty {
+                            Text(T("這一期還沒有預算")).foregroundColor(theme.muted).padding(.top, 8)
+                        }
+                        if empty && store.book.hasBudget(ledgerId: store.activeLedgerId, periodKey: previous.key) {
+                            action(T("沿用上期預算"), "arrow.uturn.forward") {
+                                store.copyBudget(from: previous.key, to: period.key)
+                            }
+                        }
+                        action(T("新增分類預算"), "plus") { adding = true }
+                        action(T("新增共享額度池"), "square.stack.3d.up") { addingPool = true }
+                        if !empty {
+                            let rules = (store.book.budgetSaveRules ?? []).filter {
+                                $0.ledgerId == store.activeLedgerId && $0.periodKey == period.key
+                            }.count
+                            action(T("結餘自動轉帳"), "arrow.left.arrow.right",
+                                   value: rules > 0 ? T("已啟用 \(rules) 項") : T("關閉")) { autoSaving = true }
                                 .sheet(isPresented: $autoSaving) { AutoSaveList(periodKey: period.key) }
                         }
                         if period.range.end < store.today && overview.remainMinor > 0 {
-                            Button(T("結餘存入帳戶")) { movingSurplus = true }
-                        }
-                        if overview.rows.isEmpty && pools.isEmpty {
-                            Text(T("這一期還沒有預算")).foregroundColor(theme.muted)
-                        }
-                        if !store.book.budgetItems(ledgerId: store.activeLedgerId, periodKey: previous.key).isEmpty
-                            || !store.book.budgetPools(ledgerId: store.activeLedgerId, periodKey: previous.key).isEmpty {
-                            Button(T("沿用上期預算")) { store.copyBudget(from: previous.key, to: period.key) }
+                            action(T("結餘存入帳戶"), "tray.and.arrow.down") { movingSurplus = true }
                         }
                     }
                     .padding(16)
@@ -191,6 +198,26 @@ struct BudgetView: View {
                 .font(.caption).foregroundColor(theme.muted)
             }
         }
+    }
+
+    /// One full-width row per thing that can be done here, with its current setting.
+    private func action(_ title: String, _ icon: String, value: String? = nil, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Card {
+                HStack(spacing: 12) {
+                    Image(systemName: icon).font(.title3).foregroundColor(theme.primary).frame(width: 28)
+                    Text(title).foregroundColor(theme.text)
+                    Spacer()
+                    if let value { Text(value).foregroundColor(theme.muted) }
+                    Image(systemName: "chevron.right").foregroundColor(theme.muted)
+                }
+                .frame(minHeight: 32)
+                .contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(.plain)
+        // The icons would otherwise be read out with the title.
+        .accessibilityLabel(value.map { "\(title) \($0)" } ?? title)
     }
 
     private func step(_ icon: String, _ label: String, _ target: CivilDate) -> some View {

@@ -1116,6 +1116,7 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 只存在這支手機的 App 內，不進備份與同步。驗證仍由您完成。|Kept inside the app on this phone, not in backups or sync. You still complete the verification.|この端末のアプリ内にのみ保存し、バックアップや同期には含みません。認証はご自身で行います。
 帳密已填好，請完成驗證後按登入。|Login filled in. Complete the check, then press sign in.|入力しました。認証を完了してログインしてください。
 請勾選下方的驗證|Tick the box below|下のチェックボックスを押してください
+驗證完成，正在登入並同步…|Verification complete. Signing in and syncing…|認証が完了しました。ログインして同期しています…
 找不到登入頁或明細頁。可按「重新連線」，或在右上角顯示網頁查看。|Neither the sign-in nor the inquiry page was found. Reconnect, or show the page from the top right.|ログイン画面も照会画面も見つかりません。再接続するか、右上からページを表示してください。
 無法連線：{0}|Cannot connect: {0}|接続できません：{0}
 認不出查詢頁。請在下方網頁按「查詢」，查到的發票會自動收下。|The query page was not recognised. Press 查詢 on the page below; invoices found are collected.|照会ページを認識できません。下のページで「查詢」を押すと、見つかった発票を取り込みます。
@@ -1153,4 +1154,6 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 確認匯入明細|Confirm transactions|明細の取り込み確認
 確認匯入發票|Confirm invoices|インボイスの取り込み確認
 判斷不出時的分類|Category when unsure|判定できない場合のカテゴリ
+新增分類預算|Add category budget|カテゴリ予算を追加
+已啟用 {0} 項|{0} on|{0} 件有効
 """#

@@ -391,6 +391,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published private(set) var bankAccounts: [BankAccount] = []
 
     private var filled = false
+    /// Submit once after the user completes Turnstile; the challenge itself stays user-operated.
+    private var verificationSubmitted = false
     private var asked = false
     private var queried: String?
     private var waited = 0
@@ -429,6 +431,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func reload() {
         (queried, done, clicks, added, filled, finished, verifying, idle) = (nil, [], 0, 0, false, false, false, 0)
+        verificationSubmitted = false
         (part, collected) = (0, [])
         status = T("正在連線…")
         view.load(URLRequest(url: Self.login))
@@ -457,6 +460,11 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             let check = await run(Self.verifyScript) as? String ?? "none"
             verifying = filled
             verified = check != "wait"
+            if check == "ok", !verificationSubmitted {
+                verificationSubmitted = true
+                status = T("驗證完成，正在登入並同步…")
+                submit()
+            }
         case "clicked":
             verifying = false
             clicks += 1
@@ -489,7 +497,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
     }
 
-    /// The page's own login button, pressed by the user from the app's screen.
+    /// Calls the bank page's own login handler after the user completes Turnstile.
     func submit() {
         verifying = false
         view.evaluateJavaScript("if (typeof doSubmit === 'function') doSubmit();")

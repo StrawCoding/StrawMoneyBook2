@@ -37,7 +37,7 @@ final class BudgetBookTests: XCTestCase {
         XCTAssertEqual(monday.remainMinor, 2_000)
     }
 
-    func testRejectsBadItemsAndCopyReplacesThePeriod() throws {
+    func testRejectsBadItemsAndCopyOnlyFillsAnEmptyPeriod() throws {
         var b = try book()
         let base = BudgetItem(id: "1", ledgerId: "L", periodKey: "2027-02", categoryId: "food", amountMinor: 100)
         try b.saveBudgetItem(base)
@@ -46,8 +46,8 @@ final class BudgetBookTests: XCTestCase {
         XCTAssertThrowsError(try b.saveBudgetItem(BudgetItem(ledgerId: "L", periodKey: "2027-02", categoryId: "bus",
                                                              amountMinor: 1, isDaily: true, ruleUnit: .weekday)))
         XCTAssertEqual(b.copyBudget(ledgerId: "L", from: "2027-02", to: "2027-03"), 1)
-        // SMB replaces the target period, so copying again gives the same result.
-        XCTAssertEqual(b.copyBudget(ledgerId: "L", from: "2027-02", to: "2027-03"), 1)
+        // A period that has a budget is left alone.
+        XCTAssertEqual(b.copyBudget(ledgerId: "L", from: "2027-02", to: "2027-03"), 0)
         XCTAssertEqual(b.budgetItems(ledgerId: "L", periodKey: "2027-03").count, 1)
     }
 
