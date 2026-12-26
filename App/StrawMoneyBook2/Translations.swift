@@ -982,4 +982,17 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 先到「附加項目」建立項目|Create items under Add-ons first|先に「追加項目」で項目を作成してください
 加入附加項目|Add an add-on|追加項目を入れる
 請輸入關鍵字|Enter a keyword|キーワードを入力してください
+修復匯入 SMB 的 JSON 備份|Repair from an SMB JSON backup|SMB の JSON バックアップから修復
+修復匯入 CSV|Repair from CSV|CSV から修復
+修復匯入|Repair import|修復インポート
+只補回缺少的資料和空白欄位，不覆蓋、不重複。刪除過但備份裡還有的資料（包含訂閱和自動轉帳）也會補回。寫入前會先列出內容讓你確認。|Only adds what is missing and fills blank fields; nothing is overwritten or duplicated. Things you deleted that are still in the backup (subscriptions and auto transfers included) come back too. You see the list before anything is written.|不足しているデータと空欄だけを補い、上書きや重複はしません。削除してもバックアップに残っているデータ（定期支払いや自動振替を含む）も復元されます。書き込む前に内容を確認できます。
+要補上這些資料嗎？|Add this missing data?|不足データを追加しますか？
+補上|Add|追加
+修復匯入完成|Repair finished|修復が完了しました
+沒有缺少的資料|Nothing is missing|不足しているデータはありません
+預支款|Advances|前受金
+共享額度池|Shared pools|共有予算枠
+訂閱|Subscriptions|定期支払い
+補齊欄位的紀錄：{0}|Records with fields filled in: {0}|項目を補った記録：{0}
+找不到同名的帳本，請用一般匯入新增|No ledger with the same name; use a normal import instead|同名の帳簿がありません。通常のインポートを使ってください
 """#

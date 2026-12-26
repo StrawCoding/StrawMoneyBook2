@@ -13,11 +13,18 @@ struct DataView: View {
     @State private var showingPicker = false
     @State private var shared: SharedFile?
     @State private var restoring: Data?
+    @State private var repairing: RepairJob?
     @State private var message: String?
     @State private var confirmingErase = false
     @State private var confirmingEraseAgain = false
 
-    enum Source { case restore, smb, csv }
+    enum Source { case restore, smb, csv, repairSMB, repairCSV }
+
+    struct RepairJob {
+        let data: Data
+        let csv: Bool
+        let summary: String
+    }
 
     struct SharedFile: Identifiable {
         let url: URL
@@ -59,6 +66,14 @@ struct DataView: View {
                 Text(T("SMB 備份會新增成另一個帳本，包含帳戶、分類、交易、借貸、證券、預算、存錢筒、訂閱和請款單。CSV 使用 SMB 匯出的欄位；重複匯入同一個檔案會產生重複交易。"))
             }
             Section {
+                Button(T("修復匯入 SMB 的 JSON 備份")) { pick(.repairSMB) }
+                Button(T("修復匯入 CSV")) { pick(.repairCSV) }
+            } header: {
+                Text(T("修復匯入"))
+            } footer: {
+                Text(T("只補回缺少的資料和空白欄位，不覆蓋、不重複。刪除過但備份裡還有的資料（包含訂閱和自動轉帳）也會補回。寫入前會先列出內容讓你確認。"))
+            }
+            Section {
                 Button(T("刪除所有本機資料"), role: .destructive) { confirmingErase = true }
                     .confirmationDialog(T("這支手機上的帳本、設定和儲存的密碼會全部刪除。"), isPresented: $confirmingErase,
                                         titleVisibility: .visible) {
@@ -84,8 +99,37 @@ struct DataView: View {
                 if let data = restoring { message = store.restore(data) ? T("已還原") : store.takeError() }
             }
         }
+        .alert(T("要補上這些資料嗎？"), isPresented: Binding(get: { repairing != nil }, set: { if !$0 { repairing = nil } }),
+               presenting: repairing) { job in
+            Button(T("補上")) {
+                message = store.repairImport(job.data, csv: job.csv) ? T("修復匯入完成") : store.takeError()
+            }
+            Button(T("取消"), role: .cancel) {}
+        } message: { job in
+            Text(job.summary)
+        }
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button(T("好"), role: .cancel) {}
+        }
+    }
+
+    private func preview(_ data: Data, csv: Bool) {
+        do {
+            let report = try store.previewRepair(data, csv: csv)
+            if report.isEmpty {
+                message = T("沒有缺少的資料")
+                return
+            }
+            let names = [("tx", T("交易")), ("account", T("帳戶")), ("category", T("分類")), ("loan", T("借貸")),
+                         ("holding", T("證券")), ("claim", T("請款單")), ("advance", T("預支款")),
+                         ("reimbursement", T("報銷")), ("budget", T("預算")), ("pool", T("共享額度池")),
+                         ("saverule", T("結餘自動轉帳")), ("jar", T("存錢筒")), ("sub", T("訂閱")),
+                         ("addon", T("附加項目")), ("rule", T("自動分類規則")), ("rate", T("匯率"))]
+            var lines = names.compactMap { kind, name in report.added[kind].map { "\(name) +\($0)" } }
+            if report.filled > 0 { lines.append(T("補齊欄位的紀錄：\(report.filled)")) }
+            repairing = RepairJob(data: data, csv: csv, summary: lines.joined(separator: "\n"))
+        } catch {
+            message = L(error.localizedDescription)
         }
     }
 
@@ -125,6 +169,8 @@ struct DataView: View {
             case .csv:
                 guard let text = String(data: data, encoding: .utf8) else { message = T("CSV 需為 UTF-8 編碼"); return }
                 message = store.importCSV(text).map { T("已匯入：\(L($0.summary))") } ?? store.takeError()
+            case .repairSMB: preview(data, csv: false)
+            case .repairCSV: preview(data, csv: true)
             case nil: break
             }
         } catch {

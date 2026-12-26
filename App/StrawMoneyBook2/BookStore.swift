@@ -372,6 +372,23 @@ final class BookStore: ObservableObject {
         return mutate(unlimited: true) { report = try $0.importCSV(text, ledgerId: ledgerId) } ? report : nil
     }
 
+    /// What a repair import would put back, without changing anything.
+    func previewRepair(_ data: Data, csv: Bool) throws -> RepairReport {
+        var copy = book
+        return try Self.repair(&copy, data, csv: csv, ledgerId: activeLedgerId)
+    }
+
+    func repairImport(_ data: Data, csv: Bool) -> Bool {
+        let ledgerId = activeLedgerId
+        return mutate(unlimited: true) { _ = try Self.repair(&$0, data, csv: csv, ledgerId: ledgerId) }
+    }
+
+    private static func repair(_ book: inout LedgerBook, _ data: Data, csv: Bool, ledgerId: String) throws -> RepairReport {
+        guard csv else { return try book.repairSMBBackup(data, into: ledgerId) }
+        guard let text = String(data: data, encoding: .utf8) else { throw StrawCoreError("CSV 需為 UTF-8 編碼") }
+        return try book.repairCSV(text, ledgerId: ledgerId)
+    }
+
     func takeError() -> String {
         defer { clearError() }
         return lastError ?? T("操作失敗")
