@@ -53,6 +53,7 @@ extension BookStore {
         cloud.disableAll()   // first, so the empty book is never read as deletions
         GoogleDrive().signOut()
         Secrets.deleteAll()
+        LoginVault.deleteAll()
         let defaults = UserDefaults.standard
         if let domain = Bundle.main.bundleIdentifier {
             for key in (defaults.persistentDomain(forName: domain) ?? [:]).keys { defaults.removeObject(forKey: key) }

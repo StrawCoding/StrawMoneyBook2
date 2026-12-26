@@ -2,8 +2,26 @@ import SwiftUI
 import WebKit
 import StrawCore
 
-/// 華南銀行明細：使用者在網頁上自己登入並查詢，按「擷取」才讀目前頁面的明細表格。
-/// The app never fills in or reads the login form, and keeps no cookies afterwards.
+/// 銀行同步：先選銀行。
+struct BankHubView: View {
+    var body: some View {
+        List {
+            Section(T("選擇銀行")) {
+                NavigationLink { BankView() } label: { FALabel(T("華南銀行"), "fa-building-columns") }
+                HStack {
+                    FALabel(T("第一銀行"), "fa-building-columns")
+                    Spacer()
+                    Text(T("尚未支援"))
+                }
+                .foregroundColor(.secondary)
+            }
+        }
+        .navigationTitle(T("銀行同步"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// 華南銀行：App 填好帳密，使用者輸入驗證碼登入；登入後自動查詢並匯入。
 struct BankView: View {
     @EnvironmentObject private var membership: Membership
 
@@ -22,14 +40,14 @@ struct BankView: View {
                 ConsentView { signed = true }
             }
         }
-        .navigationTitle(T("華南銀行明細"))
+        .navigationTitle(T("華南銀行"))
         .navigationBarTitleDisplayMode(.inline)
         .logged("華南銀行")
         .task { await Consent.upload() }
     }
 }
 
-private struct ConsentView: View {
+struct ConsentView: View {
     let done: () -> Void
 
     @State private var adult = false
@@ -68,10 +86,9 @@ private struct ConsentView: View {
 private struct BankPortalView: View {
     let revoke: () -> Void
 
+    @EnvironmentObject private var store: BookStore
     @StateObject private var portal = BankPortal()
-    @State private var found: [BankRow] = []
-    @State private var choosing = false
-    @State private var message: String?
+    @State private var settingLogin = false
     @State private var shared: SharedFile?
 
     private struct SharedFile: Identifiable {
@@ -81,31 +98,62 @@ private struct BankPortalView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(T("請在下方登入華南網路銀行，進入帳務查詢的「明細」並查詢一個帳戶，看到結果後按「擷取」。"))
-                .font(.footnote).foregroundColor(.secondary).padding(8)
+            Text(portal.status).font(.footnote).foregroundColor(.secondary).padding(8)
             BankWebView(portal: portal)
-            Button(T("擷取本頁明細")) {
-                message = nil
-                portal.scrape { rows in
-                    if rows.isEmpty { message = T("這一頁沒有找到交易明細") } else { found = rows; choosing = true }
-                }
-            }
-            .padding(12)
-            if let message { Text(message).font(.footnote).foregroundColor(.red).padding(.bottom, 8) }
+            Button(T("擷取本頁明細")) { portal.scrapeByHand() }.padding(12)
         }
         .toolbar {
             Menu {
+                Button(T("自動登入設定")) { settingLogin = true }
+                Button(T("重設帳戶對應")) { portal.resetMapping() }
                 Button(T("匯出簽署紀錄")) { shared = Consent.export().map(SharedFile.init) }
-                Button(T("撤回同意"), role: .destructive, action: revoke)
+                Button(T("撤回同意"), role: .destructive) {
+                    LoginVault.delete(BankPortal.site)
+                    revoke()
+                }
             } label: { Image(systemName: "ellipsis.circle") }
         }
-        .sheet(isPresented: $choosing) { BankImportForm(rows: found) }
+        .sheet(isPresented: $settingLogin, onDismiss: { portal.fillAgain() }) {
+            LoginForm(site: BankPortal.site, fields: [(T("身分證字號"), true), (T("使用者代號"), false), (T("網路密碼"), true)])
+        }
+        .sheet(item: $portal.preview) { BankImportForm(preview: $0) }
+        .sheet(isPresented: $portal.needsMapping) { BankMappingForm(portal: portal) }
         .sheet(item: $shared) { ShareSheet(url: $0.url) }
+        .task {
+            portal.store = store
+            while !Task.isCancelled {
+                await portal.tick()
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+        }
+    }
+}
+
+/// Which book account each bank account goes into.
+private struct BankMappingForm: View {
+    @ObservedObject var portal: BankPortal
+
+    @State private var picked: [String: String] = [:]
+
+    var body: some View {
+        SheetForm(title: T("帳戶對應"), save: {
+            portal.map(picked)
+            return nil
+        }) {
+            ForEach(portal.bankAccounts) { account in
+                Section(account.name) {
+                    AccountPicker(title: T("匯入到"), selection: Binding(
+                        get: { picked[account.id] ?? "" }, set: { picked[account.id] = $0 }))
+                }
+            }
+            Text(T("不選擇的帳戶不會同步。"))
+        }
+        .onAppear { picked = portal.mapping }
     }
 }
 
 private struct BankImportForm: View {
-    let rows: [BankRow]
+    let preview: BankPortal.Preview
 
     @EnvironmentObject private var store: BookStore
     @State private var accountId = ""
@@ -114,14 +162,20 @@ private struct BankImportForm: View {
         SheetForm(title: T("匯入明細"), save: {
             guard !accountId.isEmpty else { return T("請選擇帳戶") }
             let ledgerId = store.activeLedgerId
-            return store.formResult(store.run {
-                _ = try $0.importBankRows(rows, ledgerId: ledgerId, accountId: accountId)
+            let result = store.formResult(store.run {
+                _ = try $0.importBankRows(preview.rows, ledgerId: ledgerId, accountId: accountId)
             })
+            // From now on this bank account syncs without asking.
+            if result == nil, let bank = preview.bankAccount {
+                BankPortal.confirm(bank)
+                BankPortal.synced(bank)
+            }
+            return result
         }) {
             AccountPicker(title: T("帳戶"), selection: $accountId)
-            let fresh = Set(store.book.newBankRows(rows, accountId: accountId).map(\.id))
+            let fresh = Set(store.book.newBankRows(preview.rows, accountId: accountId).map(\.id))
             Section {
-                ForEach(rows) { row in
+                ForEach(preview.rows) { row in
                     HStack {
                         VStack(alignment: .leading) {
                             Text(row.summary)
@@ -137,10 +191,12 @@ private struct BankImportForm: View {
                 Text(T("將新增 \(fresh.count) 筆"))
             }
         }
+        .onAppear { if accountId.isEmpty { accountId = preview.accountId } }
     }
 }
 
 /// The bank's website, kept to the bank's own hosts.
+@MainActor
 final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     private static let login = URL(string: "https://netbank.hncb.com.tw/netbank/servlet/TrxDispatcher"
         + "?Recognition=private&state=prompt&target=InsAnTr&trx=com.lb.wibc.trx.Login")!
@@ -153,6 +209,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         try {
           win.document.querySelectorAll('table').forEach(function(table) {
             if (table.querySelector('table, input[type=password], select')) return;
+            if (window.__smbFresh && table.hasAttribute('data-smb-old')) return;
             out.push(Array.from(table.rows).map(function(row) {
               return Array.from(row.cells).map(function(cell) { return (cell.innerText || '').trim(); });
             }));
@@ -180,12 +237,247 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     private static func isBank(_ host: String) -> Bool { host == "hncb.com.tw" || host.hasSuffix(".hncb.com.tw") }
 
-    func scrape(_ done: @escaping ([BankRow]) -> Void) {
-        guard let host = view.url?.host, Self.isBank(host) else { return done([]) }
-        view.evaluateJavaScript(Self.tables) { result, _ in
-            done(BankRow.huaNan(tables: result as? [[[String]]] ?? []))
+    // MARK: Automatic sync
+
+    static let site = "hncb"
+    private static let mapKey = "bank.hncb.map"
+    private static let confirmedKey = "bank.hncb.confirmed"
+    private static let lastKey = "bank.hncb.last"
+
+    struct BankAccount: Identifiable {
+        let id: String
+        let name: String
+    }
+
+    struct Preview: Identifiable {
+        let id = UUID()
+        let rows: [BankRow]
+        let bankAccount: String?
+        let accountId: String
+    }
+
+    weak var store: BookStore?
+    @Published var status = T("請登入華南網路銀行；登入後會自動查詢並匯入。")
+    @Published var preview: Preview?
+    @Published var needsMapping = false
+    @Published private(set) var bankAccounts: [BankAccount] = []
+
+    private var filled = false
+    private var asked = false
+    private var queried: String?
+    private var waited = 0
+    private var clicks = 0
+    private var done: Set<String> = []
+    private var added = 0
+
+    var mapping: [String: String] {
+        UserDefaults.standard.dictionary(forKey: Self.mapKey) as? [String: String] ?? [:]
+    }
+
+    static func confirm(_ bankAccount: String) {
+        let list = UserDefaults.standard.stringArray(forKey: confirmedKey) ?? []
+        UserDefaults.standard.set(Array(Set(list + [bankAccount])), forKey: confirmedKey)
+    }
+
+    static func synced(_ bankAccount: String) {
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "\(lastKey).\(bankAccount)")
+    }
+
+    func map(_ picked: [String: String]) {
+        // Unpicked accounts are stored as "" so the question is not asked again.
+        let all = Dictionary(bankAccounts.map { ($0.id, picked[$0.id] ?? "") }, uniquingKeysWith: { a, _ in a })
+        UserDefaults.standard.set(all, forKey: Self.mapKey)
+        needsMapping = false
+    }
+
+    func resetMapping() {
+        UserDefaults.standard.removeObject(forKey: Self.mapKey)
+        UserDefaults.standard.removeObject(forKey: Self.confirmedKey)
+        for account in bankAccounts { UserDefaults.standard.removeObject(forKey: "\(Self.lastKey).\(account.id)") }
+        done = []
+        clicks = 0
+        asked = false
+    }
+
+    func fillAgain() { filled = false }
+
+    /// One step of the script per call: fill the login, open the inquiry, query, read.
+    func tick() async {
+        guard let host = view.url?.host, Self.isBank(host), !view.isLoading,
+              preview == nil, !needsMapping else { return }
+        if let account = queried { return await readResult(account) }
+        let mapped = mapping
+        let next = bankAccounts.first { !(mapped[$0.id] ?? "").isEmpty && !done.contains($0.id) }
+        let range = next.map { Self.range(for: $0.id) }
+        let step = await run(Self.stepScript + "(" + jsLiteral([
+            "submit": next != nil, "account": next?.id ?? "",
+            "start": range?.start ?? [], "end": range?.end ?? [], "click": clicks < 8,
+        ]) + ")") as? [String: Any] ?? [:]
+        switch step["state"] as? String {
+        case "login":
+            (done, added, clicks) = ([], 0, 0)
+            await fill()
+        case "clicked":
+            clicks += 1
+            status = T("正在開啟帳務查詢…")
+        case "form":
+            let found = (step["accounts"] as? [[String]] ?? []).compactMap {
+                $0.count == 2 && !$0[0].isEmpty ? BankAccount(id: $0[0], name: $0[1]) : nil
+            }
+            if bankAccounts.map(\.id) != found.map(\.id) { bankAccounts = found }
+            if !found.isEmpty, found.allSatisfy({ mapping[$0.id] == nil }), !asked {
+                (asked, needsMapping) = (true, true)   // cancelling does not bring it straight back
+            }
+        case "submitted":
+            queried = next?.id
+            waited = 0
+            status = T("查詢中…")
+        default:
+            break
         }
     }
+
+    private func fill() async {
+        guard !filled, LoginVault.has(Self.site) else {
+            if !filled { status = T("請登入；可在右上角設定自動登入。") }
+            return
+        }
+        filled = true   // once per page visit, so a cancelled Face ID is not asked again and again
+        guard let fields = await LoginVault.load(Self.site), fields.count == 3,
+              let host = view.url?.host, Self.isBank(host) else { return }
+        _ = await run(Self.fillScript + "(" + jsLiteral(fields) + ")")
+        status = T("帳密已填好，請輸入驗證碼並按登入。")
+    }
+
+    private func readResult(_ account: String) async {
+        let rows = await rows(fresh: true)
+        let empty = await run(Self.nothingFound) as? Bool ?? false
+        waited += 1
+        guard !rows.isEmpty || empty || waited > 12 else { return }
+        queried = nil
+        done.insert(account)
+        clicks = 0
+        if rows.isEmpty {
+            status = empty ? T("這個帳戶沒有新明細") : T("這一頁沒有找到交易明細")
+            return
+        }
+        guard let store, let accountId = mapping[account] else { return }
+        if UserDefaults.standard.stringArray(forKey: Self.confirmedKey)?.contains(account) == true {
+            let ledgerId = store.book.accounts.first { $0.id == accountId }?.ledgerId ?? store.activeLedgerId
+            var count = 0
+            if store.run({ count = try $0.importBankRows(rows, ledgerId: ledgerId, accountId: accountId) }) {
+                Self.synced(account)
+                added += count
+                status = T("已自動匯入 \(added) 筆")
+            }
+        } else {
+            preview = Preview(rows: rows, bankAccount: account, accountId: accountId)
+        }
+    }
+
+    func scrapeByHand() {
+        Task { @MainActor in
+            let found = await rows()
+            if found.isEmpty { status = T("這一頁沒有找到交易明細") }
+            else { preview = Preview(rows: found, bankAccount: nil, accountId: "") }
+        }
+    }
+
+    private func rows(fresh: Bool = false) async -> [BankRow] {
+        guard let host = view.url?.host, Self.isBank(host) else { return [] }
+        _ = await run("window.__smbFresh = \(fresh)")
+        return BankRow.huaNan(tables: await run(Self.tables) as? [[[String]]] ?? [])
+    }
+
+    private func run(_ script: String) async -> Any? {
+        await withCheckedContinuation { done in
+            view.evaluateJavaScript(script) { result, _ in done.resume(returning: result) }
+        }
+    }
+
+    /// ROC year, month, day of the first and last day to ask for (the bank allows three months).
+    private static func range(for account: String) -> (start: [Int], end: [Int]) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Taipei") ?? .current
+        let now = Date()
+        let earliest = calendar.date(byAdding: .day, value: -88, to: now) ?? now
+        let last = UserDefaults.standard.double(forKey: "\(lastKey).\(account)")
+        let since = last > 0 ? Date(timeIntervalSince1970: last - 7 * 86400) : earliest
+        func roc(_ date: Date) -> [Int] {
+            let c = calendar.dateComponents([.year, .month, .day], from: date)
+            return [(c.year ?? 1970) - 1911, c.month ?? 1, c.day ?? 1]
+        }
+        return (roc(max(since, earliest)), roc(now))
+    }
+
+    private static let nothingFound = """
+    (function visit(win) {
+      try {
+        var body = win.document.body;
+        if (body && !body.hasAttribute('data-smb-old') && /查無資料|沒有資料/.test(body.innerText)) return true;
+        for (var i = 0; i < win.frames.length; i++) if (visit(win.frames[i])) return true;
+      } catch (e) {}
+      return false;
+    })(window);
+    """
+
+    /// Fills the login form; pressing the button stays with the user.
+    private static let fillScript = """
+    (function(f){
+      function set(q, v) { var el = document.querySelector(q); if (!el) return;
+        el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }
+      set('#USERIDTEXT, input[name="USERIDTEXT"]', f[0]);
+      if (typeof window.syncHiddenUSERID === 'function') window.syncHiddenUSERID();
+      set('#USERID, input[name="USERID"]', f[0]);
+      set('#NICKNAME, input[name="NICKNAME"]', f[1]);
+      set('#password, input[name="PASSWORD"]', f[2]);
+      var c = document.querySelector('#TrxCaptchaKey, input[name="TrxCaptchaKey"]');
+      if (c) c.focus();
+      return true;
+    })
+    """
+
+    /// Ported from SMB `HuaNanBankAutomation`: find the inquiry form, or click towards it.
+    private static let stepScript = """
+    (function(cfg){
+      var docs = [];
+      (function visit(win) { try { docs.push([win.document, win]); for (var i = 0; i < win.frames.length; i++) visit(win.frames[i]); } catch (e) {} })(window);
+      if (docs.some(function(d){ return d[0].querySelector('#TrxCaptchaKey, input[name="TrxCaptchaKey"]'); })) return {state: 'login'};
+      for (var i = 0; i < docs.length; i++) {
+        var doc = docs[i][0], win = docs[i][1];
+        var acct = doc.querySelector('#acct1, select[name="acct1"]');
+        if (!acct) continue;
+        var accounts = Array.from(acct.options).map(function(o){ return [o.value, (o.textContent || '').trim()]; });
+        if (!cfg.submit) return {state: 'form', accounts: accounts};
+        function fire(el) { el.dispatchEvent(new Event('change', {bubbles: true})); }
+        function pick(name, v) { var el = doc.querySelector('select[name="' + name + '"]'); if (!el) return false;
+          var m = Array.from(el.options).find(function(o){ return parseInt(o.value, 10) === v || parseInt(o.textContent, 10) === v; });
+          if (!m) return false; el.value = m.value; fire(el); return true; }
+        acct.value = cfg.account; fire(acct);
+        if (typeof win.changeAcct === 'function') try { win.changeAcct(0); } catch (e) {}
+        var radio = doc.querySelector('input[type="radio"][name="inqtype"][value="3"]');
+        if (radio) radio.click();
+        if (typeof win.changeInqType === 'function') try { win.changeInqType(); } catch (e) {}
+        var ok = pick('S_Year', cfg.start[0]) && pick('S_Month', cfg.start[1]) && pick('S_Date', cfg.start[2])
+          && pick('E_Year', cfg.end[0]) && pick('E_Month', cfg.end[1]) && pick('E_Date', cfg.end[2]);
+        if (!ok) return {state: 'form', accounts: accounts};
+        docs.forEach(function(d){ d[0].querySelectorAll('table, body').forEach(function(t){ t.setAttribute('data-smb-old', '1'); }); });
+        if (typeof win.doSubmit === 'function') { win.doSubmit(); return {state: 'submitted'}; }
+        var link = doc.querySelector('a[href*="doSubmit"]');
+        if (link) { link.click(); return {state: 'submitted'}; }
+        return {state: 'form', accounts: accounts};
+      }
+      if (!cfg.click) return {state: 'idle'};
+      var wanted = ['a[href*="InqMain"]', 'a[href*="InqAcctParent"], a[onclick*="InqAcctParent"]'];
+      for (var j = 0; j < wanted.length; j++) {
+        for (var k = 0; k < docs.length; k++) {
+          var node = docs[k][0].querySelector(wanted[j]);
+          if (node) { node.click(); return {state: 'clicked'}; }
+        }
+      }
+      return {state: 'idle'};
+    })
+    """
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -194,6 +486,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
         decisionHandler(url.scheme == "https" && Self.isBank(url.host ?? "") ? .allow : .cancel)
     }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { filled = false }
 
     /// Links that open a new window stay in this one.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,

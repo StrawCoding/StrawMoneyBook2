@@ -9,12 +9,17 @@ struct EInvoiceView: View {
     @EnvironmentObject private var membership: Membership
     @StateObject private var portal = InvoicePortal()
     @State private var choosing = false
+    @State private var signed = Consent.record != nil
+    @State private var settingLogin = false
+    @EnvironmentObject private var bookStore: BookStore
 
     var body: some View {
         Group {
-            if membership.isMember {
+            if membership.isMember && !signed {
+                ConsentView { signed = true }
+            } else if membership.isMember {
                 VStack(spacing: 0) {
-                    Text(T("請在下方登入財政部電子發票平台，查詢「手機條碼發票」，查到的發票會列在按鈕上。"))
+                    Text(portal.status)
                         .font(.footnote).foregroundColor(.secondary).padding(8)
                     PortalWebView(portal: portal)
                     Button(T("匯入查到的發票（\(portal.invoices.count)）")) { choosing = true }
@@ -30,7 +35,23 @@ struct EInvoiceView: View {
         }
         .navigationTitle(T("電子發票"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if signed && membership.isMember {
+                Button(T("自動登入設定")) { settingLogin = true }
+            }
+        }
+        .sheet(isPresented: $settingLogin, onDismiss: { portal.fillAgain() }) {
+            LoginForm(site: InvoicePortal.site, fields: [(T("手機號碼"), false), (T("驗證碼（載具密碼）"), true)])
+        }
         .sheet(isPresented: $choosing) { InvoiceImportForm(invoices: portal.invoices) }
+        .onChange(of: portal.invoices) { portal.autoImport($0, into: bookStore) }
+        .task {
+            await Consent.upload()
+            while !Task.isCancelled {
+                if signed && membership.isMember { await portal.tick() }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+        }
     }
 }
 
@@ -58,6 +79,94 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     })();
     """
 
+    static let site = "einvoice"
+    @Published var status = T("請登入財政部電子發票平台；登入後會自動查詢發票。")
+    private weak var view: WKWebView?
+    private var filled = false
+    private var queried = false
+    private var clicks = 0
+
+    func fillAgain() { filled = false }
+
+    /// Fills the login, then opens the carrier query and runs it (SMB `NatGovEInvoiceAutomation`).
+    @MainActor
+    func tick() async {
+        guard let view, !view.isLoading, let host = view.url?.host,
+              host == "einvoice.nat.gov.tw" || host.hasSuffix(".einvoice.nat.gov.tw") else { return }
+        if await run("!!document.querySelector('#mobile_phone')") as? Bool == true {
+            (queried, clicks) = (false, 0)
+            guard !filled, LoginVault.has(Self.site) else { return }
+            filled = true
+            guard let fields = await LoginVault.load(Self.site), fields.count == 2 else { return }
+            _ = await run(Self.fillScript + "(" + jsLiteral(fields) + ")")
+            status = T("帳密已填好，請輸入驗證碼並按登入。")
+            return
+        }
+        guard !queried else { return }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Taipei") ?? .current
+        let now = calendar.dateComponents([.year, .month, .day], from: Date())
+        func roc(_ day: Int) -> String {
+            String(format: "%03d/%02d/%02d", (now.year ?? 1970) - 1911, now.month ?? 1, day)
+        }
+        let dates = [roc(1), roc(now.day ?? 1)]
+        let result = await run(Self.queryScript + "(" + jsLiteral([dates, clicks < 3]) + ")") as? String
+        if result == "queried" {
+            queried = true
+            status = T("已送出查詢")
+        } else if result == "clicked" {
+            clicks += 1
+        }
+    }
+
+    /// Once the user has imported by hand, later invoices go to the same account and category.
+    func autoImport(_ invoices: [EInvoice], into store: BookStore) {
+        let defaults = UserDefaults.standard
+        guard let accountId = defaults.string(forKey: "einvoice.account"),
+              let categoryId = defaults.string(forKey: "einvoice.category"),
+              store.activeAccounts.contains(where: { $0.id == accountId }) else { return }
+        let fresh = invoices.filter { !store.book.hasInvoice($0.number) }
+        guard !fresh.isEmpty else { return }
+        let ledgerId = store.activeLedgerId
+        if store.run({ _ = try $0.importInvoices(fresh, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId) }) {
+            status = T("已自動匯入 \(fresh.count) 張發票")
+        }
+    }
+
+    @MainActor
+    private func run(_ script: String) async -> Any? {
+        guard let view else { return nil }
+        return await withCheckedContinuation { done in
+            view.evaluateJavaScript(script) { result, _ in done.resume(returning: result) }
+        }
+    }
+
+    private static let fillScript = """
+    (function(f){
+      function set(q, v) { var el = document.querySelector(q); if (!el) return;
+        el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }
+      set('#mobile_phone', f[0]); set('#password', f[1]);
+      var c = document.querySelector('#captcha'); if (c) c.focus();
+      return true;
+    })
+    """
+
+    private static let queryScript = """
+    (function(cfg){
+      var start = document.querySelector("input[name='startDate'],#startDate");
+      var end = document.querySelector("input[name='endDate'],#endDate");
+      var button = document.querySelector("#btnQuery,button[type='submit']");
+      if (start && end && button) {
+        [[start, cfg[0][0]], [end, cfg[0][1]]].forEach(function(p){ p[0].value = p[1];
+          p[0].dispatchEvent(new Event('input', {bubbles: true})); p[0].dispatchEvent(new Event('change', {bubbles: true})); });
+        button.click(); return 'queried';
+      }
+      var nav = document.querySelector("a[href*='btc']");
+      if (nav && cfg[1]) { nav.click(); return 'clicked'; }
+      return 'idle';
+    })
+    """
+
     func makeWebView() -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.addUserScript(
@@ -65,6 +174,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         configuration.userContentController.add(WeakHandler(self), name: "invoices")
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.load(URLRequest(url: Self.login))
+        self.view = view
         return view
     }
 
@@ -108,9 +218,14 @@ struct InvoiceImportForm: View {
             guard !picked.isEmpty else { return T("請選擇發票") }
             let chosen = invoices.filter { picked.contains($0.number) }
             let ledgerId = store.activeLedgerId
-            return store.formResult(store.run {
+            let result = store.formResult(store.run {
                 _ = try $0.importInvoices(chosen, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId)
             })
+            if result == nil {
+                UserDefaults.standard.set(accountId, forKey: "einvoice.account")
+                UserDefaults.standard.set(categoryId, forKey: "einvoice.category")
+            }
+            return result
         }) {
             AccountPicker(title: T("帳戶"), selection: $accountId)
             GroupedPicker(title: T("分類"), selection: $categoryId, groups: categoryGroups(store.categories(kind: .expense)))

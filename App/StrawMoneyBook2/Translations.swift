@@ -1021,7 +1021,7 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 我已滿 18 歲，或已取得法定代理人同意|I am 18 or older, or my legal guardian agrees|18歳以上、または法定代理人の同意があります
 我已閱讀並同意上述條款|I have read and agree to the terms above|上記の条項を読み、同意します
 以 Face ID／密碼簽署|Sign with Face ID or passcode|Face ID／パスコードで署名
-簽署銀行明細條款|Sign the bank entries terms|銀行明細の条項に署名
+簽署同步條款|Sign the sync terms|同期の条項に署名
 請先在系統設定登入 iCloud 帳號|Sign in to iCloud in Settings first|先に設定で iCloud にサインインしてください
 請在下方登入華南網路銀行，進入帳務查詢的「明細」並查詢一個帳戶，看到結果後按「擷取」。|Sign in to Hua Nan online banking below, open the transaction inquiry for one account, then tap Read.|下で華南ネットバンキングにログインし、1つの口座の明細を照会してから「読み取る」を押してください。
 擷取本頁明細|Read entries on this page|このページの明細を読み取る
@@ -1032,4 +1032,33 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 {0} · 已有紀錄|{0} · already recorded|{0} · 記録済み
 將新增 {0} 筆|{0} to be added|{0} 件を追加します
 銀行明細只能匯入台幣帳戶|Bank entries go into TWD accounts only|銀行明細は台湾ドル口座のみ取り込めます
+只存在這支手機的鑰匙圈，使用時需 Face ID 或密碼。驗證碼每次仍由您輸入。|Kept only in this phone's keychain; using it needs Face ID or the passcode. You still type the captcha each time.|この端末のキーチェーンにのみ保存し、使用には Face ID かパスコードが必要です。認証コードは毎回入力します。
+刪除已儲存的帳密|Delete the saved login|保存したログイン情報を削除
+自動登入|Automatic sign-in|自動ログイン
+自動登入設定|Sign-in settings|ログイン設定
+儲存失敗：請先在系統設定開啟螢幕鎖密碼|Could not save: set a screen passcode first|保存できません。先に画面ロックのパスコードを設定してください
+選擇銀行|Choose a bank|銀行を選択
+華南銀行|Hua Nan Bank|華南銀行
+第一銀行|First Bank|第一銀行
+尚未支援|Not yet supported|未対応
+銀行同步|Bank sync|銀行同期
+重設帳戶對應|Reset account mapping|口座の対応をリセット
+身分證字號|National ID|身分証番号
+使用者代號|User code|ユーザーコード
+網路密碼|Online banking password|ネットバンキングのパスワード
+帳戶對應|Account mapping|口座の対応
+匯入到|Import into|取り込み先
+不選擇的帳戶不會同步。|Accounts left unset are not synced.|未選択の口座は同期しません。
+請登入華南網路銀行；登入後會自動查詢並匯入。|Sign in to Hua Nan online banking; entries are then fetched and imported.|華南ネットバンキングにログインすると自動で照会して取り込みます。
+正在開啟帳務查詢…|Opening the inquiry…|照会画面を開いています…
+查詢中…|Querying…|照会中…
+請登入；可在右上角設定自動登入。|Please sign in. Automatic sign-in can be set at the top right.|ログインしてください。右上で自動ログインを設定できます。
+帳密已填好，請輸入驗證碼並按登入。|Login filled in. Type the captcha and press sign in.|入力しました。認証コードを入力してログインしてください。
+這個帳戶沒有新明細|No new entries for this account|この口座に新しい明細はありません
+已自動匯入 {0} 筆|{0} entries imported automatically|{0} 件を自動で取り込みました
+手機號碼|Mobile number|携帯番号
+驗證碼（載具密碼）|Carrier password|キャリアパスワード
+請登入財政部電子發票平台；登入後會自動查詢發票。|Sign in to the e-invoice platform; invoices are then fetched.|電子発票プラットフォームにログインすると自動で照会します。
+已送出查詢|Query sent|照会を送信しました
+已自動匯入 {0} 張發票|{0} invoices imported automatically|{0} 枚の発票を自動で取り込みました
 """#
