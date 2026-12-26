@@ -1165,4 +1165,6 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 寫入 {0} 筆|Save {0}|{0} 件を記帳
 捨棄|Discard|破棄
 已放入暫存清單，共 {0} 筆待確認|Added to the waiting list; {0} to check|一時リストに追加、確認待ち {0} 件
+銀行（{0}）|Bank ({0})|銀行（{0}）
+電子發票（{0}）|E-invoices ({0})|電子発票（{0}）
 """#

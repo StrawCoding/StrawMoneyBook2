@@ -43,6 +43,13 @@ struct PendingView: View {
     @State private var suggested: [String: ImportChoice] = [:]
     @State private var invoiceAccount = UserDefaults.standard.string(forKey: "einvoice.account") ?? ""
     @State private var message: String?
+    /// Bank and invoices are looked at and saved one at a time.
+    @State private var showInvoices = PendingInbox.shared.items.bank.isEmpty
+
+    /// The picked lines of the page on screen.
+    private var pickedHere: Set<String> {
+        picked.intersection(showInvoices ? inbox.items.invoices.map(\.number) : inbox.items.bank.map(\.id))
+    }
 
     private var accounts: [String] { Set(inbox.items.bank.map(\.accountId)).sorted() }
 
@@ -52,10 +59,17 @@ struct PendingView: View {
 
     var body: some View {
         List {
-            if inbox.items.count == 0 {
+            Section {
+                Picker(T("來源"), selection: $showInvoices) {
+                    Text(T("銀行（\(inbox.items.bank.count)）")).tag(false)
+                    Text(T("電子發票（\(inbox.items.invoices.count)）")).tag(true)
+                }
+                .pickerStyle(.segmented)
+            }
+            if showInvoices ? inbox.items.invoices.isEmpty : inbox.items.bank.isEmpty {
                 Text(T("沒有待匯入的明細")).foregroundColor(.secondary)
             }
-            ForEach(accounts, id: \.self) { accountId in
+            ForEach(showInvoices ? [] : accounts, id: \.self) { accountId in
                 Section {
                     Text(store.name(ofAccount: accountId)).font(.headline)
                 }
@@ -67,9 +81,8 @@ struct PendingView: View {
                     }
                 }
             }
-            if !inbox.items.invoices.isEmpty {
+            if showInvoices && !inbox.items.invoices.isEmpty {
                 Section {
-                    Text(T("電子發票")).font(.headline)
                     AccountPicker(title: T("帳戶"), selection: $invoiceAccount)
                 }
                 ForEach(inbox.items.invoices) { invoice in
@@ -85,12 +98,13 @@ struct PendingView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(T("寫入 \(picked.count) 筆"), action: write).disabled(picked.isEmpty)
+                Button(T("寫入 \(pickedHere.count) 筆"), action: write).disabled(pickedHere.isEmpty)
             }
         }
         .onAppear { refresh() }
         .onChange(of: inbox.items) { _ in refresh() }
         .onChange(of: invoiceAccount) { _ in refresh() }
+        .onChange(of: showInvoices) { _ in message = nil }
     }
 
     private func item(_ id: String, _ title: String, _ day: String, _ amount: String, ledgerId: String, income: Bool,
@@ -146,6 +160,7 @@ struct PendingView: View {
         message = nil
         let items = inbox.items
         let chosen = suggested.merging(edited) { $1 }
+        let picked = pickedHere
         let invoices = items.invoices.filter { picked.contains($0.number) }
         if !invoices.isEmpty && invoiceAccount.isEmpty {
             message = T("請選擇帳戶")
