@@ -63,7 +63,9 @@ final class SmokeTests: XCTestCase {
         let amount = app.textFields["pool-amount"]
         amount.tap()
         amount.typeText("500")
+        app.buttons["pool-categories"].tap()
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "午餐")).firstMatch.tap()
+        app.navigationBars["共用的分類"].buttons.firstMatch.tap()
         app.buttons["儲存"].tap()
         let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "pool")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
@@ -72,7 +74,7 @@ final class SmokeTests: XCTestCase {
         app.buttons["編輯"].tap()
         XCTAssertTrue(amount.waitForExistence(timeout: 5))
         XCTAssertEqual(amount.value as? String, "500")
-        XCTAssertTrue(app.images["pool-picked"].exists)
+        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pool-child-")).firstMatch.exists)
     }
 
     /// A sheet with a manual item can be created and exported; the screenshots are kept by CI.

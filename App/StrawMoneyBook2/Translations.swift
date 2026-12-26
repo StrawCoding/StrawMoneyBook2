@@ -1156,4 +1156,6 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 判斷不出時的分類|Category when unsure|判定できない場合のカテゴリ
 新增分類預算|Add category budget|カテゴリ予算を追加
 已啟用 {0} 項|{0} on|{0} 件有効
+共用的分類|Shared categories|共有するカテゴリ
+已選 {0} 個|{0} selected|{0} 件選択
 """#

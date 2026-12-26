@@ -295,34 +295,31 @@ struct PoolForm: View {
             TextField(isDaily ? T("每日金額") : T("本期金額"), text: $amount).keyboardType(.decimalPad)
                 .accessibilityIdentifier("pool-amount")
             Toggle(T("剩餘額度留在池內"), isOn: $rolls)
+            Section {
+                NavigationLink(destination: PoolCategoryPicker(picked: $picked)) {
+                    HStack {
+                        Text(T("共用的分類"))
+                        Spacer()
+                        Text(T("已選 \(picked.count) 個")).foregroundColor(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("pool-categories")
+            }
             if !picked.isEmpty {
                 Section(T("子項目預算（選填）")) {
                     ForEach(store.categories(kind: .expense).filter { picked.contains($0.id) }) { category in
-                        HStack {
+                        HStack(spacing: 12) {
+                            CategoryIcon(icon: store.icon(ofCategory: category.id)).frame(width: 28)
                             Text(category.name)
+                            Spacer()
                             TextField(T("不限"), text: Binding(get: { own[category.id] ?? "" }, set: { own[category.id] = $0 }))
                                 .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                                .frame(maxWidth: 120)
+                                .accessibilityIdentifier("pool-child-\(category.name)")
                         }
+                        .frame(minHeight: 36)
                     }
                 }
-            }
-            ForEach(categoryGroups(store.categories(kind: .expense))) { group in
-              Section(T("共用的分類 · \(group.title)")) {
-                ForEach(group.options) { category in
-                    Button {
-                        if picked.contains(category.id) { picked.remove(category.id) } else { picked.insert(category.id) }
-                    } label: {
-                        HStack {
-                            CategoryIcon(icon: category.icon).frame(width: 24)
-                            Text(category.name).foregroundColor(.primary)
-                            Spacer()
-                            if picked.contains(category.id) {
-                                Image(systemName: "checkmark").accessibilityIdentifier("pool-picked")
-                            }
-                        }
-                    }
-                }
-              }
             }
             if let pool {
                 Button(T("刪除額度池"), role: .destructive) {
@@ -345,6 +342,37 @@ struct PoolForm: View {
             return child
         }
         return store.formResult(store.saveBudgetPool(result))
+    }
+}
+
+/// Which categories draw from a pool.
+private struct PoolCategoryPicker: View {
+    @Binding var picked: Set<String>
+    @EnvironmentObject private var store: BookStore
+
+    var body: some View {
+        List {
+            ForEach(categoryGroups(store.categories(kind: .expense))) { group in
+                Section(group.title) {
+                    ForEach(group.options) { category in
+                        Button {
+                            if picked.contains(category.id) { picked.remove(category.id) } else { picked.insert(category.id) }
+                        } label: {
+                            HStack(spacing: 12) {
+                                CategoryIcon(icon: category.icon).frame(width: 28)
+                                Text(category.name).foregroundColor(.primary)
+                                Spacer()
+                                Image(systemName: picked.contains(category.id) ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
+                            }
+                            .frame(minHeight: 36)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle(T("共用的分類"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
