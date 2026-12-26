@@ -32,7 +32,9 @@ struct EInvoiceView: View {
                             PortalCover(status: portal.status, captcha: portal.captcha, finished: portal.finished,
                                         hasLogin: Automation.login && LoginVault.has(InvoicePortal.site),
                                         submit: { portal.submit($0) }, setUpLogin: { settingLogin = true },
-                                        reload: { portal.reload() })
+                                        reload: { portal.reload() }, start: $portal.start,
+                                        earliest: InvoicePortal.earliest, needsStart: portal.needsStart,
+                                        confirmStart: { portal.confirmStart() })
                         }
                     }
                     Button(T("匯入查到的發票（\(portal.invoices.count)）")) { choosing = true }
@@ -120,6 +122,29 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     @Published private(set) var captcha: UIImage?
     @Published private(set) var finished = false
     private static let lastKey = "einvoice.last"
+
+    /// The platform keeps about six months.
+    static var earliest: Date {
+        let month = Taipei.calendar.dateInterval(of: .month, for: Date())?.start ?? Date()
+        return Taipei.calendar.date(byAdding: .month, value: -5, to: month) ?? month
+    }
+
+    private static var lastRun: Date? {
+        let time = UserDefaults.standard.double(forKey: lastKey)
+        return time > 0 ? Date(timeIntervalSince1970: time) : nil
+    }
+
+    private var picked: Date?
+    @Published var start = InvoicePortal.lastRun
+        ?? Taipei.calendar.dateInterval(of: .month, for: Date())?.start ?? Date() {
+        didSet { picked = start }
+    }
+    @Published private(set) var needsStart = InvoicePortal.lastRun == nil
+
+    func confirmStart() {
+        picked = start
+        needsStart = false
+    }
     private var filled = false
     private var queried = false
     private var waited = 0
@@ -166,7 +191,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
             return
         }
         captcha = nil
-        guard Automation.sync, !finished else { return }
+        guard Automation.sync, !finished, !needsStart else { return }
         if needsHelp {
             // The user queries by hand; once something has arrived, carry on as usual.
             if !invoices.isEmpty {
@@ -175,7 +200,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
             }
             return
         }
-        let ranges = Self.ranges()
+        let ranges = ranges()
         if queried {
             // Give the platform's answer time to arrive before the next month.
             waited += 1
@@ -236,26 +261,13 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         """ + jsLiteral(code) + ");")
     }
 
-    /// First and last ROC day of each month to query, from the last sync (two days earlier, because
-    /// shops may upload late) to today. At most six months back.
-    private static func ranges() -> [[String]] {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Taipei") ?? .current
-        let now = Date()
-        let last = UserDefaults.standard.double(forKey: lastKey)
-        let monthStart = calendar.dateInterval(of: .month, for: now)?.start ?? now
-        let earliest = calendar.date(byAdding: .month, value: -5, to: monthStart) ?? monthStart
-        var day = last > 0 ? max(Date(timeIntervalSince1970: last - 2 * 86400), earliest) : monthStart
-        func roc(_ date: Date) -> String {
-            let c = calendar.dateComponents([.year, .month, .day], from: date)
-            return String(format: "%03d/%02d/%02d", (c.year ?? 1970) - 1911, c.month ?? 1, c.day ?? 1)
-        }
-        var out: [[String]] = []
-        while day <= now, let month = calendar.dateInterval(of: .month, for: day) {
-            out.append([roc(day), roc(min(month.end.addingTimeInterval(-1), now))])
-            day = month.end
-        }
-        return out
+    /// First and last ROC day of each month to query. Without a date set by the user it starts two
+    /// days before the last sync, because shops may upload late.
+    private func ranges() -> [[String]] {
+        let since = picked ?? Self.lastRun.map { $0.addingTimeInterval(-2 * 86400) } ?? start
+        func roc(_ day: CivilDate) -> String { String(format: "%03d/%02d/%02d", day.year - 1911, day.month, day.day) }
+        return SyncRange.months(from: Taipei.day(max(since, Self.earliest)), to: Taipei.day(Date()))
+            .map { [roc($0.start), roc($0.end)] }
     }
 
     /// Once the user has imported by hand, later invoices go to the same account and category.

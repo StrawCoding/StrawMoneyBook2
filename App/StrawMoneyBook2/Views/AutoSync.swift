@@ -11,6 +11,11 @@ struct PortalCover: View {
     let submit: (String) -> Void
     let setUpLogin: () -> Void
     let reload: () -> Void
+    @Binding var start: Date
+    let earliest: Date
+    /// First sync: nothing is asked for until the user has picked the day.
+    let needsStart: Bool
+    let confirmStart: () -> Void
 
     @State private var code = ""
 
@@ -19,7 +24,13 @@ struct PortalCover: View {
             if !hasLogin {
                 Text(T("先儲存帳密，之後只需要輸入驗證碼。")).multilineTextAlignment(.center)
                 Button(T("自動登入設定"), action: setUpLogin).buttonStyle(.borderedProminent)
+            } else if needsStart {
+                Text(T("從哪一天開始查詢？")).font(.headline)
+                StartDateRow(start: $start, earliest: earliest)
+                Button(T("開始同步"), action: confirmStart).buttonStyle(.borderedProminent)
+                Text(T("之後預設從上次同步的時間接著查，也可以再改。")).font(.footnote).foregroundColor(.secondary)
             } else if let captcha {
+                StartDateRow(start: $start, earliest: earliest)
                 Text(T("請輸入驗證碼")).font(.headline)
                 Image(uiImage: captcha).resizable().scaledToFit().frame(height: 60)
                 TextField(T("驗證碼"), text: $code)
@@ -32,6 +43,7 @@ struct PortalCover: View {
                     .disabled(code.isEmpty)
                 Text(T("登入失敗時會換一張驗證碼。")).font(.footnote).foregroundColor(.secondary)
             } else {
+                StartDateRow(start: $start, earliest: earliest)
                 if finished {
                     Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundColor(.green)
                     NavigationLink(T("匯入紀錄")) { ImportLogView() }
@@ -49,6 +61,30 @@ struct PortalCover: View {
         .background(Color(.systemBackground))
         // A reloaded captcha makes what was typed useless.
         .onChange(of: captcha?.pngData()) { _ in code = "" }
+    }
+}
+
+struct StartDateRow: View {
+    @Binding var start: Date
+    let earliest: Date
+
+    var body: some View {
+        DatePicker(T("起始日期"), selection: $start, in: earliest...Date(), displayedComponents: .date)
+            .frame(maxWidth: 280)
+    }
+}
+
+/// Dates as the bank and the platform see them.
+enum Taipei {
+    static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Taipei") ?? .current
+        return calendar
+    }
+
+    static func day(_ date: Date) -> CivilDate {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return CivilDate(year: c.year ?? 1970, month: c.month ?? 1, day: c.day ?? 1)
     }
 }
 

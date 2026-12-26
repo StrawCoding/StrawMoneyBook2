@@ -111,9 +111,10 @@ private struct BankPortalView: View {
     var body: some View {
         VStack(spacing: 0) {
             if !hidden { Text(portal.status).font(.footnote).foregroundColor(.secondary).padding(8) }
-            let checking = hidden && portal.verifying
+            let checking = hidden && portal.verifying && !portal.needsStart
             if checking {
                 Spacer()
+                StartDateRow(start: $portal.start, earliest: BankPortal.earliest).padding(.bottom, 12)
                 Text(T("請勾選下方的驗證")).font(.headline).padding(.bottom, 8)
             }
             ZStack {
@@ -125,7 +126,8 @@ private struct BankPortalView: View {
                     PortalCover(status: portal.status, captcha: nil, finished: portal.finished,
                                 hasLogin: Automation.login && LoginVault.has(BankPortal.site),
                                 submit: { _ in }, setUpLogin: { settingLogin = true },
-                                reload: { portal.reload() })
+                                reload: { portal.reload() }, start: $portal.start, earliest: BankPortal.earliest,
+                                needsStart: portal.needsStart, confirmStart: { portal.confirmStart() })
                 }
             }
             if checking {
@@ -294,6 +296,34 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     static let site = "hncb"
     private static let mapKey = "bank.hncb.map"
     private static let lastKey = "bank.hncb.last"
+    private static let runKey = "bank.hncb.lastRun"
+    private static let firstKey = "bank.hncb.first"
+
+    /// How far back the date can be set.
+    static var earliest: Date { Taipei.calendar.date(byAdding: .year, value: -1, to: Date()) ?? Date() }
+
+    private static func saved(_ key: String) -> Date? {
+        let time = UserDefaults.standard.double(forKey: key)
+        return time > 0 ? Date(timeIntervalSince1970: time) : nil
+    }
+
+    /// The day the user set for this run; accounts otherwise continue from their last sync.
+    private var picked: Date?
+    /// What the date field shows.
+    @Published var start = BankPortal.saved(BankPortal.runKey)
+        ?? Taipei.calendar.dateInterval(of: .month, for: Date())?.start ?? Date() {
+        didSet { picked = start }
+    }
+    @Published private(set) var needsStart = BankPortal.saved(BankPortal.runKey) == nil
+
+    func confirmStart() {
+        picked = start
+        UserDefaults.standard.set(start.timeIntervalSince1970, forKey: Self.firstKey)
+        needsStart = false
+    }
+
+    private var part = 0
+    private var collected: [BankRow] = []
 
     struct BankAccount: Identifiable {
         let id: String
@@ -341,6 +371,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     static func synced(_ bankAccount: String) {
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "\(lastKey).\(bankAccount)")
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: runKey)
     }
 
     func map(_ picked: [String: String]) {
@@ -353,7 +384,9 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func resetMapping() {
         UserDefaults.standard.removeObject(forKey: Self.mapKey)
         for account in bankAccounts { UserDefaults.standard.removeObject(forKey: "\(Self.lastKey).\(account.id)") }
-        done = []
+        UserDefaults.standard.removeObject(forKey: Self.runKey)
+        needsStart = true
+        (done, part, collected) = ([], 0, [])
         clicks = 0
         asked = false
     }
@@ -362,6 +395,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func reload() {
         (queried, done, clicks, added, filled, finished, verifying, idle) = (nil, [], 0, 0, false, false, false, 0)
+        (part, collected) = (0, [])
         status = T("正在連線…")
         view.load(URLRequest(url: Self.login))
     }
@@ -373,8 +407,9 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         if let account = queried { return await readResult(account) }
         let mapped = mapping
         let syncing = Automation.sync
-        let next = !syncing ? nil : bankAccounts.first { !(mapped[$0.id] ?? "").isEmpty && !done.contains($0.id) }
-        let range = next.map { Self.range(for: $0.id) }
+        let next = !syncing || needsStart ? nil
+            : bankAccounts.first { !(mapped[$0.id] ?? "").isEmpty && !done.contains($0.id) }
+        let range = next.map { windows(for: $0.id) }.map { Self.roc($0[min(part, $0.count - 1)]) }
         if syncing, next == nil, !done.isEmpty { finished = true }
         let step = await run(Self.stepScript + "(" + jsLiteral([
             "submit": next != nil, "account": next?.id ?? "",
@@ -382,7 +417,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         ]) + ")") as? [String: Any] ?? [:]
         switch step["state"] as? String {
         case "login":
-            (done, added, clicks, finished) = ([], 0, 0, false)
+            (done, added, clicks, finished, part, collected) = ([], 0, 0, false, 0, [])
             idle = 0
             await fill()
             let check = await run(Self.verifyScript) as? String ?? "none"
@@ -464,28 +499,38 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         waited += 1
         guard !rows.isEmpty || empty || waited > 12 else { return }
         queried = nil
-        done.insert(account)
         clicks = 0
-        if rows.isEmpty {
-            if empty { Self.synced(account) }
-            if !empty {
-                let tables = await run(Self.tables) as? [[[String]]] ?? []
-                AppLog.shared.write("華南自動查詢 0 筆，表格結構：\(BankRow.layout(tables: tables))")
-            }
-            status = empty ? T("這個帳戶沒有新明細") : T("這一頁沒有找到交易明細")
+        collected += rows
+        let failed = rows.isEmpty && !empty
+        // A long range is asked for three months at a time.
+        if !failed, part + 1 < windows(for: account).count {
+            part += 1
+            return
+        }
+        let found = collected
+        (part, collected) = (0, [])
+        done.insert(account)
+        if failed {
+            let tables = await run(Self.tables) as? [[[String]]] ?? []
+            AppLog.shared.write("華南自動查詢 0 筆，表格結構：\(BankRow.layout(tables: tables))")
+        }
+        if found.isEmpty {
+            if !failed { Self.synced(account) }
+            status = failed ? T("這一頁沒有找到交易明細") : T("這個帳戶沒有新明細")
             return
         }
         guard let store, let accountId = mapping[account] else { return }
         if Automation.write {
             let ledgerId = store.book.accounts.first { $0.id == accountId }?.ledgerId ?? store.activeLedgerId
             var count = 0
-            if store.run({ count = try $0.importBankRows(rows, ledgerId: ledgerId, accountId: accountId) }) {
-                Self.synced(account)
+            if store.run({ count = try $0.importBankRows(found, ledgerId: ledgerId, accountId: accountId) }) {
+                // An unfinished range is asked for again next time.
+                if !failed { Self.synced(account) }
                 added += count
                 status = T("已自動匯入 \(added) 筆")
             }
         } else {
-            preview = Preview(rows: rows, bankAccount: account, accountId: accountId)
+            preview = Preview(rows: found, bankAccount: failed ? nil : account, accountId: accountId)
         }
     }
 
@@ -513,19 +558,15 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
     }
 
-    /// ROC year, month, day of the first and last day to ask for (the bank allows three months).
-    private static func range(for account: String) -> (start: [Int], end: [Int]) {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Taipei") ?? .current
-        let now = Date()
-        let earliest = calendar.date(byAdding: .day, value: -88, to: now) ?? now
-        let last = UserDefaults.standard.double(forKey: "\(lastKey).\(account)")
-        let since = last > 0 ? Date(timeIntervalSince1970: last) : earliest
-        func roc(_ date: Date) -> [Int] {
-            let c = calendar.dateComponents([.year, .month, .day], from: date)
-            return [(c.year ?? 1970) - 1911, c.month ?? 1, c.day ?? 1]
-        }
-        return (roc(max(since, earliest)), roc(now))
+    private func windows(for account: String) -> [DayRange] {
+        let since = picked ?? Self.saved("\(Self.lastKey).\(account)") ?? Self.saved(Self.firstKey) ?? start
+        return SyncRange.split(from: Taipei.day(max(since, Self.earliest)), to: Taipei.day(Date()), days: 89)
+    }
+
+    /// ROC year, month, day of both ends, as the bank's form wants them.
+    private static func roc(_ range: DayRange) -> (start: [Int], end: [Int]) {
+        func parts(_ day: CivilDate) -> [Int] { [day.year - 1911, day.month, day.day] }
+        return (parts(range.start), parts(range.end))
     }
 
     private static let nothingFound = """

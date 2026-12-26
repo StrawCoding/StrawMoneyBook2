@@ -1123,4 +1123,8 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 本期支出|This period|今期の支出
 今日可花|Left today|今日の残り
 記一筆|Add entry|記帳する
+從哪一天開始查詢？|Query from which day?|どの日から照会しますか？
+開始同步|Start sync|同期を開始
+之後預設從上次同步的時間接著查，也可以再改。|Later syncs continue from the last one; you can still change the date.|次回からは前回の続きから照会します。日付は変更できます。
+起始日期|From|開始日
 """#
