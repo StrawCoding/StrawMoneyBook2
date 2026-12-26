@@ -1,17 +1,22 @@
 import XCTest
 
 final class SmokeTests: XCTestCase {
-    func testTabsAndQuickAdd() {
+    /// The labels in these tests are the Chinese ones, whatever the simulator language is.
+    /// A fresh install goes through the welcome steps and the intro first.
+    private func launchApp() -> XCUIApplication {
         let app = XCUIApplication()
-        // The labels below are the Chinese ones, whatever the simulator language is.
         app.launchArguments += ["-language", "zh"]
         app.launch()
-        // A fresh install goes through the welcome steps and the intro first.
         if app.buttons["下一步"].waitForExistence(timeout: 10) {
             app.buttons["下一步"].tap()
             app.buttons["開始使用"].tap()
             app.buttons["先開始使用"].tap()
         }
+        return app
+    }
+
+    func testTabsAndQuickAdd() {
+        let app = launchApp()
         for tab in ["首頁", "分析", "資產", "功能", "設定"] {
             XCTAssertTrue(app.tabBars.buttons[tab].waitForExistence(timeout: 10), tab)
         }
@@ -23,11 +28,9 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["home-fab"].waitForExistence(timeout: 5))
     }
 
-    /// Editing a shared pool must show what was saved.
     /// Users reported the category page hanging now and then.
     func testCategoryManagementStaysResponsive() {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchApp()
         let settings = app.tabBars.buttons["設定"]
         XCTAssertTrue(settings.waitForExistence(timeout: 30))
         settings.tap()
@@ -44,15 +47,9 @@ final class SmokeTests: XCTestCase {
         }
     }
 
+    /// Editing a shared pool must show what was saved.
     func testPoolKeepsItsValuesWhenEdited() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-language", "zh"]
-        app.launch()
-        if app.buttons["下一步"].waitForExistence(timeout: 10) {
-            app.buttons["下一步"].tap()
-            app.buttons["開始使用"].tap()
-            app.buttons["先開始使用"].tap()
-        }
+        let app = launchApp()
         app.tabBars.buttons["功能"].tap()
         app.buttons["預算"].tap()
         app.buttons["新增共享額度池"].tap()
@@ -77,14 +74,7 @@ final class SmokeTests: XCTestCase {
 
     /// A sheet with a manual item can be created and exported; the screenshots are kept by CI.
     func testClaimSheetAndPDF() {
-        let app = XCUIApplication()
-        app.launchArguments += ["-language", "zh"]
-        app.launch()
-        if app.buttons["下一步"].waitForExistence(timeout: 10) {
-            app.buttons["下一步"].tap()
-            app.buttons["開始使用"].tap()
-            app.buttons["先開始使用"].tap()
-        }
+        let app = launchApp()
         app.tabBars.buttons["功能"].tap()
         app.buttons["請款單"].tap()
         app.buttons["claim-create"].tap()
