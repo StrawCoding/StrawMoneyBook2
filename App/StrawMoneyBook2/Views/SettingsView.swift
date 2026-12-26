@@ -62,6 +62,7 @@ struct SettingsView: View {
                 }
                 Section {
                     NavigationLink { MembershipView() } label: { FALabel(T("會員權益"), "fa-money-check-dollar") }
+                    NavigationLink { LogView() } label: { FALabel(T("執行紀錄"), "fa-receipt") }
                     HStack {
                         FALabel(T("版本資訊"), "fa-circle-info")
                         Spacer()
@@ -74,6 +75,7 @@ struct SettingsView: View {
                     Text(T("圖示：Font Awesome Free by Fonticons, Inc.（CC BY 4.0）。"))
                 }
             }
+            .logged("設定")
             .navigationTitle(T("設定"))
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: dailyReminder) { apply($0) { dailyReminder = false } }

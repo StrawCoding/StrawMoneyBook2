@@ -31,6 +31,7 @@ struct RemoteBackupView: View {
             .disableAutocorrection(true)
             BackupSections(destination: destination, ready: !address.isEmpty && !user.isEmpty)
         }
+        .logged(kind.rawValue)
         .navigationTitle(kind.rawValue)
         .onAppear {
             let defaults = UserDefaults.standard

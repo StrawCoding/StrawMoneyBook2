@@ -81,6 +81,7 @@ struct GroupedPicker: View {
                         Section(group.title) { ForEach(group.options) { row($0) } }
                     }
                 }
+                .logged("選單 \(title)")
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(T("取消")) { showing = false } } }

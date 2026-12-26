@@ -7,7 +7,9 @@ import StrawCore
 final class BookStore: ObservableObject {
     @Published private(set) var book: LedgerBook
     @Published var activeLedgerId: String
-    @Published var lastError: String?
+    @Published var lastError: String? {
+        didSet { if let lastError { AppLog.shared.write("錯誤：\(lastError)") } }
+    }
     /// A success message shown as a popup over whatever screen is up.
     @Published var notice: String?
     let membership = Membership()

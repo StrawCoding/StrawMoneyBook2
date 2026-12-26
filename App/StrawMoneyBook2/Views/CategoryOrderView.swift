@@ -80,6 +80,7 @@ struct CategoryOrderView: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
+            .logged("分類排序")
             .navigationTitle(T("排序與群組"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T("完成")) { dismiss() } } }

@@ -1010,4 +1010,9 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 排序與群組|Order and groups|並び順とグループ
 拖曳右側把手調整群組順序。|Drag the handles to reorder groups.|右のハンドルをドラッグしてグループを並べ替えます。
 拖曳右側把手調整順序；拖到另一個群組標題下方即換群組。|Drag the handles to reorder; drop under another group title to move it there.|右のハンドルをドラッグして並べ替えます。別のグループ見出しの下に置くと移動します。
+目前沒有紀錄|No log yet|記録はまだありません
+執行紀錄|App log|アプリのログ
+分享|Share|共有
+從備份還原（點一下還原，左滑刪除）|Restore from a backup (tap to restore, swipe to delete)|バックアップから復元（タップで復元、左スワイプで削除）
+刪除這個備份？無法復原。|Delete this backup? This cannot be undone.|このバックアップを削除しますか？元に戻せません。
 """#

@@ -38,6 +38,8 @@ enum BackupDestination: String, CaseIterable {
     @MainActor
     func upload(_ data: Data) async throws {
         let name = Self.fileName()
+        AppLog.shared.write("備份開始 \(rawValue)")
+        defer { AppLog.shared.write("備份結束 \(rawValue)") }
         switch self {
         case .icloud: try await Task.detached { try ICloudBackup.upload(data, name: name) }.value
         case .google: try await GoogleDrive().upload(data, name: name)
@@ -53,12 +55,16 @@ enum BackupDestination: String, CaseIterable {
 
     @MainActor
     private func prune() async throws {
-        for name in BackupFiles.expired(try await list(), keep: keep) {
-            switch self {
-            case .icloud: try await Task.detached { try ICloudBackup.delete(name) }.value
-            case .google: try await GoogleDrive().delete(name: name)
-            case .webdav, .sftp: try await RemoteBackup.delete(name, from: remoteTarget, password: password)
-            }
+        for name in BackupFiles.expired(try await list(), keep: keep) { try await delete(name) }
+    }
+
+    @MainActor
+    func delete(_ name: String) async throws {
+        AppLog.shared.write("刪除備份 \(rawValue) \(name)")
+        switch self {
+        case .icloud: try await Task.detached { try ICloudBackup.delete(name) }.value
+        case .google: try await GoogleDrive().delete(name: name)
+        case .webdav, .sftp: try await RemoteBackup.delete(name, from: remoteTarget, password: password)
         }
     }
 

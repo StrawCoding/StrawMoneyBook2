@@ -31,6 +31,7 @@ struct CategoriesView: View {
                 Section(T("已封存")) { ForEach(archived) { row($0) } }
             }
         }
+        .logged("分類管理")
         .navigationTitle(T("分類"))
         .toolbar {
             Button(T("排序")) { sorting = true }
@@ -119,6 +120,7 @@ struct CategoryForm: View {
                 }
                 if let formError { Text(formError).foregroundColor(.red) }
             }
+            .logged(category == nil ? "新增分類" : "分類詳情")
             .navigationTitle(category == nil ? T("新增分類") : T("分類詳情"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -186,6 +188,7 @@ struct IconPicker: View {
             }
             .padding()
         }
+        .logged("選擇圖示")
         .navigationTitle(T("選擇圖示"))
         .navigationBarTitleDisplayMode(.inline)
     }

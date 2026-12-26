@@ -10,6 +10,7 @@ struct StrawMoneyBook2App: App {
     @AppStorage(AppLanguage.key) private var language = AppLanguage.system.rawValue
 
     init() {
+        AppLog.shared.start()
         let defaults = UserDefaults.standard
         guard let address = defaults.string(forKey: "remote.address"), !address.isEmpty else { return }
         let kind = defaults.string(forKey: "remote.kind") == "SFTP" ? "sftp" : "webdav"
@@ -69,7 +70,9 @@ struct StrawMoneyBook2App: App {
             .modifier(ThemeModifier(theme: Theme.resolve(themeID, custom: themeCustom),
                                     font: ThemeCustom(themeCustom).font))
             .task { await store.syncRates() }
+            .onAppear { AppLog.shared.setActive(true) }
             .onChange(of: scenePhase) { phase in
+                if phase != .inactive { AppLog.shared.setActive(phase == .active) }
                 if phase == .active {
                     store.refreshToday()
                     Task {

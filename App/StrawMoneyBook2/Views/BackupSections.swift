@@ -12,8 +12,11 @@ struct BackupSections: View {
     @State private var keep = 3
     @State private var files: [String] = []
     @State private var busy = false
+    /// A Section's onAppear runs again for rows and after pickers; the list is fetched once.
+    @State private var loaded = false
     @State private var message: String?
     @State private var restoring: Data?
+    @State private var deleting: String?
 
     var body: some View {
         Section {
@@ -47,17 +50,23 @@ struct BackupSections: View {
             onChange = destination.onChange
             interval = destination.intervalHours
             keep = destination.keep
-            if ready { refresh() }
+            if ready && !loaded {
+                loaded = true
+                refresh()
+            }
         }
         Section {
             Button(T("立即備份")) { backup() }
             Button(T("重新讀取備份清單")) { refresh() }
         }
         .disabled(busy || !ready)
-        Section(T("從備份還原（點一下）")) {
+        Section(T("從備份還原（點一下還原，左滑刪除）")) {
             if files.isEmpty { Text(T("還沒有備份")).foregroundColor(.secondary) }
             ForEach(files, id: \.self) { name in
                 Button(name) { run { restoring = try await destination.download(name) } }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button(T("刪除")) { deleting = name }.tint(.red)
+                    }
             }
         }
         .disabled(busy || !ready)
@@ -68,6 +77,17 @@ struct BackupSections: View {
                 if let data = restoring { message = store.restore(data) ? nil : store.takeError() }
             }
         }
+        .alert(T("刪除這個備份？無法復原。"),
+               isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+               presenting: deleting) { name in
+            Button(T("刪除"), role: .destructive) {
+                run {
+                    try await destination.delete(name)
+                    files = try await destination.list()
+                }
+            }
+            Button(T("取消"), role: .cancel) {}
+        } message: { Text($0) }
         if busy { ProgressView() }
         if let message { Text(message) }
     }
@@ -91,10 +111,17 @@ struct BackupSections: View {
     }
 
     private func run(_ work: @escaping () async throws -> Void) {
+        guard !busy else { return }
         busy = true
         message = nil
+        let name = destination.rawValue
+        AppLog.shared.write("連線開始 \(name)")
         Task {
-            do { try await work() } catch { message = T("失敗：\(L(error.localizedDescription))") }
+            do { try await work() } catch {
+                message = T("失敗：\(L(error.localizedDescription))")
+                AppLog.shared.write("連線失敗 \(name)：\(error.localizedDescription)")
+            }
+            AppLog.shared.write("連線結束 \(name)")
             busy = false
         }
     }

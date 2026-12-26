@@ -97,6 +97,7 @@ struct DataView: View {
                 Text(T("iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳本不會刪除。需要保留資料請先匯出備份。"))
             }
         }
+        .logged("備份與匯入")
         .navigationTitle(T("備份與匯入"))
         .fileImporter(isPresented: $showingPicker,
                       allowedContentTypes: [.json, .commaSeparatedText, .plainText]) { result in
