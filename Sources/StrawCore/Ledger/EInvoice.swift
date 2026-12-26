@@ -86,7 +86,11 @@ extension LedgerBook {
             let id = "einvoice-\(invoice.number)"
             if copy.hasInvoice(invoice.number) { skipped += 1; continue }
             _ = try copy.saveTransaction(id: id, ledgerId: ledgerId, kind: .expense, accountId: accountId,
-                                         categoryId: categoryId, amountMajor: Double(invoice.amount),
+                                         categoryId: copy.importCategory(
+                                             ledgerId: ledgerId, kind: .expense,
+                                             amountMinor: MinorAmount(invoice.amount) * 100, text: invoice.merchant,
+                                             dayKey: invoice.dayKey, time: nil) ?? categoryId,
+                                         amountMajor: Double(invoice.amount),
                                          dayKey: invoice.dayKey, extras: TransactionExtras(note: invoice.merchant))
             copy.importedInvoices = (copy.importedInvoices ?? []) + [invoice.number]
             imported += 1

@@ -16,6 +16,9 @@ struct BankHubView: View {
                 .foregroundColor(.secondary)
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            NavigationLink { AutomationView() } label: { Text(T("自動化與分析規則")) }.padding()
+        }
         .navigationTitle(T("銀行同步"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -165,11 +168,7 @@ private struct BankImportForm: View {
             let result = store.formResult(store.run {
                 _ = try $0.importBankRows(preview.rows, ledgerId: ledgerId, accountId: accountId)
             })
-            // From now on this bank account syncs without asking.
-            if result == nil, let bank = preview.bankAccount {
-                BankPortal.confirm(bank)
-                BankPortal.synced(bank)
-            }
+            if result == nil, let bank = preview.bankAccount { BankPortal.synced(bank) }
             return result
         }) {
             AccountPicker(title: T("帳戶"), selection: $accountId)
@@ -179,7 +178,7 @@ private struct BankImportForm: View {
                     HStack {
                         VStack(alignment: .leading) {
                             Text(row.summary)
-                            Text(fresh.contains(row.id) ? row.dayKey : T("\(row.dayKey) · 已有紀錄"))
+                            Text(fresh.contains(row.id) ? "\(row.dayKey) \(category(row))" : T("\(row.dayKey) · 已有紀錄"))
                                 .font(.caption).foregroundColor(.secondary)
                         }
                         Spacer()
@@ -192,6 +191,13 @@ private struct BankImportForm: View {
             }
         }
         .onAppear { if accountId.isEmpty { accountId = preview.accountId } }
+    }
+
+    private func category(_ row: BankRow) -> String {
+        let id = store.book.importCategory(ledgerId: store.activeLedgerId, kind: row.amountMinor < 0 ? .expense : .income,
+                                           amountMinor: row.amountMinor, text: row.summary,
+                                           dayKey: row.dayKey, time: row.time)
+        return store.book.categories.first { $0.id == id }?.name ?? T("未分類")
     }
 }
 
@@ -250,7 +256,6 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     static let site = "hncb"
     private static let mapKey = "bank.hncb.map"
-    private static let confirmedKey = "bank.hncb.confirmed"
     private static let lastKey = "bank.hncb.last"
 
     struct BankAccount: Identifiable {
@@ -283,11 +288,6 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         UserDefaults.standard.dictionary(forKey: Self.mapKey) as? [String: String] ?? [:]
     }
 
-    static func confirm(_ bankAccount: String) {
-        let list = UserDefaults.standard.stringArray(forKey: confirmedKey) ?? []
-        UserDefaults.standard.set(Array(Set(list + [bankAccount])), forKey: confirmedKey)
-    }
-
     static func synced(_ bankAccount: String) {
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "\(lastKey).\(bankAccount)")
     }
@@ -301,7 +301,6 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func resetMapping() {
         UserDefaults.standard.removeObject(forKey: Self.mapKey)
-        UserDefaults.standard.removeObject(forKey: Self.confirmedKey)
         for account in bankAccounts { UserDefaults.standard.removeObject(forKey: "\(Self.lastKey).\(account.id)") }
         done = []
         clicks = 0
@@ -316,11 +315,12 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
               preview == nil, !needsMapping else { return }
         if let account = queried { return await readResult(account) }
         let mapped = mapping
-        let next = bankAccounts.first { !(mapped[$0.id] ?? "").isEmpty && !done.contains($0.id) }
+        let syncing = Automation.sync
+        let next = !syncing ? nil : bankAccounts.first { !(mapped[$0.id] ?? "").isEmpty && !done.contains($0.id) }
         let range = next.map { Self.range(for: $0.id) }
         let step = await run(Self.stepScript + "(" + jsLiteral([
             "submit": next != nil, "account": next?.id ?? "",
-            "start": range?.start ?? [], "end": range?.end ?? [], "click": clicks < 8,
+            "start": range?.start ?? [], "end": range?.end ?? [], "click": syncing && clicks < 8,
         ]) + ")") as? [String: Any] ?? [:]
         switch step["state"] as? String {
         case "login":
@@ -330,6 +330,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             clicks += 1
             status = T("正在開啟帳務查詢…")
         case "form":
+            guard syncing else {
+                status = T("自動同步已關閉：查詢後按「擷取本頁明細」。")
+                break
+            }
             let found = (step["accounts"] as? [[String]] ?? []).compactMap {
                 $0.count == 2 && !$0[0].isEmpty ? BankAccount(id: $0[0], name: $0[1]) : nil
             }
@@ -347,7 +351,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     private func fill() async {
-        guard !filled, LoginVault.has(Self.site) else {
+        guard !filled, Automation.login, LoginVault.has(Self.site) else {
             if !filled { status = T("請登入；可在右上角設定自動登入。") }
             return
         }
@@ -375,7 +379,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             return
         }
         guard let store, let accountId = mapping[account] else { return }
-        if UserDefaults.standard.stringArray(forKey: Self.confirmedKey)?.contains(account) == true {
+        if Automation.write {
             let ledgerId = store.book.accounts.first { $0.id == accountId }?.ledgerId ?? store.activeLedgerId
             var count = 0
             if store.run({ count = try $0.importBankRows(rows, ledgerId: ledgerId, accountId: accountId) }) {

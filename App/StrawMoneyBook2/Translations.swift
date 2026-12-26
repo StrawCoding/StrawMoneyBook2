@@ -1062,4 +1062,33 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 請登入財政部電子發票平台；登入後會自動查詢發票。|Sign in to the e-invoice platform; invoices are then fetched.|電子発票プラットフォームにログインすると自動で照会します。
 已送出查詢|Query sent|照会を送信しました
 已自動匯入 {0} 張發票|{0} invoices imported automatically|{0} 枚の発票を自動で取り込みました
+自動同步|Automatic sync|自動同期
+自動寫入|Automatic booking|自動記帳
+自動登入：填入已儲存的帳密，驗證碼仍由您輸入。自動同步：登入後自動查詢。自動寫入：不經預覽直接記帳。|Sign-in: fills the saved login; you type the captcha. Sync: queries after sign-in. Booking: records without a preview.|ログイン：保存した情報を入力（認証コードは手動）。同期：ログイン後に照会。記帳：プレビューなしで記録。
+上移|Move up|上へ
+分析規則|Analysis rules|分析ルール
+由上往下比對，第一條符合的生效；向左滑可上移或刪除。沒有符合時沿用智慧記帳的關鍵字規則。|Checked from the top; the first match wins. Swipe left to move up or delete. Otherwise the smart entry keyword rules apply.|上から順に判定し、最初の一致を使います。左にスワイプで上へ移動・削除。一致がなければスマート記帳のキーワードルールを使います。
+自動化與分析規則|Automation and rules|自動化とルール
+分類已刪除|Category deleted|削除されたカテゴリ
+所有明細|All entries|すべての明細
+週一|Mon|月
+週二|Tue|火
+週三|Wed|水
+週四|Thu|木
+週五|Fri|金
+週六|Sat|土
+週日|Sun|日
+記到分類|Category|カテゴリ
+商家或摘要包含（可用「或」「和」）|Merchant or summary contains (「或」= or, 「和」= and)|店名・摘要に含む（「或」=または、「和」=かつ）
+最低金額|Minimum amount|最小金額
+最高金額|Maximum amount|最大金額
+開始時間（例 11:00）|From (e.g. 11:00)|開始（例 11:00）
+結束時間（例 14:00）|To (e.g. 14:00)|終了（例 14:00）
+條件（留空表示不限）|Conditions (empty = any)|条件（空欄は指定なし）
+銀行與發票沒有提供位置，地點請用商家名稱比對。沒有時間的明細不符合時間條件。|Banks and invoices give no location; match places by merchant name. Entries without a time never match a time condition.|銀行と発票に位置情報はないため、場所は店名で判定します。時刻のない明細は時間条件に一致しません。
+星期（不選表示每天）|Weekdays (none = every day)|曜日（未選択は毎日）
+金額格式不正確|Invalid amount|金額の形式が正しくありません
+時間格式不正確|Invalid time|時刻の形式が正しくありません
+最低金額不能大於最高金額|The minimum is above the maximum|最小金額が最大金額を超えています
+自動同步已關閉：查詢後按「擷取本頁明細」。|Automatic sync is off: query, then tap Read entries.|自動同期はオフです。照会してから「読み取る」を押してください。
 """#

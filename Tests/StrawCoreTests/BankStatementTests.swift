@@ -8,7 +8,7 @@ final class BankStatementTests: XCTestCase {
         ["115/12/01", "跨行提款", "1,000", "", "9,000"],
         ["115/12/01", "跨行提款", "1,000", "", "8,000"],
         ["115/12/02", "薪資", "", "30,000.00", "38,000"],
-        ["115/12/03", "簽帳扣 金融卡", "250", "", "37,750"],
+        ["115/12/03", "簽帳扣", "250", "", "37,750"],
         ["115/12/03", "簽章金融卡交易", "250", "", "37,750"],
         ["合計", "", "2,250", "30,000", ""],
     ]
@@ -29,6 +29,27 @@ final class BankStatementTests: XCTestCase {
         ]])
         XCTAssertEqual(rows.map(\.dayKey), ["2026-12-01"])
         XCTAssertEqual(rows.map(\.amountMinor), [-50000])
+    }
+
+    func testImportRulesPickCategory() throws {
+        var b = LedgerBook()
+        let ledger = try b.addLedger(name: "個人").id
+        let account = try b.addAccount(ledgerId: ledger, name: "華南", openingMinor: 0).id
+        let lunch = try b.addCategory(ledgerId: ledger, name: "午餐", kind: .expense).id
+        let other = try b.addCategory(ledgerId: ledger, name: "超商", kind: .expense).id
+        // 2026-12-01 was a Tuesday.
+        try b.saveImportRule(ImportRule(ledgerId: ledger, keyword: "超商", maxMinor: 20000, fromTime: "11:00",
+                                        toTime: "14:00", weekdays: [2], categoryId: lunch))
+        try b.saveImportRule(ImportRule(ledgerId: ledger, keyword: "超商", categoryId: other))
+        let rows = BankRow.huaNan(tables: [[
+            ["交易日期", "交易時間", "摘要", "支出金額"],
+            ["115/12/01", "12:05:33", "超商消費", "90"],
+            ["115/12/01", "18:00", "超商消費", "90"],
+            ["115/12/02", "", "超商消費", "90"],
+        ]])
+        XCTAssertEqual(rows.map(\.time), ["12:05", "18:00", nil])
+        try b.importBankRows(rows, ledgerId: ledger, accountId: account)
+        XCTAssertEqual(b.transactions.map(\.categoryId), [lunch, other, other])
     }
 
     func testLayoutHidesContents() {

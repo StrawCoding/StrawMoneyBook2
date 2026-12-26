@@ -11,6 +11,7 @@ struct EInvoiceView: View {
     @State private var choosing = false
     @State private var signed = Consent.record != nil
     @State private var settingLogin = false
+    @State private var showingRules = false
     @EnvironmentObject private var bookStore: BookStore
 
     var body: some View {
@@ -37,13 +38,17 @@ struct EInvoiceView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if signed && membership.isMember {
-                Button(T("自動登入設定")) { settingLogin = true }
+                Menu {
+                    Button(T("自動登入設定")) { settingLogin = true }
+                    Button(T("自動化與分析規則")) { showingRules = true }
+                } label: { Image(systemName: "ellipsis.circle") }
             }
         }
         .sheet(isPresented: $settingLogin, onDismiss: { portal.fillAgain() }) {
             LoginForm(site: InvoicePortal.site, fields: [(T("手機號碼"), false), (T("驗證碼（載具密碼）"), true)])
         }
         .sheet(isPresented: $choosing) { InvoiceImportForm(invoices: portal.invoices) }
+        .sheet(isPresented: $showingRules) { NavigationView { AutomationView() }.navigationViewStyle(.stack) }
         .onChange(of: portal.invoices) { portal.autoImport($0, into: bookStore) }
         .task {
             await Consent.upload()
@@ -95,14 +100,14 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
               host == "einvoice.nat.gov.tw" || host.hasSuffix(".einvoice.nat.gov.tw") else { return }
         if await run("!!document.querySelector('#mobile_phone')") as? Bool == true {
             (queried, clicks) = (false, 0)
-            guard !filled, LoginVault.has(Self.site) else { return }
+            guard !filled, Automation.login, LoginVault.has(Self.site) else { return }
             filled = true
             guard let fields = await LoginVault.load(Self.site), fields.count == 2 else { return }
             _ = await run(Self.fillScript + "(" + jsLiteral(fields) + ")")
             status = T("帳密已填好，請輸入驗證碼並按登入。")
             return
         }
-        guard !queried else { return }
+        guard !queried, Automation.sync else { return }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Taipei") ?? .current
         let now = calendar.dateComponents([.year, .month, .day], from: Date())
@@ -122,7 +127,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     /// Once the user has imported by hand, later invoices go to the same account and category.
     func autoImport(_ invoices: [EInvoice], into store: BookStore) {
         let defaults = UserDefaults.standard
-        guard let accountId = defaults.string(forKey: "einvoice.account"),
+        guard Automation.write, let accountId = defaults.string(forKey: "einvoice.account"),
               let categoryId = defaults.string(forKey: "einvoice.category"),
               store.activeAccounts.contains(where: { $0.id == accountId }) else { return }
         let fresh = invoices.filter { !store.book.hasInvoice($0.number) }

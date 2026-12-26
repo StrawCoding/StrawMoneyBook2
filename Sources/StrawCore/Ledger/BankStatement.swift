@@ -1,3 +1,5 @@
+import Foundation
+
 /// One line of a bank statement read from a web page. Parsing follows SMB `HuaNanBankAutomation`.
 public struct BankRow: Equatable, Identifiable {
     /// Same line again (another scrape of the same days) → same id.
@@ -6,6 +8,8 @@ public struct BankRow: Equatable, Identifiable {
     /// Signed: money out < 0.
     public let amountMinor: MinorAmount
     public let summary: String
+    /// "HH:mm" when the page shows one.
+    public var time: String? = nil
 
     /// Rows of every table that has a date column and a 支出／存入 column.
     /// Each table is a list of rows, each row a list of cell texts, header first.
@@ -27,8 +31,8 @@ public struct BankRow: Equatable, Identifiable {
                 }
                 let line = cells.joined(separator: " ")
                 if ["合計", "小計", "查無", "沒有資料"].contains(where: line.contains) { continue }
-                // A debit card purchase also shows the advance deduction; counting both would double it.
-                if line.contains("簽帳扣") && (line.contains("金融卡") || line.contains("簽章")) { continue }
+                // 簽帳扣 is the advance deduction for a card purchase; the card record is the one kept.
+                if line.contains("簽帳扣") { continue }
                 guard let day = dayKey(cell(dateColumn)) else { continue }
                 let amount = (minor(cell(inColumn)) ?? 0) - (minor(cell(outColumn)) ?? 0)
                 guard amount != 0 else { continue }
@@ -37,7 +41,8 @@ public struct BankRow: Equatable, Identifiable {
                 let occurrence = seen[base, default: 0]
                 seen[base] = occurrence + 1
                 out.append(BankRow(id: "bank-hncb-" + hash("\(base)|\(occurrence)"), dayKey: day,
-                                   amountMinor: amount, summary: summary))
+                                   amountMinor: amount, summary: summary,
+                                   time: clock(cell(column(header, ["時間"])) ) ?? clock(cell(dateColumn))))
             }
         }
         return out
@@ -57,6 +62,17 @@ public struct BankRow: Equatable, Identifiable {
             "\(table.count)列 " + table.prefix(4).map { "[" + $0.prefix(10).map(mask).joined(separator: "|") + "]" }.joined()
         }
         return "表格 \(tables.count) 個；" + shown.joined(separator: "；")
+    }
+
+    /// The first "H:mm" in the text, as "HH:mm".
+    static func clock(_ text: String) -> String? {
+        for word in text.split(whereSeparator: \.isWhitespace) {
+            let parts = word.split(separator: ":")
+            guard parts.count >= 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
+                  (0..<24).contains(hour), (0..<60).contains(minute) else { continue }
+            return String(format: "%02d:%02d", hour, minute)
+        }
+        return nil
     }
 
     private static let dateNames = ["交易日", "帳務日", "記帳日", "日期", "交易時間"]
@@ -126,7 +142,7 @@ extension LedgerBook {
         }
     }
 
-    /// Books the new rows as income or expense without a category. Returns how many were added.
+    /// Books the new rows as income or expense, categorised by the import rules. Returns how many were added.
     @discardableResult
     public mutating func importBankRows(_ rows: [BankRow], ledgerId: String, accountId: String) throws -> Int {
         guard let account = accounts.first(where: { $0.id == accountId && $0.ledgerId == ledgerId }) else {
@@ -135,9 +151,13 @@ extension LedgerBook {
         guard account.currencyCode == Self.baseCurrency else { throw StrawCoreError("銀行明細只能匯入台幣帳戶") }
         let fresh = newBankRows(rows, accountId: accountId)
         for row in fresh {
-            append(Transaction(id: "\(row.id)-\(accountId)", ledgerId: ledgerId, accountId: accountId, categoryId: "",
-                               kind: row.amountMinor < 0 ? .expense : .income, amountMinor: row.amountMinor,
-                               dayKey: row.dayKey, note: row.summary))
+            let out = row.amountMinor < 0
+            let category = importCategory(ledgerId: ledgerId, kind: out ? .expense : .income,
+                                          amountMinor: row.amountMinor, text: row.summary,
+                                          dayKey: row.dayKey, time: row.time) ?? ""
+            append(Transaction(id: "\(row.id)-\(accountId)", ledgerId: ledgerId, accountId: accountId,
+                               categoryId: category, kind: out ? .expense : .income, amountMinor: row.amountMinor,
+                               dayKey: row.dayKey, note: row.summary, time: row.time))
         }
         return fresh.count
     }
