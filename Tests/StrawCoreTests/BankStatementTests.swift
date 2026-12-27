@@ -143,6 +143,35 @@ final class BankStatementTests: XCTestCase {
         XCTAssertFalse(report.contains("12345"))
     }
 
+    func testCardStatementAndAccountAdvanceAreBookedOnce() throws {
+        let card = [
+            ["帳單結帳日：", "帳單結帳日："],
+            ["序號.", "消費日", "入帳日", "消費明細", "消費明細", "國別", "幣別", "外幣金額", "新臺幣金額", "卡號"],
+            ["", "", "", "上期應繳金額", "上期應繳金額", "", "", "", "-", ""],
+            ["1", "115/12/02", "115/12/04", "某超商", "某超商", "TW", "TWD", "", "250", "1234"],
+            ["2", "12/20", "12/22", "某書店", "某書店", "TW", "TWD", "", "1,200", "1234"],
+            ["3", "115/12/10", "115/12/10", "自動扣繳", "自動扣繳", "", "", "", "1,450-", ""],
+        ]
+        let rows = BankRow.huaNan(tables: [card], today: CivilDate(year: 2026, month: 12, day: 27))
+        XCTAssertEqual(rows.map(\.dayKey), ["2026-12-02", "2026-12-20"])
+        XCTAssertEqual(rows.map(\.amountMinor), [-25000, -120000])
+        XCTAssertEqual(rows.map(\.summary), ["刷卡 某超商", "刷卡 某書店"])
+
+        let account = BankRow.huaNan(tables: [[["帳務日", "摘要", "支出"], ["115/12/03", "簽帳扣", "250"]]])
+        // Account first, card page second.
+        var b = LedgerBook()
+        var ledger = try b.addLedger(name: "個人").id
+        var id = try b.addAccount(ledgerId: ledger, name: "華南", openingMinor: 0).id
+        try b.importBankRows(account, ledgerId: ledger, accountId: id)
+        XCTAssertEqual(b.newBankRows(rows, accountId: id).map(\.summary), ["刷卡 某書店"])
+        // Card page first, account second.
+        b = LedgerBook()
+        ledger = try b.addLedger(name: "個人").id
+        id = try b.addAccount(ledgerId: ledger, name: "華南", openingMinor: 0).id
+        try b.importBankRows(rows, ledgerId: ledger, accountId: id)
+        XCTAssertEqual(b.newBankRows(account, accountId: id), [])
+    }
+
     func testLayoutShowsStatementTablesBeforeMenus() {
         let menu = [["", "年費"], ["", "帳單"]]
         let card = [["消費日", "入帳日", "特店名稱", "消費金額(新臺幣)"], ["115/12/01", "115/12/03", "某某超商店", "250"]]

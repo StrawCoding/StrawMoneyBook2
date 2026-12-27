@@ -15,10 +15,14 @@ public struct BankRow: Codable, Equatable, Identifiable {
 
     /// Rows of every table that has a date column and a 支出／存入 column.
     /// Each table is a list of rows, each row a list of cell texts, header first.
-    public static func huaNan(tables: [[[String]]]) -> [BankRow] {
+    public static func huaNan(tables: [[[String]]], today: CivilDate? = nil) -> [BankRow] {
         var out: [BankRow] = []
         var seen: [String: Int] = [:]
         for table in tables {
+            if let cards = cardStatement(table, today: today ?? taipeiToday(), seen: &seen) {
+                out += cards
+                continue
+            }
             // The header is the first row naming the columns; a title row may sit above it.
             guard let start = table.firstIndex(where: { column($0, dateNames) != nil && column($0, outNames + inNames) != nil })
             else { continue }
@@ -53,7 +57,56 @@ public struct BankRow: Codable, Equatable, Identifiable {
         return out
     }
 
-    static func isCardText(_ text: String) -> Bool { text.contains("金融卡") || text.contains("簽章") }
+    static func isCardText(_ text: String) -> Bool {
+        text.contains("金融卡") || text.contains("簽章") || text.contains("刷卡")
+    }
+
+    /// The card statement page: 消費日｜入帳日｜消費明細｜…｜新臺幣金額. nil when the table is not one.
+    private static func cardStatement(_ table: [[String]], today: CivilDate, seen: inout [String: Int]) -> [BankRow]? {
+        let amountNames = ["新臺幣金額", "新台幣金額", "臺幣金額", "台幣金額"]
+        guard let start = table.firstIndex(where: { column($0, ["消費日"]) != nil && column($0, amountNames) != nil })
+        else { return nil }
+        let header = table[start]
+        let dateColumn = column(header, ["消費日"])!, amountColumn = column(header, amountNames)!
+        let detailColumns = header.indices.filter { header[$0].contains("消費明細") }
+        var out: [BankRow] = []
+        for cells in table.dropFirst(start + 1) {
+            func cell(_ index: Int) -> String {
+                guard cells.indices.contains(index) else { return "" }
+                return cells[index].split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            }
+            guard let day = cardDay(cell(dateColumn), today: today) else { continue }
+            let text = cell(amountColumn)
+            // A minus is a payment to the card or a refund, not a purchase.
+            guard !text.contains("-"), !text.contains("("), let amount = minor(text), amount > 0 else { continue }
+            var parts: [String] = []
+            for part in detailColumns.map(cell) where !part.isEmpty && !parts.contains(part) { parts.append(part) }
+            let summary = (["刷卡"] + parts).joined(separator: " ")
+            let base = "card|\(day)|\(amount)|\(summary)"
+            let occurrence = seen[base, default: 0]
+            seen[base] = occurrence + 1
+            out.append(BankRow(id: "bank-hncb-" + hash("\(base)|\(occurrence)"), dayKey: day,
+                               amountMinor: -amount, summary: summary, isCardRecord: true))
+        }
+        return out
+    }
+
+    /// Also "12/01" without a year: the latest such day that is not in the future.
+    private static func cardDay(_ text: String, today: CivilDate) -> String? {
+        if let day = dayKey(text) { return day }
+        let parts = text.split(separator: "/").map { Int($0.filter { !$0.isWhitespace }) }
+        guard parts.count == 2, let month = parts[0], let day = parts[1], (1...12).contains(month), day >= 1 else { return nil }
+        let year = (month, day) > (today.month, today.day) ? today.year - 1 : today.year
+        guard day <= CivilDate.daysIn(year: year, month: month) else { return nil }
+        return CivilDate(year: year, month: month, day: day).description
+    }
+
+    private static func taipeiToday() -> CivilDate {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+        let c = calendar.dateComponents([.year, .month, .day], from: Date())
+        return CivilDate(year: c.year ?? 1970, month: c.month ?? 1, day: c.day ?? 1)
+    }
 
     /// The shape of the tables with their contents blanked, for a bug report: digits → 9, other
     /// text → 字, except short cells naming a column. Tables that look like a statement come first,
@@ -175,8 +228,8 @@ extension LedgerBook {
         }
     }
 
-    /// A debit card payment shows twice: 簽帳扣 when the card is used, then the card record. Pairs them
-    /// one to one (same amount, record up to 14 days later), in this scrape or an earlier import, and
+    /// A debit card payment shows twice: 簽帳扣 when the card is used, and the card record. Pairs them
+    /// one to one (same amount, record from 5 days before to 14 days after), in this scrape or an earlier import, and
     /// returns the ids of the rows that must not be booked again.
     private func cardDoubles(_ rows: [BankRow], accountId: String) -> Set<String> {
         struct Line { let day: Int; let amount: MinorAmount; let rowId: String? }
@@ -202,7 +255,7 @@ extension LedgerBook {
         var doubled: Set<String> = []
         for record in records.sorted(by: { $0.day < $1.day }) {
             guard let index = advances.firstIndex(where: {
-                $0.amount == record.amount && (0...14).contains(record.day - $0.day)
+                $0.amount == record.amount && (-5...14).contains(record.day - $0.day)
             }) else { continue }
             let advance = advances.remove(at: index)
             if let id = record.rowId { doubled.insert(id) }
