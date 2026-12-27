@@ -143,6 +143,15 @@ final class BankStatementTests: XCTestCase {
         XCTAssertFalse(report.contains("12345"))
     }
 
+    func testLayoutShowsStatementTablesBeforeMenus() {
+        let menu = [["", "年費"], ["", "帳單"]]
+        let card = [["消費日", "入帳日", "特店名稱", "消費金額(新臺幣)"], ["115/12/01", "115/12/03", "某某超商店", "250"]]
+        let report = BankRow.layout(tables: Array(repeating: menu, count: 30) + [card])
+        XCTAssertTrue(report.hasPrefix("表格 31 個；#30 2列 [消費日|入帳日|特店名稱|消費金額(新臺幣)]"))
+        XCTAssertFalse(report.contains("某"))
+        XCTAssertFalse(report.contains("250"))
+    }
+
     func testImportAddsOnlyWhatTheAccountLacks() throws {
         var b = LedgerBook()
         let ledger = try b.addLedger(name: "個人").id

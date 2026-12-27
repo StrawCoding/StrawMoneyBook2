@@ -56,19 +56,40 @@ public struct BankRow: Codable, Equatable, Identifiable {
     static func isCardText(_ text: String) -> Bool { text.contains("金融卡") || text.contains("簽章") }
 
     /// The shape of the tables with their contents blanked, for a bug report: digits → 9, other
-    /// text → 字, except short cells naming a column.
+    /// text → 字, except short cells naming a column. Tables that look like a statement come first,
+    /// so the menu tables of the bank's pages do not crowd them out.
     public static func layout(tables: [[[String]]]) -> String {
-        let labels = ["日", "時間", "摘要", "說明", "備註", "支出", "存入", "提", "存款", "餘額", "金額", "交易", "帳號", "幣別"]
+        let labels = ["日", "時間", "摘要", "說明", "備註", "支出", "存入", "提", "存款", "餘額", "金額", "交易", "帳號", "幣別",
+                      "消費", "特店", "商店名稱", "入帳", "授權", "卡號", "國別"]
+        func compact(_ cell: String) -> String { cell.filter { !$0.isWhitespace } }
+        func isLabel(_ cell: String) -> Bool {
+            let text = compact(cell)
+            return text.count <= 12 && !text.contains(where: \.isNumber) && labels.contains(where: text.contains)
+        }
         func mask(_ cell: String) -> String {
-            let text = cell.filter { !$0.isWhitespace }
-            let isLabel = text.count <= 8 && !text.contains(where: \.isNumber) && labels.contains(where: text.contains)
-            if isLabel { return text }
+            let text = compact(cell)
+            if isLabel(cell) { return text }
             return String(text.prefix(12).map { $0.isNumber ? "9" : ($0.isLetter ? "字" : $0) })
         }
-        let shown = tables.filter { $0.count > 1 }.prefix(8).map { table in
-            "\(table.count)列 " + table.prefix(4).map { "[" + $0.prefix(10).map(mask).joined(separator: "|") + "]" }.joined()
+        // "115/12/01" or "12/01".
+        func isDate(_ cell: String) -> Bool {
+            let parts = compact(cell).prefix(10).split(separator: "/", omittingEmptySubsequences: false)
+            return (2...3).contains(parts.count) && parts.allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
         }
-        return "表格 \(tables.count) 個；" + shown.joined(separator: "；")
+        // Dated rows count most; then a row naming two or more columns.
+        func score(_ table: [[String]]) -> Int {
+            let dated = table.filter { $0.contains(where: isDate) }.count
+            let header = table.contains { row in Set(row.filter(isLabel).map(compact)).count >= 2 }
+            return dated * 10 + (header ? 5 : 0)
+        }
+        let ranked = tables.enumerated().filter { $0.element.count > 1 }
+            .map { (index: $0.offset, table: $0.element, score: score($0.element)) }
+            .sorted { ($1.score, $0.index) < ($0.score, $1.index) }
+        let shown = ranked.prefix(10).map { item in
+            "#\(item.index) \(item.table.count)列 "
+                + item.table.prefix(5).map { "[" + $0.prefix(12).map(mask).joined(separator: "|") + "]" }.joined()
+        }
+        return "表格 \(tables.count) 個；" + shown.joined(separator: "\n")
     }
 
     /// The first "H:mm" in the text, as "HH:mm".
