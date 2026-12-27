@@ -1177,7 +1177,7 @@ WebDAV／SFTP 伺服器|WebDAV / SFTP server|WebDAV／SFTP サーバー
 這裡已經有備份|Backups already exist here|ここにはすでにバックアップがあります
 改為從備份恢復|Restore from backup instead|バックアップから復元する
 保留舊備份並開啟|Keep old backups and turn on|古いバックアップを残して有効にする
-開啟後最多保留 30 份，超過時刪除最舊的。|Up to 30 are kept; the oldest is deleted after that.|最大 30 件を保存し、超えると古いものから削除します。
+開啟後最多保留 {0} 份，超過時刪除最舊的。|Up to {0} are kept; the oldest is deleted after that.|最大 {0} 件を保存し、超えると古いものから削除します。
 {0} 已開啟|{0} is on|{0} は有効です
 用 {0} 備份|Back up with {0}|{0} にバックアップ
 讀取簽帳卡刷卡紀錄…|Reading debit card purchases…|デビットカードの利用明細を読み込み中…

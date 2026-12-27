@@ -152,12 +152,12 @@ private struct BackupSetupView: View {
             Button(T("改為從備份恢復")) { restoreFrom = destination }
             Button(T("保留舊備份並開啟")) {
                 run(destination) {
-                    UserDefaults.standard.set(30, forKey: "auto.\(destination.rawValue).keep")
+                    UserDefaults.standard.set(BackupFiles.defaultKeep, forKey: "auto.\(destination.rawValue).keep")
                     try await enable(destination)
                 }
             }
             Button(T("取消"), role: .cancel) {}
-        } message: { _ in Text(T("開啟後最多保留 30 份，超過時刪除最舊的。")) }
+        } message: { _ in Text(T("開啟後最多保留 \(BackupFiles.defaultKeep) 份，超過時刪除最舊的。")) }
     }
 
     private func choice(_ destination: BackupDestination, _ name: String) -> some View {
