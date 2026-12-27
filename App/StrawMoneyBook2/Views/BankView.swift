@@ -401,6 +401,15 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var done: Set<String> = []
     private var added = 0
 
+    // The debit card statement page, read after the accounts.
+    private var cardRange = 0
+    private var cardSubmitted = false
+    private var cardTries = 0
+    private var cardRows: [BankRow] = []
+    private var cardDone = false
+    /// Where the card's purchases go, and the first day wanted.
+    private var cardAccount: (bank: String, since: String)?
+
     var mapping: [String: String] {
         UserDefaults.standard.dictionary(forKey: Self.mapKey) as? [String: String] ?? [:]
     }
@@ -424,6 +433,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         UserDefaults.standard.removeObject(forKey: Self.firstKey)
         needsStart = true
         (done, part, collected) = ([], 0, [])
+        resetCards()
         clicks = 0
         asked = false
     }
@@ -434,6 +444,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         (queried, done, clicks, added, filled, finished, verifying, idle) = (nil, [], 0, 0, false, false, false, 0)
         verificationSubmitted = false
         (part, collected) = (0, [])
+        resetCards()
         status = T("正在連線…")
         view.load(URLRequest(url: Self.login))
     }
@@ -448,7 +459,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let next = !syncing || needsStart ? nil
             : bankAccounts.first { !(mapped[$0.id] ?? "").isEmpty && !done.contains($0.id) }
         let range = next.map { windows(for: $0.id) }.map { Self.roc($0[min(part, $0.count - 1)]) }
-        if syncing, next == nil, !done.isEmpty { finished = true }
+        if syncing, next == nil, !done.isEmpty, !finished {
+            if !cardDone { return await readCards() }
+            finished = true
+        }
         let step = await run(Self.stepScript + "(" + jsLiteral([
             "submit": next != nil, "account": next?.id ?? "",
             "start": range?.start ?? [], "end": range?.end ?? [], "click": syncing && clicks < 8,
@@ -456,6 +470,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         switch step["state"] as? String {
         case "login":
             (done, added, clicks, finished, part, collected) = ([], 0, 0, false, 0, [])
+            resetCards()
             idle = 0
             await fill()
             let check = await run(Self.verifyScript) as? String ?? "none"
@@ -545,6 +560,9 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         clicks = 0
         collected += rows
         let failed = rows.isEmpty && !empty
+        // Statements post about a week late, so a little before the last sync is asked for too.
+        let since = Self.saved("\(Self.lastKey).\(account)").map { $0.addingTimeInterval(-10 * 86400) }
+        let from = Taipei.day(picked ?? since ?? Self.saved(Self.firstKey) ?? start).description
         // A long range is asked for three months at a time.
         if !failed, part + 1 < windows(for: account).count {
             part += 1
@@ -553,6 +571,11 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let found = collected
         (part, collected) = (0, [])
         done.insert(account)
+        // The card belongs to the account that shows card payments, else the first one.
+        if !(mapping[account] ?? "").isEmpty,
+           cardAccount == nil || found.contains(where: { $0.summary.contains("簽帳扣") || $0.isCardRecord == true }) {
+            cardAccount = (account, from)
+        }
         if failed {
             let tables = await run(Self.tables) as? [[[String]]] ?? []
             AppLog.shared.write("華南自動查詢 0 筆，表格結構：\(BankRow.layout(tables: tables))")
@@ -562,22 +585,69 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             status = failed ? T("這一頁沒有找到交易明細") : T("這個帳戶沒有新明細")
             return
         }
-        guard let store, let accountId = mapping[account] else { return }
+        book(found, bankAccount: account, complete: !failed)
+    }
+
+    private func book(_ found: [BankRow], bankAccount: String, complete: Bool) {
+        guard let store, let accountId = mapping[bankAccount] else { return }
         if Automation.write {
             let ledgerId = store.book.accounts.first { $0.id == accountId }?.ledgerId ?? store.activeLedgerId
             var count = 0
             if store.run({ count = try $0.importBankRows(found, ledgerId: ledgerId, accountId: accountId, learn: Automation.learn) }) {
                 // An unfinished range is asked for again next time.
-                if !failed { Self.synced(account) }
+                if complete { Self.synced(bankAccount) }
                 added += count
                 status = T("已自動匯入 \(added) 筆")
             }
         } else {
             PendingInbox.shared.change { $0.add(found, accountId: accountId, book: store.book) }
             // Kept on the phone from here on, so the next run can continue after it.
-            if !failed { Self.synced(account) }
+            if complete { Self.synced(bankAccount) }
             status = T("已放入暫存清單，共 \(PendingInbox.shared.items.count) 筆待確認")
         }
+    }
+
+    private func resetCards() {
+        (cardRange, cardSubmitted, cardTries, cardRows, cardDone, cardAccount) = (0, false, 0, [], false, nil)
+    }
+
+    /// One step per call: open the statement page, then ask for the unposted lines and three periods.
+    private func readCards() async {
+        guard cardAccount != nil else { cardDone = true; return }
+        status = T("讀取簽帳卡刷卡紀錄…")
+        cardTries += 1
+        if cardSubmitted {
+            _ = await run("window.__smbFresh = true")
+            let tables = await run(Self.tables) as? [[[String]]] ?? []
+            if BankRow.hasCardStatement(tables: tables) {
+                cardRows += BankRow.huaNan(tables: tables).filter { $0.summary.hasPrefix("刷卡") }
+                (cardSubmitted, cardTries) = (false, 0)
+                cardRange += 1
+                if cardRange > 3 { finishCards(complete: true) }
+                return
+            }
+        } else {
+            switch await run(Self.cardScript + "(\(cardRange))") as? String {
+            case "submitted": (cardSubmitted, cardTries) = (true, 0)
+            case "login": finishCards(complete: false)
+            default: break
+            }
+        }
+        if cardTries > 20 {
+            let tables = await run(Self.tables) as? [[[String]]] ?? []
+            AppLog.shared.write("華南刷卡紀錄讀取失敗（期別 \(cardRange)），表格結構：\(BankRow.layout(tables: tables))")
+            finishCards(complete: false)
+        }
+    }
+
+    private func finishCards(complete: Bool) {
+        cardDone = true
+        guard let target = cardAccount else { return }
+        let found = cardRows.filter { $0.dayKey >= target.since }
+        cardRows = []
+        if !found.isEmpty { book(found, bankAccount: target.bank, complete: false) }
+        else if added == 0 && complete { status = T("刷卡紀錄沒有新明細") }
+        if !complete { status = T("簽帳卡刷卡紀錄沒有讀完，下次同步會再試") }
     }
 
     func scrapeByHand() {
@@ -637,6 +707,35 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
       set('#NICKNAME, input[name="NICKNAME"]', f[1]);
       set('#password, input[name="PASSWORD"]', f[2]);
       return true;
+    })
+    """
+
+    /// Opens 帳單明細查詢 in the bank's main frame, then asks for one period of the debit card statement.
+    private static let cardScript = """
+    (function(range){
+      var docs = [];
+      (function visit(win) { try { docs.push([win.document, win]); for (var i = 0; i < win.frames.length; i++) visit(win.frames[i]); } catch (e) {} })(window);
+      if (docs.some(function(d){ return d[0].querySelector('#USERIDTEXT, input[name="USERIDTEXT"]'); })) return 'login';
+      for (var i = 0; i < docs.length; i++) {
+        var doc = docs[i][0], win = docs[i][1];
+        if (!doc.querySelector('input[name="trx"][value="com.lb.wibc.trx.CrdDetailInq"]')) continue;
+        var type = doc.querySelector('select[name="TYPE"]'), period = doc.querySelector('select[name="RANGE"]');
+        if (!type || !period || typeof win.submitForm !== 'function') continue;
+        type.value = '002'; type.dispatchEvent(new Event('change', {bubbles: true}));
+        period.value = String(range); period.dispatchEvent(new Event('change', {bubbles: true}));
+        docs.forEach(function(d){ d[0].querySelectorAll('table').forEach(function(t){ t.setAttribute('data-smb-old', '1'); }); });
+        win.submitForm();
+        return 'submitted';
+      }
+      var url = '/netbank/servlet/TrxDispatcher?trx=com.lb.wibc.trx.CrdDetailInq&state=prompt';
+      if (window.__smbCard && Date.now() - window.__smbCard < 8000) return 'opening';
+      window.__smbCard = Date.now();
+      var link = null;
+      docs.forEach(function(d){ link = link || d[0].querySelector('a[href*="CrdDetailInq"]'); });
+      if (link) link.click();
+      else if (window.frames['main']) window.frames['main'].location.href = url;
+      else return 'waiting';
+      return 'opening';
     })
     """
 

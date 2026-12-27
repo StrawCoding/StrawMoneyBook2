@@ -3,6 +3,7 @@ import SwiftUI
 /// WebDAV／SFTP 伺服器設定，備份與還原和其他位置相同。
 struct RemoteBackupView: View {
     let kind: RemoteTarget.Kind
+    var restoreOnly = false
 
     @State private var address = ""
     @State private var port = "22"
@@ -29,7 +30,8 @@ struct RemoteBackupView: View {
             }
             .textInputAutocapitalization(.never)
             .disableAutocorrection(true)
-            BackupSections(destination: destination, ready: !address.isEmpty && !user.isEmpty)
+            BackupSections(destination: destination, ready: !address.isEmpty && !user.isEmpty,
+                           restoreOnly: restoreOnly)
         }
         .logged(kind.rawValue)
         .navigationTitle(kind.rawValue)

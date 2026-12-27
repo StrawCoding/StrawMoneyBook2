@@ -4,6 +4,8 @@ import SwiftUI
 struct BackupSections: View {
     let destination: BackupDestination
     var ready = true
+    /// Only the list to restore from.
+    var restoreOnly = false
 
     @EnvironmentObject private var store: BookStore
     @State private var enabled = false
@@ -19,44 +21,37 @@ struct BackupSections: View {
     @State private var deleting: String?
 
     var body: some View {
-        Section {
-            Toggle(T("啟用自動備份"), isOn: setting($enabled, "enabled"))
-            if enabled {
-                Picker(T("自動備份間隔"), selection: Binding(
-                    get: { interval },
-                    set: { interval = $0; UserDefaults.standard.set($0, forKey: "auto.\(destination.rawValue).interval") }
-                )) {
-                    ForEach([6, 12, 24, 72, 168], id: \.self) { Text($0 < 24 ? T("\($0) 小時") : T("\($0 / 24) 天")).tag($0) }
+        if !restoreOnly {
+            Section {
+                Toggle(T("啟用自動備份"), isOn: setting($enabled, "enabled"))
+                if enabled {
+                    Picker(T("自動備份間隔"), selection: Binding(
+                        get: { interval },
+                        set: { interval = $0; UserDefaults.standard.set($0, forKey: "auto.\(destination.rawValue).interval") }
+                    )) {
+                        ForEach([6, 12, 24, 72, 168], id: \.self) { Text($0 < 24 ? T("\($0) 小時") : T("\($0 / 24) 天")).tag($0) }
+                    }
+                    Toggle(T("資料更動後自動備份"), isOn: setting($onChange, "onChange"))
                 }
-                Toggle(T("資料更動後自動備份"), isOn: setting($onChange, "onChange"))
+                Picker(T("保留份數"), selection: Binding(
+                    get: { keep },
+                    set: { keep = $0; UserDefaults.standard.set($0, forKey: "auto.\(destination.rawValue).keep") }
+                )) {
+                    ForEach([1, 3, 5, 10, 30], id: \.self) { Text(T("\($0) 份")).tag($0) }
+                }
+            } header: {
+                Text(T("自動備份"))
+            } footer: {
+                VStack(alignment: .leading) {
+                    Text(T("App 開啟時執行。每次備份存成一個檔案，超過保留份數時刪除最舊的；舊版的每日備份不會刪除。"))
+                    if let last = destination.lastBackup { Text(T("上次備份：\(last.formatted())")) }
+                    if let error = destination.lastError { Text(T("上次失敗：\(error)")).foregroundColor(.red) }
+                }
             }
-            Picker(T("保留份數"), selection: Binding(
-                get: { keep },
-                set: { keep = $0; UserDefaults.standard.set($0, forKey: "auto.\(destination.rawValue).keep") }
-            )) {
-                ForEach([1, 3, 5, 10, 30], id: \.self) { Text(T("\($0) 份")).tag($0) }
-            }
-        } header: {
-            Text(T("自動備份"))
-        } footer: {
-            VStack(alignment: .leading) {
-                Text(T("App 開啟時執行。每次備份存成一個檔案，超過保留份數時刪除最舊的；舊版的每日備份不會刪除。"))
-                if let last = destination.lastBackup { Text(T("上次備份：\(last.formatted())")) }
-                if let error = destination.lastError { Text(T("上次失敗：\(error)")).foregroundColor(.red) }
-            }
-        }
-        .onAppear {
-            enabled = destination.autoEnabled
-            onChange = destination.onChange
-            interval = destination.intervalHours
-            keep = destination.keep
-            if ready && !loaded {
-                loaded = true
-                refresh()
-            }
+            .onAppear(perform: load)
         }
         Section {
-            Button(T("立即備份")) { backup() }
+            if !restoreOnly { Button(T("立即備份")) { backup() } }
             Button(T("重新讀取備份清單")) { refresh() }
         }
         .disabled(busy || !ready)
@@ -70,6 +65,8 @@ struct BackupSections: View {
             }
         }
         .disabled(busy || !ready)
+        // A Form builds rows lazily: whichever section shows first loads.
+        .onAppear(perform: load)
         .confirmationDialog(T("還原會取代目前所有資料"),
                             isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
                             titleVisibility: .visible) {
@@ -90,6 +87,17 @@ struct BackupSections: View {
         } message: { Text($0) }
         if busy { ProgressView() }
         if let message { Text(message) }
+    }
+
+    private func load() {
+        enabled = destination.autoEnabled
+        onChange = destination.onChange
+        interval = destination.intervalHours
+        keep = destination.keep
+        if ready && !loaded {
+            loaded = true
+            refresh()
+        }
     }
 
     private func setting(_ state: Binding<Bool>, _ key: String) -> Binding<Bool> {

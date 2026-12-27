@@ -48,13 +48,21 @@ public struct BankRow: Codable, Equatable, Identifiable {
                 let base = "\(day)|\(amount)|\(summary)"
                 let occurrence = seen[base, default: 0]
                 seen[base] = occurrence + 1
-                out.append(BankRow(id: "bank-hncb-" + hash("\(base)|\(occurrence)"), dayKey: day,
+                // A card advance is dated when the card was used, not when the bank booked it
+                // (the next working day for a weekend). The id keeps the booking day.
+                let used = advance ? column(header, ["交易時間"]).flatMap { dayKey(cell($0)) } : nil
+                out.append(BankRow(id: "bank-hncb-" + hash("\(base)|\(occurrence)"), dayKey: used ?? day,
                                    amountMinor: amount, summary: summary,
                                    time: clock(cell(column(header, ["時間"])) ) ?? clock(cell(dateColumn)),
                                    isCardRecord: !advance && isCardText(line) ? true : nil))
             }
         }
         return out
+    }
+
+    /// Whether the tables hold the card statement, with or without purchases on it.
+    public static func hasCardStatement(tables: [[[String]]]) -> Bool {
+        tables.contains { $0.contains { column($0, ["消費日"]) != nil && column($0, ["新臺幣金額", "新台幣金額", "臺幣金額", "台幣金額"]) != nil } }
     }
 
     static func isCardText(_ text: String) -> Bool {
@@ -69,12 +77,15 @@ public struct BankRow: Codable, Equatable, Identifiable {
         let header = table[start]
         let dateColumn = column(header, ["消費日"])!, amountColumn = column(header, amountNames)!
         let detailColumns = header.indices.filter { header[$0].contains("消費明細") }
+        let numberColumn = column(header, ["No.", "序號"])
         var out: [BankRow] = []
         for cells in table.dropFirst(start + 1) {
             func cell(_ index: Int) -> String {
                 guard cells.indices.contains(index) else { return "" }
                 return cells[index].split(whereSeparator: \.isWhitespace).joined(separator: " ")
             }
+            // Unnumbered lines are the summary above the purchases (last bill, refunds paid out).
+            if let numberColumn, cell(numberColumn).isEmpty { continue }
             guard let day = cardDay(cell(dateColumn), today: today) else { continue }
             let text = cell(amountColumn)
             // A minus is a payment to the card or a refund, not a purchase.
@@ -228,13 +239,13 @@ extension LedgerBook {
         }
     }
 
-    /// A debit card payment shows twice: 簽帳扣 when the card is used, and the card record. Pairs them
-    /// one to one (same amount, record from 5 days before to 14 days after), in this scrape or an earlier import, and
+    /// A debit card payment shows twice or three times: 簽帳扣 when the card is used, the card record on
+    /// the account page, and the card statement. Pairs them by amount, in this scrape or an earlier import, and
     /// returns the ids of the rows that must not be booked again.
     private func cardDoubles(_ rows: [BankRow], accountId: String) -> Set<String> {
         struct Line { let day: Int; let amount: MinorAmount; let rowId: String? }
         let booked = Set(transactions.map(\.id))
-        var advances: [Line] = [], records: [Line] = []
+        var advances: [Line] = [], records: [Line] = [], statement: [Line] = []
         var listed: Set<String> = []
         for row in rows where row.amountMinor < 0 {
             guard let day = CivilDate(dayKey: row.dayKey)?.dayNumber else { continue }
@@ -242,6 +253,7 @@ extension LedgerBook {
             listed.insert(id)
             let line = Line(day: day, amount: row.amountMinor, rowId: booked.contains(id) ? nil : row.id)
             if row.summary.contains("簽帳扣") { advances.append(line) }
+            else if row.summary.hasPrefix("刷卡") { statement.append(line) }
             else if row.isCardRecord == true { records.append(line) }
         }
         // Imported earlier and no longer on the page.
@@ -249,18 +261,38 @@ extension LedgerBook {
             guard tx.amountMinor < 0, let day = CivilDate(dayKey: tx.dayKey)?.dayNumber else { continue }
             let line = Line(day: day, amount: tx.amountMinor, rowId: nil)
             if tx.note.contains("簽帳扣") { advances.append(line) }
+            else if tx.note.hasPrefix("刷卡") { statement.append(line) }
             else if BankRow.isCardText(tx.note) { records.append(line) }
         }
-        advances.sort { $0.day < $1.day }
         var doubled: Set<String> = []
-        for record in records.sorted(by: { $0.day < $1.day }) {
-            guard let index = advances.firstIndex(where: {
-                $0.amount == record.amount && (-5...14).contains(record.day - $0.day)
-            }) else { continue }
-            let advance = advances.remove(at: index)
-            if let id = record.rowId { doubled.insert(id) }
-            else if let id = advance.rowId { doubled.insert(id) }
+        /// One to one, nearest days first so that equal amounts on other days are left alone.
+        /// Returns the later lines that found no purchase.
+        func pair(_ purchases: [Line], _ later: [Line], within days: ClosedRange<Int>,
+                  keepLaterFrom: Int = .max) -> [Line] {
+            var candidates: [(gap: Int, purchase: Int, record: Int)] = []
+            for (r, record) in later.enumerated() {
+                for (p, purchase) in purchases.enumerated()
+                where purchase.amount == record.amount && days.contains(record.day - purchase.day) {
+                    candidates.append((abs(record.day - purchase.day), p, r))
+                }
+            }
+            var usedPurchases: Set<Int> = [], usedRecords: Set<Int> = []
+            for c in candidates.sorted(by: { ($0.gap, $0.record, $0.purchase) < ($1.gap, $1.record, $1.purchase) })
+            where !usedPurchases.contains(c.purchase) && !usedRecords.contains(c.record) {
+                usedPurchases.insert(c.purchase)
+                usedRecords.insert(c.record)
+                // The line dated closest to the swipe stays, unless it is the one already booked.
+                var drop = [later[c.record].rowId, purchases[c.purchase].rowId]
+                if c.purchase >= keepLaterFrom { drop.reverse() }
+                if let id = drop.compactMap({ $0 }).first { doubled.insert(id) }
+            }
+            return later.indices.filter { !usedRecords.contains($0) }.map { later[$0] }
         }
+        // The account page and the card statement can each repeat the same purchase. The account page
+        // may date its record when the bank posts it, a week or so after the statement's 消費日.
+        let unadvanced = pair(advances, records, within: -5...14)
+        // Against an account record (no 簽帳扣) the statement wins: it has the day of the swipe.
+        _ = pair(advances + unadvanced, statement, within: -14...14, keepLaterFrom: advances.count)
         return doubled
     }
 

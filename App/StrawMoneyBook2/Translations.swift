@@ -1167,4 +1167,20 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 已放入暫存清單，共 {0} 筆待確認|Added to the waiting list; {0} to check|一時リストに追加、確認待ち {0} 件
 銀行（{0}）|Bank ({0})|銀行（{0}）
 電子發票（{0}）|E-invoices ({0})|電子発票（{0}）
+從備份恢復|Restore from backup|バックアップから復元
+從檔案選取（StrawMB 或 SMB）|Choose a file (StrawMB or SMB)|ファイルから選択（StrawMB または SMB）
+略過|Skip|スキップ
+開啟自動備份|Turn on automatic backup|自動バックアップを有効にする
+換手機或刪掉 App 時，可以用備份恢復帳本。|A backup brings your books back after changing phones or deleting the app.|機種変更やアプリ削除の後も、バックアップから帳簿を復元できます。
+WebDAV／SFTP 伺服器|WebDAV / SFTP server|WebDAV／SFTP サーバー
+暫不開啟|Not now|今はしない
+這裡已經有備份|Backups already exist here|ここにはすでにバックアップがあります
+改為從備份恢復|Restore from backup instead|バックアップから復元する
+保留舊備份並開啟|Keep old backups and turn on|古いバックアップを残して有効にする
+開啟後最多保留 30 份，超過時刪除最舊的。|Up to 30 are kept; the oldest is deleted after that.|最大 30 件を保存し、超えると古いものから削除します。
+{0} 已開啟|{0} is on|{0} は有効です
+用 {0} 備份|Back up with {0}|{0} にバックアップ
+讀取簽帳卡刷卡紀錄…|Reading debit card purchases…|デビットカードの利用明細を読み込み中…
+簽帳卡刷卡紀錄沒有讀完，下次同步會再試|Card purchases were not fully read; the next sync tries again|カード明細を読み切れませんでした。次回の同期で再試行します
+刷卡紀錄沒有新明細|No new card purchases|新しいカード利用はありません
 """#

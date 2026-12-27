@@ -41,7 +41,9 @@ struct StrawMoneyBook2App: App {
                     }
                     .onAppear { if scenePhase == .active { lock.unlock() } }
                 } else if store.needsSetup {
-                    WelcomeView { introPending = true }
+                    // Set up front: restoring a backup leaves this screen without a callback.
+                    WelcomeView()
+                        .onAppear { introPending = true }
                 } else if introPending {
                     IntroView { introPending = false }
                 } else {

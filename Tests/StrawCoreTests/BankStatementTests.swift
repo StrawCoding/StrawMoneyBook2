@@ -136,6 +136,37 @@ final class BankStatementTests: XCTestCase {
         XCTAssertEqual(b.newBankRows(both, accountId: account), [])
     }
 
+    func testAccountRecordAndStatementOfOnePurchaseAreBookedOnce() throws {
+        var b = LedgerBook()
+        let ledger = try b.addLedger(name: "個人").id
+        let account = try b.addAccount(ledgerId: ledger, name: "華南", openingMinor: 0).id
+        let header = ["No.", "消費日", "入帳日", "消費明細", "新臺幣金額"]
+        let card = BankRow.huaNan(tables: [[header, ["", "12/16", "12/16", "退款予某人", "320"],
+                                            ["1", "12/02", "12/08", "某超商", "250"]]],
+                                  today: CivilDate(year: 2026, month: 12, day: 27))
+        XCTAssertEqual(card.map(\.summary), ["刷卡 某超商"])
+        let page = ["交易日期", "摘要", "支出金額"]
+        let advance = ["115/12/02", "簽帳扣", "250"], record = ["115/12/08", "簽章金融卡交易", "250"]
+        for lines in [[advance, record], [record]] {
+            let account_ = BankRow.huaNan(tables: [[page] + lines])
+            XCTAssertEqual(b.newBankRows(account_ + card, accountId: account).count, 1)
+        }
+        // Without a 簽帳扣 line the statement's day, when the card was used, is kept.
+        let posted = BankRow.huaNan(tables: [[page, record]])
+        XCTAssertEqual(b.newBankRows(posted + card, accountId: account).map(\.dayKey), ["2026-12-02"])
+        try b.importBankRows(posted, ledgerId: ledger, accountId: account)
+        XCTAssertEqual(b.newBankRows(card, accountId: account), [])
+    }
+
+    func testAdvanceIsDatedWhenTheCardWasUsed() {
+        let header = ["帳務日", "交易時間", "摘要", "支出金額"]
+        let rows = BankRow.huaNan(tables: [[header, ["115/12/07", "115/12/05 13:20:00", "簽帳扣", "250"]]])
+        XCTAssertEqual(rows.map(\.dayKey), ["2026-12-05"])
+        XCTAssertEqual(rows.map(\.time), ["13:20"])
+        let booked = BankRow.huaNan(tables: [[["帳務日", "摘要", "支出金額"], ["115/12/07", "簽帳扣", "250"]]])
+        XCTAssertEqual(rows.map(\.id), booked.map(\.id))
+    }
+
     func testLayoutHidesContents() {
         let report = BankRow.layout(tables: [[["交易日期", "戶名王小明的帳本紀錄"], ["115/12/01", "王小明 12345"]]])
         XCTAssertTrue(report.contains("交易日期"))

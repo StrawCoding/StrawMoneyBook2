@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Google Drive 備份與還原。
 struct GoogleDriveView: View {
+    var restoreOnly = false
     @State private var drive = GoogleDrive()
     @State private var signedIn = false
     @State private var message: String?
@@ -26,7 +27,7 @@ struct GoogleDriveView: View {
             } footer: {
                 Text(T("備份存放在 Google Drive 的 App 專屬資料夾；StrawMB 看不到你的其他檔案。"))
             }
-            if signedIn { BackupSections(destination: .google) }
+            if signedIn { BackupSections(destination: .google, restoreOnly: restoreOnly) }
         }
         .navigationTitle("Google Drive")
         .onAppear { signedIn = drive.signedIn }

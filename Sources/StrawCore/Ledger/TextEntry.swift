@@ -89,7 +89,8 @@ extension LedgerBook {
                   let to = found.dropFirst().first?.account.id ?? usableAccount(rule?.peerAccountId), from != to
             else { return nil }
             return TextDraft(id: UUID().uuidString, kind: .transfer, amountMinor: minor, dayKey: day.description,
-                             accountId: from, peerAccountId: to, categoryId: "", note: rule?.note ?? original)
+                             accountId: from, peerAccountId: to, categoryId: "",
+                             note: rule?.note ?? Self.leftover(text.replacingOccurrences(of: "[從转轉]|到", with: " ", options: .regularExpression), names: []))
         }
 
         let kind: TransactionKind = rule?.type ?? (["收入", "薪水", "薪資", "獎金", "零用錢", "收到", "中獎", "退款", "退費", "退稅", "退貨", "還我"].contains { original.contains($0) }
@@ -129,9 +130,11 @@ extension LedgerBook {
         }
         guard let accountId else { return nil }
         var total = minor
-        var lines = note
-        if let extra = rule?.note, !extra.isEmpty, !note.contains(extra) {
-            lines = note.isEmpty ? extra : "\(extra) \(note)"
+        // What was read into a field is not repeated in the note.
+        let kept = Self.leftover(note, names: [category.name, category.profile.group])
+        var lines = kept
+        if let extra = rule?.note, !extra.isEmpty, !kept.contains(extra) {
+            lines = kept.isEmpty ? extra : "\(extra) \(kept)"
         }
         if let addons = rule?.addons, !addons.isEmpty {
             total = addons.reduce(total) { $0 + ($1.isMinus ? -$1.amountMinor : $1.amountMinor) }
@@ -153,6 +156,21 @@ extension LedgerBook {
                          includeInBudget: inBudget, includeInAnalysis: inAnalysis, isReimbursable: reimbursable)
     }
 
+    /// The text without the category and the words that set reimbursable, budget and analysis.
+    private static func leftover(_ text: String, names: [String]) -> String {
+        var out = text
+        for words in [reimbursableNo, reimbursableYes, budgetNo, budgetYes, analysisNo, analysisYes] {
+            out = out.replacingOccurrences(of: "(?:可以|可|需要|需|要)?(?:\(words))", with: " ",
+                                           options: [.regularExpression, .caseInsensitive])
+        }
+        for name in names.sorted(by: { $0.count > $1.count }) where !name.isEmpty {
+            out = out.replacingOccurrences(of: name, with: " ")
+        }
+        let edges = CharacterSet(charactersIn: ",，、:：()（）[]【】")
+        return out.split(whereSeparator: \.isWhitespace).map { $0.trimmingCharacters(in: edges) }
+            .filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     /// nil when the line says nothing about it. The "no" words are checked first: they contain the "yes" ones.
     private static func said(_ text: String, no: String, yes: String) -> Bool? {
         if text.range(of: no, options: [.regularExpression, .caseInsensitive]) != nil { return false }
@@ -160,20 +178,17 @@ extension LedgerBook {
         return nil
     }
 
-    private static func reimbursableWords(_ text: String) -> Bool? {
-        said(text, no: "不(?:可|需|用)?報[銷修]|自費|non[-\\s]?reimbursable|not reimbursable|personal expense|立替不可|精算不可",
-             yes: "報[銷修]|報帳|請款|墊付|\\breimburs(?:e|able)\\b|expense claim|立替|精算")
-    }
+    private static let reimbursableNo = "不(?:可|需|用)?報[銷修]|自費|non[-\\s]?reimbursable|not reimbursable|personal expense|立替不可|精算不可"
+    private static let reimbursableYes = "報[銷修]|報帳|請款|墊付|\\breimburs(?:e|able)\\b|expense claim|立替|精算"
+    private static func reimbursableWords(_ text: String) -> Bool? { said(text, no: reimbursableNo, yes: reimbursableYes) }
 
-    private static func budgetWords(_ text: String) -> Bool? {
-        said(text, no: "不計入預算|不算預算|不記預算|不列預算|不走預算|預算外|exclude from budget|not in budget|budget excluded|予算に?含めない",
-             yes: "計入預算|算進預算|記入預算|納入預算|列入預算|include in budget|count toward budget|budget included|予算に?含める")
-    }
+    private static let budgetNo = "不計入預算|不算預算|不記預算|不列預算|不走預算|預算外|exclude from budget|not in budget|budget excluded|予算に?含めない"
+    private static let budgetYes = "計入預算|算進預算|記入預算|納入預算|列入預算|include in budget|count toward budget|budget included|予算に?含める"
+    private static func budgetWords(_ text: String) -> Bool? { said(text, no: budgetNo, yes: budgetYes) }
 
-    private static func analysisWords(_ text: String) -> Bool? {
-        said(text, no: "不計入收支|不計收支|不記收支|不計入分析|不算分析|收支外|分析外|exclude from analysis|exclude from reports?|not in analysis|分析に?含めない",
-             yes: "計入收支|記錄收支|計入分析|算進分析|列入收支|列入分析|include in analysis|include in reports?|analyze this|分析に?含める")
-    }
+    private static let analysisNo = "不計入收支|不計收支|不記收支|不計入分析|不算分析|收支外|分析外|exclude from analysis|exclude from reports?|not in analysis|分析に?含めない"
+    private static let analysisYes = "計入收支|記錄收支|計入分析|算進分析|列入收支|列入分析|include in analysis|include in reports?|analyze this|分析に?含める"
+    private static func analysisWords(_ text: String) -> Bool? { said(text, no: analysisNo, yes: analysisYes) }
 
     /// The amount in a line: one written with a currency wins, counts such as "2杯" come last,
     /// otherwise the last number. 百/千/萬/k/w scale the number before them (SMB `parseAmountMajor`).

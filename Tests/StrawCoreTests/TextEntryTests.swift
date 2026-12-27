@@ -34,6 +34,12 @@ final class TextEntryTests: XCTestCase {
         XCTAssertEqual(drafts.map(\.includeInAnalysis), [false, false, true, true, false, false, true])
     }
 
+    func testNoteLeavesOutWhatBecameFields() throws {
+        let drafts = try book().parseEntries("午餐 牛肉麵 120 可報銷\n交通：計程車 250元 不計入預算 要請款\n午餐80",
+                                             ledgerId: "L", today: today)
+        XCTAssertEqual(drafts.map(\.note), ["牛肉麵", "計程車", ""])
+    }
+
     func testTransferBetweenTwoNamedAccounts() throws {
         let draft = try book().parseEntries("從玉山2號轉500到現金", ledgerId: "L", today: today)[0]
         XCTAssertEqual(draft.kind, .transfer)

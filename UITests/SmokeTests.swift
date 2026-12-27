@@ -13,7 +13,9 @@ final class SmokeTests: XCTestCase {
             keep("welcome-2", app)
             app.buttons["開始使用"].tap()
             keep("intro", app)
-            app.buttons["先開始使用"].tap()
+            app.buttons["下一步"].tap()
+            app.buttons["暫不開啟"].tap()
+            app.buttons["略過"].tap()
         }
         return app
     }
