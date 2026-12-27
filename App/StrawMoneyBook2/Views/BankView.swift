@@ -600,6 +600,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 status = T("已自動匯入 \(added) 筆")
             }
         } else {
+            // Entries already in the book still take the statement's date.
+            var moved = store.book
+            moved.redateCardEntries(found, accountId: accountId)
+            if moved != store.book { _ = store.run { $0.redateCardEntries(found, accountId: accountId) } }
             PendingInbox.shared.change { $0.add(found, accountId: accountId, book: store.book) }
             // Kept on the phone from here on, so the next run can continue after it.
             if complete { Self.synced(bankAccount) }

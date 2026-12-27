@@ -226,7 +226,7 @@ extension LedgerBook {
             if !tx.id.hasPrefix("bank-") { have["\(tx.dayKey)|\(signed)", default: 0] += 1 }
         }
         let revoked = (importLog ?? []).filter(\.revoked).map(\.id)
-        let doubled = cardDoubles(rows, accountId: accountId)
+        let doubled = cardDoubles(rows, accountId: accountId).doubled
         return rows.filter { row in
             if doubled.contains(row.id) { return false }
             // Taken back by the user: stays out, whichever account it was in.
@@ -242,8 +242,10 @@ extension LedgerBook {
     /// A debit card payment shows twice or three times: 簽帳扣 when the card is used, the card record on
     /// the account page, and the card statement. Pairs them by amount, in this scrape or an earlier import, and
     /// returns the ids of the rows that must not be booked again.
-    private func cardDoubles(_ rows: [BankRow], accountId: String) -> Set<String> {
-        struct Line { let day: Int; let amount: MinorAmount; let rowId: String? }
+    private func cardDoubles(_ rows: [BankRow], accountId: String)
+        -> (doubled: Set<String>, redated: [String: String]) {
+        /// `rowId`: a row not booked yet. `booked`: the id of the entry already in the book.
+        struct Line { let day: Int; let dayKey: String; let amount: MinorAmount; let rowId: String?; var booked: String? = nil }
         let booked = Set(transactions.map(\.id))
         var advances: [Line] = [], records: [Line] = [], statement: [Line] = []
         var listed: Set<String> = []
@@ -251,7 +253,8 @@ extension LedgerBook {
             guard let day = CivilDate(dayKey: row.dayKey)?.dayNumber else { continue }
             let id = "\(row.id)-\(accountId)"
             listed.insert(id)
-            let line = Line(day: day, amount: row.amountMinor, rowId: booked.contains(id) ? nil : row.id)
+            let line = Line(day: day, dayKey: row.dayKey, amount: row.amountMinor,
+                            rowId: booked.contains(id) ? nil : row.id, booked: booked.contains(id) ? id : nil)
             if row.summary.contains("簽帳扣") { advances.append(line) }
             else if row.summary.hasPrefix("刷卡") { statement.append(line) }
             else if row.isCardRecord == true { records.append(line) }
@@ -259,16 +262,16 @@ extension LedgerBook {
         // Imported earlier and no longer on the page.
         for tx in transactions where tx.accountId == accountId && tx.id.hasPrefix("bank-") && !listed.contains(tx.id) {
             guard tx.amountMinor < 0, let day = CivilDate(dayKey: tx.dayKey)?.dayNumber else { continue }
-            let line = Line(day: day, amount: tx.amountMinor, rowId: nil)
+            let line = Line(day: day, dayKey: tx.dayKey, amount: tx.amountMinor, rowId: nil, booked: tx.id)
             if tx.note.contains("簽帳扣") { advances.append(line) }
             else if tx.note.hasPrefix("刷卡") { statement.append(line) }
             else if BankRow.isCardText(tx.note) { records.append(line) }
         }
-        var doubled: Set<String> = []
+        var doubled: Set<String> = [], redated: [String: String] = [:]
         /// One to one, nearest days first so that equal amounts on other days are left alone.
         /// Returns the later lines that found no purchase.
         func pair(_ purchases: [Line], _ later: [Line], within days: ClosedRange<Int>,
-                  keepLaterFrom: Int = .max) -> [Line] {
+                  laterWins: Bool = false) -> [Line] {
             var candidates: [(gap: Int, purchase: Int, record: Int)] = []
             for (r, record) in later.enumerated() {
                 for (p, purchase) in purchases.enumerated()
@@ -281,19 +284,29 @@ extension LedgerBook {
             where !usedPurchases.contains(c.purchase) && !usedRecords.contains(c.record) {
                 usedPurchases.insert(c.purchase)
                 usedRecords.insert(c.record)
-                // The line dated closest to the swipe stays, unless it is the one already booked.
-                var drop = [later[c.record].rowId, purchases[c.purchase].rowId]
-                if c.purchase >= keepLaterFrom { drop.reverse() }
+                let purchase = purchases[c.purchase], record = later[c.record]
+                // Whichever is not booked yet is left out; of two new lines, the one that loses.
+                var drop = [record.rowId, purchase.rowId]
+                if laterWins { drop.reverse() }
                 if let id = drop.compactMap({ $0 }).first { doubled.insert(id) }
+                // The statement's 消費日 also corrects an entry booked from the account page.
+                if laterWins, let id = purchase.booked, record.dayKey != purchase.dayKey { redated[id] = record.dayKey }
             }
             return later.indices.filter { !usedRecords.contains($0) }.map { later[$0] }
         }
         // The account page and the card statement can each repeat the same purchase. The account page
         // may date its record when the bank posts it, a week or so after the statement's 消費日.
         let unadvanced = pair(advances, records, within: -5...14)
-        // Against an account record (no 簽帳扣) the statement wins: it has the day of the swipe.
-        _ = pair(advances + unadvanced, statement, within: -14...14, keepLaterFrom: advances.count)
-        return doubled
+        // The statement wins: its 消費日 is the day of the swipe.
+        _ = pair(advances + unadvanced, statement, within: -14...14, laterWins: true)
+        return (doubled, redated)
+    }
+
+    /// Moves entries booked from the account page to the day the card statement gives for them.
+    public mutating func redateCardEntries(_ rows: [BankRow], accountId: String) {
+        for (id, dayKey) in cardDoubles(rows, accountId: accountId).redated {
+            if let i = transactions.firstIndex(where: { $0.id == id }) { transactions[i].dayKey = dayKey }
+        }
     }
 
     /// Books the new rows as income or expense, categorised by the import rules. Returns how many were added.
@@ -305,6 +318,7 @@ extension LedgerBook {
             throw LedgerBookError.notFound("帳戶")
         }
         guard account.currencyCode == Self.baseCurrency else { throw StrawCoreError("銀行明細只能匯入台幣帳戶") }
+        redateCardEntries(rows, accountId: accountId)
         let fresh = newBankRows(rows, accountId: accountId)
         let before = transactions.count
         // Guessed once, before this batch adds its own entries to the book.

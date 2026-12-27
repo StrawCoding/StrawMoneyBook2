@@ -158,6 +158,21 @@ final class BankStatementTests: XCTestCase {
         XCTAssertEqual(b.newBankRows(card, accountId: account), [])
     }
 
+    func testTheStatementDayWinsOverTheAccountPage() throws {
+        var b = LedgerBook()
+        let ledger = try b.addLedger(name: "個人").id
+        let account = try b.addAccount(ledgerId: ledger, name: "華南", openingMinor: 0).id
+        let advance = BankRow.huaNan(tables: [[["帳務日", "摘要", "支出金額"], ["115/12/07", "簽帳扣", "250"]]])
+        let card = BankRow.huaNan(tables: [[["No.", "消費日", "消費明細", "新臺幣金額"], ["1", "12/05", "某超商", "250"]]],
+                                  today: CivilDate(year: 2026, month: 12, day: 27))
+        // Both still waiting: the statement's line is the one kept.
+        XCTAssertEqual(b.newBankRows(advance + card, accountId: account).map(\.summary), ["刷卡 某超商"])
+        // Booked from the account page first: the entry moves to the swipe day, nothing is added.
+        try b.importBankRows(advance, ledgerId: ledger, accountId: account)
+        XCTAssertEqual(try b.importBankRows(card, ledgerId: ledger, accountId: account), 0)
+        XCTAssertEqual(b.transactions.map(\.dayKey), ["2026-12-05"])
+    }
+
     func testAdvanceIsDatedWhenTheCardWasUsed() {
         let header = ["帳務日", "交易時間", "摘要", "支出金額"]
         let rows = BankRow.huaNan(tables: [[header, ["115/12/07", "115/12/05 13:20:00", "簽帳扣", "250"]]])
