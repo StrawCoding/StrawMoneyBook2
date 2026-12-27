@@ -13,11 +13,11 @@ final class BankStatementTests: XCTestCase {
         ["合計", "", "2,250", "30,000", ""],
     ]
 
-    func testParsesColumnsAndSkipsDoubleDebit() {
+    func testParsesColumns() {
         let rows = BankRow.huaNan(tables: [[["帳號", "幣別"], ["1234", "TWD"]], table])
-        XCTAssertEqual(rows.map(\.dayKey), ["2026-12-01", "2026-12-01", "2026-12-02", "2026-12-03"])
-        XCTAssertEqual(rows.map(\.amountMinor), [-100000, -100000, 3000000, -25000])
-        XCTAssertEqual(Set(rows.map(\.id)).count, 4)
+        XCTAssertEqual(rows.map(\.dayKey), ["2026-12-01", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-03"])
+        XCTAssertEqual(rows.map(\.amountMinor), [-100000, -100000, 3000000, -25000, -25000])
+        XCTAssertEqual(Set(rows.map(\.id)).count, 5)
         XCTAssertEqual(rows, BankRow.huaNan(tables: [table]))
     }
 
@@ -103,6 +103,37 @@ final class BankStatementTests: XCTestCase {
         ]])
         try b.importBankRows(rows, ledgerId: ledger, accountId: account)
         XCTAssertEqual(b.transactions.map(\.categoryId), [food, ride, ""])
+    }
+
+    func testDebitCardPurchaseIsBookedOnceWhenTheCardIsUsed() throws {
+        var b = LedgerBook()
+        let ledger = try b.addLedger(name: "個人").id
+        let account = try b.addAccount(ledgerId: ledger, name: "華南", openingMinor: 0).id
+        func rows(_ lines: [[String]]) -> [BankRow] {
+            BankRow.huaNan(tables: [[["交易日期", "摘要", "支出金額", "備註"]] + lines])
+        }
+        let swipe = ["115/12/03", "簽帳扣", "250", "金融卡交易立即扣款"]
+        let record = ["115/12/05", "簽章金融卡交易", "250", ""]
+        // Only the advance so far: it is the expense.
+        XCTAssertEqual(try b.importBankRows(rows([swipe]), ledgerId: ledger, accountId: account), 1)
+        XCTAssertEqual(b.transactions.map(\.dayKey), ["2026-12-03"])
+        // The card record arrives later, with or without the advance still on the page.
+        XCTAssertEqual(b.newBankRows(rows([record]), accountId: account), [])
+        XCTAssertEqual(b.newBankRows(rows([swipe, record]), accountId: account), [])
+        // Two purchases of one amount and one record: only the advances are booked.
+        let twice = rows([swipe, swipe, record])
+        XCTAssertEqual(b.newBankRows(twice, accountId: account).map(\.summary), ["簽帳扣"])
+    }
+
+    func testAdvanceOfAnAlreadyBookedCardRecordIsNotBookedAgain() throws {
+        var b = LedgerBook()
+        let ledger = try b.addLedger(name: "個人").id
+        let account = try b.addAccount(ledgerId: ledger, name: "華南", openingMinor: 0).id
+        let header = ["交易日期", "摘要", "支出金額"]
+        let record = ["115/12/05", "簽章金融卡交易", "250"]
+        try b.importBankRows(BankRow.huaNan(tables: [[header, record]]), ledgerId: ledger, accountId: account)
+        let both = BankRow.huaNan(tables: [[header, ["115/12/03", "簽帳扣", "250"], record]])
+        XCTAssertEqual(b.newBankRows(both, accountId: account), [])
     }
 
     func testLayoutHidesContents() {

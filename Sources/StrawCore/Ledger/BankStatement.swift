@@ -10,6 +10,8 @@ public struct BankRow: Codable, Equatable, Identifiable {
     public let summary: String
     /// "HH:mm" when the page shows one.
     public var time: String? = nil
+    /// The later "card purchase" line of a debit card payment; dropped when its 簽帳扣 line is kept.
+    public var isCardRecord: Bool? = nil
 
     /// Rows of every table that has a date column and a 支出／存入 column.
     /// Each table is a list of rows, each row a list of cell texts, header first.
@@ -31,22 +33,27 @@ public struct BankRow: Codable, Equatable, Identifiable {
                 }
                 let line = cells.joined(separator: " ")
                 if ["合計", "小計", "查無", "沒有資料"].contains(where: line.contains) { continue }
-                // 簽帳扣 is the advance deduction for a card purchase; the card record is the one kept.
-                if line.contains("簽帳扣") { continue }
                 guard let day = dayKey(cell(dateColumn)) else { continue }
                 let amount = (minor(cell(inColumn)) ?? 0) - (minor(cell(outColumn)) ?? 0)
                 guard amount != 0 else { continue }
-                let summary = cell(summaryColumn)
+                var summary = cell(summaryColumn)
+                // 簽帳扣 is taken the moment the debit card is used; the note keeps the mark so the
+                // later card record can be told apart from a second purchase.
+                let advance = line.contains("簽帳扣")
+                if advance && !summary.contains("簽帳扣") { summary = "簽帳扣 " + summary }
                 let base = "\(day)|\(amount)|\(summary)"
                 let occurrence = seen[base, default: 0]
                 seen[base] = occurrence + 1
                 out.append(BankRow(id: "bank-hncb-" + hash("\(base)|\(occurrence)"), dayKey: day,
                                    amountMinor: amount, summary: summary,
-                                   time: clock(cell(column(header, ["時間"])) ) ?? clock(cell(dateColumn))))
+                                   time: clock(cell(column(header, ["時間"])) ) ?? clock(cell(dateColumn)),
+                                   isCardRecord: !advance && isCardText(line) ? true : nil))
             }
         }
         return out
     }
+
+    static func isCardText(_ text: String) -> Bool { text.contains("金融卡") || text.contains("簽章") }
 
     /// The shape of the tables with their contents blanked, for a bug report: digits → 9, other
     /// text → 字, except short cells naming a column.
@@ -134,7 +141,9 @@ extension LedgerBook {
             if !tx.id.hasPrefix("bank-") { have["\(tx.dayKey)|\(signed)", default: 0] += 1 }
         }
         let revoked = (importLog ?? []).filter(\.revoked).map(\.id)
+        let doubled = cardDoubles(rows, accountId: accountId)
         return rows.filter { row in
+            if doubled.contains(row.id) { return false }
             // Taken back by the user: stays out, whichever account it was in.
             if revoked.contains(where: { $0.hasPrefix(row.id + "-") }) { return false }
             if ids.contains("\(row.id)-\(accountId)") { return false }
@@ -143,6 +152,42 @@ extension LedgerBook {
             have[key] = count - 1
             return false
         }
+    }
+
+    /// A debit card payment shows twice: 簽帳扣 when the card is used, then the card record. Pairs them
+    /// one to one (same amount, record up to 14 days later), in this scrape or an earlier import, and
+    /// returns the ids of the rows that must not be booked again.
+    private func cardDoubles(_ rows: [BankRow], accountId: String) -> Set<String> {
+        struct Line { let day: Int; let amount: MinorAmount; let rowId: String? }
+        let booked = Set(transactions.map(\.id))
+        var advances: [Line] = [], records: [Line] = []
+        var listed: Set<String> = []
+        for row in rows where row.amountMinor < 0 {
+            guard let day = CivilDate(dayKey: row.dayKey)?.dayNumber else { continue }
+            let id = "\(row.id)-\(accountId)"
+            listed.insert(id)
+            let line = Line(day: day, amount: row.amountMinor, rowId: booked.contains(id) ? nil : row.id)
+            if row.summary.contains("簽帳扣") { advances.append(line) }
+            else if row.isCardRecord == true { records.append(line) }
+        }
+        // Imported earlier and no longer on the page.
+        for tx in transactions where tx.accountId == accountId && tx.id.hasPrefix("bank-") && !listed.contains(tx.id) {
+            guard tx.amountMinor < 0, let day = CivilDate(dayKey: tx.dayKey)?.dayNumber else { continue }
+            let line = Line(day: day, amount: tx.amountMinor, rowId: nil)
+            if tx.note.contains("簽帳扣") { advances.append(line) }
+            else if BankRow.isCardText(tx.note) { records.append(line) }
+        }
+        advances.sort { $0.day < $1.day }
+        var doubled: Set<String> = []
+        for record in records.sorted(by: { $0.day < $1.day }) {
+            guard let index = advances.firstIndex(where: {
+                $0.amount == record.amount && (0...14).contains(record.day - $0.day)
+            }) else { continue }
+            let advance = advances.remove(at: index)
+            if let id = record.rowId { doubled.insert(id) }
+            else if let id = advance.rowId { doubled.insert(id) }
+        }
+        return doubled
     }
 
     /// Books the new rows as income or expense, categorised by the import rules. Returns how many were added.
