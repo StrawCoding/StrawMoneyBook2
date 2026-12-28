@@ -33,7 +33,7 @@ struct DataView: View {
     }
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 Button(T("匯出完整備份")) { share(BackupDestination.fileName(), store.backupData()) }
                 Button(T("從完整備份還原")) { pick(.restore) }

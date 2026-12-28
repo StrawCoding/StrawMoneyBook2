@@ -21,12 +21,12 @@ struct MembershipView: View {
     ]
 
     var body: some View {
-        List {
+        ThemedList {
             Section {
                 HStack {
                     Text(T("目前方案"))
                     Spacer()
-                    Text(planLabel).foregroundColor(.secondary)
+                    Text(planLabel).themeColor(\.muted)
                 }
             }
             Section(T("方案對比（免費版 / 會員）")) {
@@ -34,14 +34,14 @@ struct MembershipView: View {
                     HStack {
                         Text(row.0)
                         Spacer()
-                        Text(row.1).font(.caption).foregroundColor(.secondary)
+                        Text(row.1).font(.caption).themeColor(\.muted)
                         Text(row.2).font(.caption)
                     }
                 }
             }
             Section {
                 Text(T("帳戶數含封存帳戶；各項上限（帳本除外）以每本帳本計；借貸與報銷含已結清的。小工具、備份、匯出、預算與分析免費使用。"))
-                    .font(.footnote).foregroundColor(.secondary)
+                    .font(.footnote).themeColor(\.muted)
             }
             if membership.plan != .lifetime {
                 Section {
@@ -106,6 +106,7 @@ private struct PlanButton: View {
     let badge: String?
     let filled: Bool
     let action: () -> Void
+    @Environment(\.theme) private var theme
 
     var body: some View {
         Button(action: action) {
@@ -116,7 +117,7 @@ private struct PlanButton: View {
                         if let badge {
                             Text(badge).font(.caption2.bold())
                                 .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background(Capsule().fill(filled ? Color.white.opacity(0.25) : Color.accentColor.opacity(0.15)))
+                                .background(Capsule().fill(filled ? theme.onPrimary.opacity(0.18) : theme.primary.opacity(0.15)))
                         }
                     }
                     Text(note).font(.caption).opacity(0.8)
@@ -127,11 +128,11 @@ private struct PlanButton: View {
                     Text(unit).font(.caption)
                 }
             }
-            .foregroundColor(filled ? .white : .accentColor)
+            .foregroundColor(filled ? theme.onPrimary : theme.primary)
             .padding(16)
             .frame(maxWidth: .infinity, minHeight: 76)
-            .background(RoundedRectangle(cornerRadius: 16).fill(filled ? Color.accentColor : Color.accentColor.opacity(0.08)))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.accentColor, lineWidth: filled ? 0 : 1.5))
+            .background(RoundedRectangle(cornerRadius: 16).fill(filled ? theme.primary : theme.primary.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme.primary, lineWidth: filled ? 0 : 1.5))
         }
         .buttonStyle(.plain)
     }

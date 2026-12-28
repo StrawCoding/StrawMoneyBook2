@@ -16,7 +16,7 @@ struct SecuritiesView: View {
         let included = store.book.includedSecuritiesMinor(ledgerId: store.activeLedgerId)
 
         NavigationView {
-            List {
+            ThemedList {
                 Section(T("投資摘要")) {
                     Picker(T("未實現顯示"), selection: Binding(
                         get: { costMode },
@@ -32,21 +32,21 @@ struct SecuritiesView: View {
                     line(T("計入總資產"), included)
                 }
                 Section {
-                    if positions.isEmpty { Text(T("尚未新增有價證券")).foregroundColor(.secondary) }
+                    if positions.isEmpty { Text(T("尚未新增有價證券")).themeColor(\.muted) }
                     ForEach(positions, id: \.0.id) { holding, position in
                         NavigationLink(destination: HoldingDetailView(holdingId: holding.id)) {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text("\(holding.symbol) \(holding.name)")
                                     Text(T("\(position.quantity.formatted()) 股 · 投入 \(MoneyFormat.text(position.investedMinor))"))
-                                        .font(.caption).foregroundColor(.secondary)
+                                        .font(.caption).themeColor(\.muted)
                                 }
                                 Spacer()
                                 VStack(alignment: .trailing) {
                                     Text(MoneyFormat.text(position.displayValueMinor))
                                     if !costMode {
                                         Text(MoneyFormat.text(position.deltaMinor, signed: true))
-                                            .font(.caption).foregroundColor(position.deltaMinor < 0 ? .red : .green)
+                                            .font(.caption).themeColor(position.deltaMinor < 0 ? \.danger : \.ok)
                                     }
                                 }
                             }
@@ -91,7 +91,7 @@ struct HoldingDetailView: View {
     var body: some View {
         if let holding = store.holdings.first(where: { $0.id == holdingId }) {
             let position = holding.position(includeScheduled: true, costMode: store.book.securitiesCostMode ?? false)
-            List {
+            ThemedList {
                 Section {
                     info(T("持有股數"), T("\(position.quantity.formatted()) 股"))
                     info(T("總投入"), MoneyFormat.text(position.investedMinor))
@@ -107,7 +107,7 @@ struct HoldingDetailView: View {
                     Button(T("賣出／回收")) { trading = false }
                 }
                 Section(T("買賣／交割紀錄")) {
-                    if holding.trades.isEmpty { Text(T("尚無買賣紀錄")).foregroundColor(.secondary) }
+                    if holding.trades.isEmpty { Text(T("尚無買賣紀錄")).themeColor(\.muted) }
                     ForEach(holding.trades.sorted { $0.dayKey > $1.dayKey }) { trade in row(holding, trade) }
                 }
                 Section {
@@ -129,7 +129,7 @@ struct HoldingDetailView: View {
                 }
             }
         } else {
-            Text(T("找不到證券標的")).foregroundColor(.secondary)
+            Text(T("找不到證券標的")).themeColor(\.muted)
         }
     }
 
@@ -143,7 +143,7 @@ struct HoldingDetailView: View {
                 Text(MoneyFormat.text(amount))
             }
             Text(T("\(trade.dayKey) · 交割 \(trade.settleDay ?? trade.dayKey) · \(status)"))
-                .font(.caption).foregroundColor(.secondary)
+                .font(.caption).themeColor(\.muted)
             HStack {
                 if trade.status == .scheduled {
                     Button(T("提前確認")) {
@@ -166,13 +166,7 @@ struct HoldingDetailView: View {
         }
     }
 
-    private func info(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(title).foregroundColor(.secondary)
-            Spacer()
-            Text(value)
-        }
-    }
+    private func info(_ title: String, _ value: String) -> some View { InfoRow(title, value) }
 }
 
 struct HoldingForm: View {
@@ -301,7 +295,7 @@ struct TradeForm: View {
                 }
             DatePicker(T("交割日"), selection: $settle, displayedComponents: .date)
             AccountPicker(title: T("交割帳戶"), selection: $accountId)
-            Text(T("交割日到了才扣款或入帳（預設成交後兩個交易日）。")).font(.footnote).foregroundColor(.secondary)
+            Text(T("交割日到了才扣款或入帳（預設成交後兩個交易日）。")).font(.footnote).themeColor(\.muted)
         }
         .onAppear {
             guard accountId.isEmpty else { return }

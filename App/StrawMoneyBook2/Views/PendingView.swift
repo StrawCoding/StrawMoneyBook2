@@ -58,7 +58,7 @@ struct PendingView: View {
     }
 
     var body: some View {
-        List {
+        ThemedList {
             Section {
                 Picker(T("來源"), selection: $showInvoices) {
                     Text(T("銀行（\(inbox.items.bank.count)）")).tag(false)
@@ -67,7 +67,7 @@ struct PendingView: View {
                 .pickerStyle(.segmented)
             }
             if showInvoices ? inbox.items.invoices.isEmpty : inbox.items.bank.isEmpty {
-                Text(T("沒有待匯入的明細")).foregroundColor(.secondary)
+                Text(T("沒有待匯入的明細")).themeColor(\.muted)
             }
             ForEach(showInvoices ? [] : accounts, id: \.self) { accountId in
                 Section {
@@ -92,7 +92,7 @@ struct PendingView: View {
                     }
                 }
             }
-            if let message { Text(message).foregroundColor(.red) }
+            if let message { Text(message).themeColor(\.danger) }
         }
         .navigationTitle(T("待匯入清單"))
         .navigationBarTitleDisplayMode(.inline)
@@ -114,13 +114,9 @@ struct PendingView: View {
                 if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }
             } label: {
                 HStack {
-                    Image(systemName: picked.contains(id) ? "checkmark.circle.fill" : "circle")
-                    VStack(alignment: .leading) {
-                        Text(title).foregroundColor(.primary)
-                        Text(day).foregroundColor(.secondary)
-                    }
-                    Spacer()
-                    Text(amount).foregroundColor(.primary).monospacedDigit()
+                    SelectMark(on: picked.contains(id))
+                    EntryRow(icon: store.icon(ofCategory: (edited[id] ?? suggested[id])?.categoryId ?? ""),
+                             title: title, detail: day, amount: amount, tone: income ? \.ok : \.danger)
                 }
             }
             if picked.contains(id) {

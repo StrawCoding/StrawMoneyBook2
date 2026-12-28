@@ -8,7 +8,7 @@ struct ThemeView: View {
 
     var body: some View {
         let theme = Theme.resolve(themeID, custom: raw)
-        Form {
+        ThemedForm {
             Section(T("預覽")) {
                 VStack(alignment: .leading, spacing: 8) {
                     Card {
@@ -36,7 +36,7 @@ struct ThemeView: View {
                                 Circle().fill($0.element).frame(width: 18, height: 18)
                                     .overlay(Circle().stroke(Color.secondary.opacity(0.4)))
                             }
-                            Text(L(item.name)).foregroundColor(.primary)
+                            Text(L(item.name)).themeColor(\.text)
                             Spacer()
                             if item.id == themeID { Image(systemName: "checkmark") }
                         }

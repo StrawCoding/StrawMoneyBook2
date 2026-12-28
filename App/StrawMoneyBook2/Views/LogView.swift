@@ -13,6 +13,7 @@ struct LogView: View {
                 .textSelection(.enabled)
                 .padding()
         }
+        .themedPage()
         .navigationTitle(T("執行紀錄"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -25,7 +25,7 @@ struct EInvoiceView: View {
                 ConsentView { signed = true }
             } else if membership.isMember {
                 VStack(spacing: 0) {
-                    if !hidden { Text(portal.status).font(.footnote).foregroundColor(.secondary).padding(8) }
+                    if !hidden { Text(portal.status).font(.footnote).themeColor(\.muted).padding(8) }
                     ZStack {
                         PortalWebView(portal: portal).accessibilityHidden(hidden)
                         if hidden {
@@ -79,6 +79,7 @@ struct EInvoiceView: View {
             onFinished?()
         }
         .sheet(isPresented: $showingRules) { NavigationView { AutomationView() }.navigationViewStyle(.stack) }
+        .themedPage()
         .onAppear { portal.restartIfChanged() }
         .onChange(of: portal.invoices) { portal.autoImport($0, into: bookStore) }
         .task {
@@ -427,14 +428,10 @@ struct InvoiceImportForm: View {
                         if picked.contains(invoice.number) { picked.remove(invoice.number) } else { picked.insert(invoice.number) }
                     } label: {
                         HStack {
-                            Image(systemName: done ? "checkmark.seal" : picked.contains(invoice.number) ? "checkmark.circle.fill" : "circle")
-                            VStack(alignment: .leading) {
-                                Text(invoice.merchant.isEmpty ? invoice.number : invoice.merchant).foregroundColor(.primary)
-                                Text(done ? T("\(invoice.dayKey) · 已匯入") : invoice.dayKey)
-                                    .font(.caption).foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            Text("\(invoice.amount)").foregroundColor(.primary).monospacedDigit()
+                            SelectMark(on: picked.contains(invoice.number), done: done)
+                            EntryRow(title: invoice.merchant.isEmpty ? invoice.number : invoice.merchant,
+                                     detail: done ? T("\(invoice.dayKey) · 已匯入") : invoice.dayKey,
+                                     amount: "\(invoice.amount)")
                         }
                     }
                     .disabled(done)

@@ -141,7 +141,8 @@ struct AccountsView: View {
             HStack {
                 Text(title).foregroundColor(theme.text)
                 Spacer()
-                Text(MoneyFormat.text(minor)).foregroundColor(theme.text).monospacedDigit()
+                Text(MoneyFormat.text(minor)).foregroundColor(target == .cards && minor > 0 ? theme.danger : theme.text)
+                    .monospacedDigit()
                 Image(systemName: "chevron.right").font(.caption).foregroundColor(theme.muted)
             }
             .contentShape(Rectangle())
@@ -192,7 +193,7 @@ struct AccountRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            CategoryIcon(icon: accountIcon(account)).foregroundColor(theme.primary).frame(width: 28)
+            IconBadge(icon: accountIcon(account), size: 32)
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.name).foregroundColor(theme.text)
                 if !note.isEmpty { Text(note).font(.caption).foregroundColor(theme.muted) }
@@ -216,7 +217,7 @@ struct AccountManagementView: View {
 
     var body: some View {
         NavigationView {
-            List {
+            ThemedList {
                 ForEach(accountGroups(store.activeAccounts)) { group in
                     Section(group.title) {
                         let members = store.activeAccounts.filter { a in group.options.contains { $0.id == a.id } }

@@ -51,12 +51,12 @@ struct JarsView: View {
                 HStack {
                     Text(store.name(ofAccount: jar.id)).font(.headline).foregroundColor(theme.text)
                     Spacer()
-                    Text(MoneyFormat.text(balance)).font(.headline).foregroundColor(theme.text).monospacedDigit()
+                    Text(store.money(balance, accountId: jar.id)).font(.headline).foregroundColor(theme.text).monospacedDigit()
                 }
                 if let target = jar.targetMinor, target > 0 {
                     let ratio = max(0, Double(balance) / Double(target))
                     BudgetBar(ratio: min(1, ratio))
-                    Text(T("目標 \(MoneyFormat.text(target)) · \(Int(ratio * 100))%"))
+                    Text(T("目標 \(store.money(target, accountId: jar.id)) · \(Int(ratio * 100))%"))
                         .font(.caption).foregroundColor(theme.muted)
                 } else {
                     Text(T("不限目標")).font(.caption).foregroundColor(theme.muted)
@@ -95,11 +95,11 @@ struct MoveMoneyForm: View {
 
     var body: some View {
         NavigationView {
-            Form {
+            ThemedForm {
                 GroupedPicker(title: fixedIsDestination ? T("轉出帳戶") : T("轉入帳戶"), selection: $otherId, groups: accountGroups(store.activeAccounts.filter { $0.id != fixedAccountId }))
                 TextField(T("金額"), text: $amount).keyboardType(.decimalPad)
                 DatePicker(T("日期"), selection: $date, displayedComponents: .date)
-                if let formError { Text(formError).foregroundColor(.red) }
+                if let formError { Text(formError).themeColor(\.danger) }
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -151,7 +151,7 @@ struct JarForm: View {
 
     var body: some View {
         NavigationView {
-            Form {
+            ThemedForm {
                 Section {
                     TextField(T("名稱"), text: $name)
                     TextField(T("目標金額（選填）"), text: $target).keyboardType(.decimalPad)
@@ -175,7 +175,7 @@ struct JarForm: View {
                         }
                     }
                 }
-                if let formError { Text(formError).foregroundColor(.red) }
+                if let formError { Text(formError).themeColor(\.danger) }
             }
             .navigationTitle(jar == nil ? T("新增存錢筒") : T("編輯存錢筒"))
             .navigationBarTitleDisplayMode(.inline)

@@ -50,22 +50,16 @@ private struct Metric: View {
     let title: String
     let amount: MinorAmount
 
-    var body: some View {
-        HStack {
-            Text(title).foregroundColor(.secondary)
-            Spacer()
-            Text(MoneyFormat.text(amount)).monospacedDigit()
-        }
-    }
+    var body: some View { InfoRow(title, MoneyFormat.text(amount)) }
 }
 
 private struct Badge: View {
     let text: String
 
     var body: some View {
-        Text(text).font(.caption2).foregroundColor(.secondary)
+        Text(text).font(.caption2).themeColor(\.muted)
             .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(Color.secondary.opacity(0.14))
+            .background(Color.gray.opacity(0.18))
             .clipShape(Capsule())
     }
 }
@@ -81,7 +75,7 @@ struct ClaimsView: View {
         let sheets = store.claims.filter { ($0.paidDay != nil) == completed }
         let open = store.claims.filter { $0.paidDay == nil && $0.status != "rejected" }
         NavigationView {
-            List {
+            ThemedList {
                 Section {
                     Metric(title: T("待完成請款"),
                            amount: open.reduce(0) { $0 + store.book.claimRemaining($1) })
@@ -94,7 +88,7 @@ struct ClaimsView: View {
                 }
                 .pickerStyle(.segmented)
                 if sheets.isEmpty {
-                    Text(completed ? T("目前沒有已完成請款單") : T("目前沒有請款單")).foregroundColor(.secondary)
+                    Text(completed ? T("目前沒有已完成請款單") : T("目前沒有請款單")).themeColor(\.muted)
                 }
                 ForEach(sheets) { sheet in row(sheet) }
             }
@@ -125,7 +119,7 @@ struct ClaimsView: View {
                         Spacer()
                         Text(sheet.updatedDay ?? sheet.createdDay)
                     }
-                    .font(.caption).foregroundColor(.secondary)
+                    .font(.caption).themeColor(\.muted)
                     if paid > 0 && remaining > 0 {
                         Metric(title: T("剩餘未收"), amount: remaining).font(.caption)
                     }
@@ -164,7 +158,7 @@ struct ClaimDetailView: View {
         let total = store.book.claimTotal(sheet)
         let paid = store.book.claimPaid(sheet)
         let rejected = sheet.status == "rejected"
-        return List {
+        return ThemedList {
             Section {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
@@ -174,20 +168,16 @@ struct ClaimDetailView: View {
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(MoneyFormat.text(total)).font(.title3.bold()).monospacedDigit()
-                        Text(T("淨額")).font(.caption).foregroundColor(.secondary)
+                        Text(T("淨額")).font(.caption).themeColor(\.muted)
                     }
                 }
                 Metric(title: T("已入帳"), amount: paid)
                 Metric(title: T("剩餘未收"), amount: store.book.claimRemaining(sheet))
-                HStack { Text(T("項目數")).foregroundColor(.secondary); Spacer(); Text("\(items.count)") }
+                InfoRow(T("項目數"), "\(items.count)")
                 if let name = sheet.counterparty {
-                    HStack { Text(T("請款對象")).foregroundColor(.secondary); Spacer(); Text(name) }
+                    InfoRow(T("請款對象"), name)
                 }
-                HStack {
-                    Text(T("更新時間")).foregroundColor(.secondary)
-                    Spacer()
-                    Text(sheet.updatedDay ?? sheet.createdDay)
-                }
+                InfoRow(T("更新時間"), sheet.updatedDay ?? sheet.createdDay)
                 if let note = sheet.note { Text(note).font(.callout) }
             }
             Section {
@@ -201,26 +191,26 @@ struct ClaimDetailView: View {
                 Button(T("刪除"), role: .destructive) { deleting = true }
             }
             Section(T("\(items.count) 項")) {
-                if items.isEmpty { Text(T("尚未加入項目")).foregroundColor(.secondary) }
+                if items.isEmpty { Text(T("尚未加入項目")).themeColor(\.muted) }
                 ForEach(items) { item in itemRow(item) }
             }
             Section(T("入帳紀錄")) {
-                if (sheet.payments ?? []).isEmpty { Text(T("尚未入帳")).foregroundColor(.secondary) }
+                if (sheet.payments ?? []).isEmpty { Text(T("尚未入帳")).themeColor(\.muted) }
                 ForEach(sheet.payments ?? []) { payment in
                     Button { correcting = payment } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(payment.dayKey).foregroundColor(.primary)
+                                Text(payment.dayKey).themeColor(\.text)
                                 let account = store.name(ofAccount: payment.accountId)
                                 if !account.isEmpty { Badge(text: account) }
                             }
                             Spacer()
-                            Text(MoneyFormat.text(payment.amountMinor)).foregroundColor(.primary).monospacedDigit()
+                            Text(MoneyFormat.text(payment.amountMinor)).themeColor(\.text).monospacedDigit()
                         }
                     }
                 }
                 if !(sheet.payments ?? []).isEmpty {
-                    Text(T("點一筆紀錄可修改或刪除")).font(.footnote).foregroundColor(.secondary)
+                    Text(T("點一筆紀錄可修改或刪除")).font(.footnote).themeColor(\.muted)
                 }
             }
         }
@@ -246,7 +236,7 @@ struct ClaimDetailView: View {
 
     private func itemRow(_ item: ClaimItem) -> some View {
         HStack(alignment: .top) {
-            CategoryIcon(icon: store.claimIcon(item)).frame(width: 24)
+            IconBadge(icon: store.claimIcon(item))
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.displayTitle)
                 HStack(spacing: 4) {
@@ -254,11 +244,11 @@ struct ClaimDetailView: View {
                     if item.typeLabel != store.claimCategoryName(item) { Badge(text: item.typeLabel) }
                     Badge(text: item.sourceLabel)
                 }
-                if let day = item.dayKey { Text(day).font(.caption).foregroundColor(.secondary) }
+                if let day = item.dayKey { Text(day).font(.caption).themeColor(\.muted) }
                 if item.settledMinor > 0 {
-                    Text(T("已回寫 \(MoneyFormat.text(item.settledMinor))")).font(.caption).foregroundColor(.secondary)
+                    Text(T("已回寫 \(MoneyFormat.text(item.settledMinor))")).font(.caption).themeColor(\.muted)
                 }
-                if !item.note.isEmpty { Text(item.note).font(.caption).foregroundColor(.secondary) }
+                if !item.note.isEmpty { Text(item.note).font(.caption).themeColor(\.muted) }
             }
             Spacer()
             Text(MoneyFormat.text(item.amountMinor)).monospacedDigit()
@@ -344,7 +334,7 @@ struct ClaimForm: View {
 
     var body: some View {
         NavigationView {
-            Form {
+            ThemedForm {
                 if step > 0 {
                     ProgressView(value: Double(step), total: 3)
                 }
@@ -352,9 +342,9 @@ struct ClaimForm: View {
                 if step == 0 || step == 2 { itemSections }
                 if step == 3 { review }
                 if let hint = step == 1 ? titleHint : step == 0 ? titleHint ?? itemHint : itemHint {
-                    Text(hint).font(.footnote).foregroundColor(.secondary)
+                    Text(hint).font(.footnote).themeColor(\.muted)
                 }
-                if let formError { Text(formError).foregroundColor(.red) }
+                if let formError { Text(formError).themeColor(\.danger) }
                 if step > 0 {
                     if step < 3 {
                         Button(T("下一步")) { step += 1 }
@@ -397,9 +387,9 @@ struct ClaimForm: View {
     @ViewBuilder private var itemSections: some View {
         Section {
             HStack {
-                Text(T("已選 \(itemCount) 項")).foregroundColor(.secondary)
+                Text(T("已選 \(itemCount) 項")).themeColor(\.muted)
                 Spacer()
-                Text(T("請款淨額")).foregroundColor(.secondary)
+                Text(T("請款淨額")).themeColor(\.muted)
                 Text(MoneyFormat.text(total)).monospacedDigit()
             }
             Picker(T("項目"), selection: $source) {
@@ -420,18 +410,11 @@ struct ClaimForm: View {
         Section(T("手動項目")) {
             ForEach(lines.filter { $0.loanId == nil }) { line in
                 Button { editing = Editing(line: line) } label: {
-                    HStack {
-                        CategoryIcon(icon: line.isAdvance == true ? "fa-hand-holding-dollar"
-                                     : line.categoryId.map { store.icon(ofCategory: $0) } ?? "fa-tag")
-                            .frame(width: 24)
-                        VStack(alignment: .leading) {
-                            Text(line.title).foregroundColor(.primary)
-                            Text(line.isAdvance == true ? T("代收") : line.isIncome == true ? T("收入") : T("支出"))
-                                .font(.caption).foregroundColor(.secondary)
-                        }
-                        Spacer()
-                        Text(MoneyFormat.text(line.amountMinor)).foregroundColor(.primary).monospacedDigit()
-                    }
+                    EntryRow(icon: line.isAdvance == true ? "fa-hand-holding-dollar"
+                                : line.categoryId.map { store.icon(ofCategory: $0) } ?? "fa-tag",
+                             title: line.title,
+                             detail: line.isAdvance == true ? T("代收") : line.isIncome == true ? T("收入") : T("支出"),
+                             amount: MoneyFormat.text(line.amountMinor))
                 }
             }
             Button { editing = Editing(line: nil) } label: { Label(T("新增項目"), systemImage: "plus") }
@@ -442,7 +425,7 @@ struct ClaimForm: View {
     private var reimburseSection: some View {
         let all = choices
         return Section(T("導入報銷")) {
-            if all.isEmpty { Text(T("目前沒有可導入的報銷項目")).foregroundColor(.secondary) }
+            if all.isEmpty { Text(T("目前沒有可導入的報銷項目")).themeColor(\.muted) }
             if !all.isEmpty {
                 let allPicked = all.allSatisfy { picked.contains($0.id) }
                 Button(allPicked ? T("取消全選") : T("全選")) {
@@ -459,7 +442,7 @@ struct ClaimForm: View {
                     }
                     if picked.contains(tx.id) {
                         HStack {
-                            Text(T("本次請款金額")).font(.caption).foregroundColor(.secondary)
+                            Text(T("本次請款金額")).font(.caption).themeColor(\.muted)
                             TextField(editableAmount(store.book.claimableMinor(tx)),
                                       text: Binding(get: { amounts[tx.id] ?? "" }, set: { amounts[tx.id] = $0 }))
                                 .keyboardType(.decimalPad)
@@ -477,7 +460,7 @@ struct ClaimForm: View {
                 && (loan.remainingMinor > 0 || lines.contains { $0.loanId == loan.id })
         }
         return Section(T("導入借出")) {
-            if loans.isEmpty { Text(T("目前沒有可導入的未完成借出")).foregroundColor(.secondary) }
+            if loans.isEmpty { Text(T("目前沒有可導入的未完成借出")).themeColor(\.muted) }
             ForEach(loans) { loan in
                 let included = lines.contains { $0.loanId == loan.id }
                 check(included, loan.counterparty, loan.dayKey, loan.remainingMinor) {
@@ -495,7 +478,7 @@ struct ClaimForm: View {
         Section {
             Text(title).font(.headline)
             if !counterparty.isEmpty { Text(counterparty) }
-            if !note.isEmpty { Text(note).foregroundColor(.secondary) }
+            if !note.isEmpty { Text(note).themeColor(\.muted) }
             Metric(title: T("請款淨額"), amount: total)
         }
         Section(T("\(itemCount) 項")) {
@@ -510,13 +493,8 @@ struct ClaimForm: View {
                        _ toggle: @escaping () -> Void) -> some View {
         Button(action: toggle) {
             HStack {
-                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                VStack(alignment: .leading) {
-                    Text(title).foregroundColor(.primary)
-                    Text(detail).font(.caption).foregroundColor(.secondary).lineLimit(1)
-                }
-                Spacer()
-                Text(MoneyFormat.text(amount)).foregroundColor(.primary).monospacedDigit()
+                SelectMark(on: on)
+                EntryRow(title: title, detail: detail, amount: MoneyFormat.text(amount))
             }
         }
         .buttonStyle(.borderless)
@@ -570,7 +548,7 @@ struct ClaimLineEditor: View {
     var body: some View {
         let kind: CategoryKind = type == "income" ? .income : .expense
         NavigationView {
-            Form {
+            ThemedForm {
                 Picker(T("類型"), selection: $type) {
                     Text(T("支出")).tag("expense")
                     Text(T("收入")).tag("income")
@@ -579,7 +557,7 @@ struct ClaimLineEditor: View {
                 .pickerStyle(.segmented)
                 .onChange(of: type) { _ in categoryId = "" }
                 if type == "advance" {
-                    Text(T("代收項目會在完成請款後建立代收紀錄")).font(.footnote).foregroundColor(.secondary)
+                    Text(T("代收項目會在完成請款後建立代收紀錄")).font(.footnote).themeColor(\.muted)
                 } else {
                     GroupedPicker(title: T("分類"), selection: $categoryId,
                                   groups: categoryGroups(store.categories(kind: kind)))
@@ -641,11 +619,11 @@ struct PayClaimForm: View {
         let capacity = usable.filter { advanceIds.contains($0.id) }.reduce(MinorAmount(0)) { $0 + $1.availableMinor }
         let cash = max(0, (value ?? 0) - min(capacity, offsettable))
         NavigationView {
-            Form {
+            ThemedForm {
                 Section {
-                    HStack { Text(T("請款單")).foregroundColor(.secondary); Spacer(); Text(sheet.title) }
+                    InfoRow(T("請款單"), sheet.title)
                     if let name = sheet.counterparty {
-                        HStack { Text(T("請款對象")).foregroundColor(.secondary); Spacer(); Text(name) }
+                        InfoRow(T("請款對象"), name)
                     }
                     Metric(title: T("淨額"), amount: store.book.claimTotal(sheet))
                     Metric(title: T("已入帳"), amount: store.book.claimPaid(sheet))
@@ -662,20 +640,20 @@ struct PayClaimForm: View {
                                 else { advanceIds.insert(advance.id) }
                             } label: {
                                 HStack {
-                                    Image(systemName: advanceIds.contains(advance.id) ? "checkmark.circle.fill" : "circle")
-                                    Text(advance.note.isEmpty ? T("代收") : advance.note).foregroundColor(.primary)
+                                    SelectMark(on: advanceIds.contains(advance.id))
+                                    Text(advance.note.isEmpty ? T("代收") : advance.note).themeColor(\.text)
                                     Spacer()
-                                    Text(MoneyFormat.text(advance.availableMinor)).foregroundColor(.primary)
+                                    Text(MoneyFormat.text(advance.availableMinor)).themeColor(\.text)
                                 }
                             }
                         }
                         if !advanceIds.isEmpty && offsettable <= 0 {
                             Text(T("這張請款單沒有可供代收抵扣的匯入報銷項目。"))
-                                .font(.footnote).foregroundColor(.secondary)
+                                .font(.footnote).themeColor(\.muted)
                         }
                         if cash == 0 && value != nil {
                             Text(T("本次將全額以代收抵扣，不再建立新的入帳交易。"))
-                                .font(.footnote).foregroundColor(.secondary)
+                                .font(.footnote).themeColor(\.muted)
                         }
                     }
                 }
@@ -684,7 +662,7 @@ struct PayClaimForm: View {
                     DatePicker(T("日期"), selection: $date, displayedComponents: .date)
                     TextField(T("例如：三月請款入帳"), text: $note)
                 }
-                if let formError { Text(formError).foregroundColor(.red) }
+                if let formError { Text(formError).themeColor(\.danger) }
                 Button(value == remaining ? T("確認完成") : T("確認入帳")) { confirm(value, cash: cash) }
             }
             .navigationTitle(T("入帳"))
@@ -730,14 +708,14 @@ struct ClaimPaymentEditor: View {
 
     var body: some View {
         NavigationView {
-            Form {
+            ThemedForm {
                 Section(T("入帳金額")) { TextField(T("金額"), text: $amount).keyboardType(.decimalPad) }
                 Section {
                     AccountPicker(title: T("入帳帳戶"), selection: $accountId)
                     DatePicker(T("日期"), selection: $date, displayedComponents: .date)
                     TextField(T("入帳備註"), text: $note)
                 }
-                if let formError { Text(formError).foregroundColor(.red) }
+                if let formError { Text(formError).themeColor(\.danger) }
                 Button(T("刪除這筆入帳"), role: .destructive) { deleting = true }
             }
             .navigationTitle(T("修改入帳"))

@@ -60,7 +60,7 @@ struct WelcomeView: View {
                 }
             }
             Button(T("下一步")) { step = 2; message = nil }
-                .buttonStyle(WelcomeButtonStyle())
+                .buttonStyle(PrimaryButtonStyle())
                 .disabled(ledgerName.trimmingCharacters(in: .whitespaces).isEmpty)
             NavigationLink(T("從備份恢復")) { RestoreView() }
                 .foregroundColor(theme.primary)
@@ -92,7 +92,7 @@ struct WelcomeView: View {
                     message = store.takeError()
                 }
             }
-            .buttonStyle(WelcomeButtonStyle())
+            .buttonStyle(PrimaryButtonStyle())
             .disabled(accountName.trimmingCharacters(in: .whitespaces).isEmpty)
             Button(T("上一步")) { step = 1 }.foregroundColor(theme.primary)
         }
@@ -121,7 +121,7 @@ struct WelcomeBadge: View {
     var body: some View {
         Image(uiImage: FA.image(icon, side: 40))
             .renderingMode(.template)
-            .foregroundColor(theme.dark ? theme.bg : .white)
+            .foregroundColor(theme.onPrimary)
             .frame(width: 88, height: 88)
             .background(theme.primary)
             .clipShape(RoundedRectangle(cornerRadius: 24))
@@ -146,14 +146,14 @@ struct StepBar: View {
     }
 }
 
-struct WelcomeButtonStyle: ButtonStyle {
+struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
-            .foregroundColor(theme.dark ? theme.bg : .white)
+            .foregroundColor(theme.onPrimary)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(theme.primary)
             .clipShape(RoundedRectangle(cornerRadius: 14))

@@ -50,9 +50,9 @@ struct AutomationView: View {
     private func loginRow(_ title: String, _ site: LoginSite) -> some View {
         Button { loginSite = site } label: {
             HStack {
-                Text(title).foregroundColor(.primary)
+                Text(title).themeColor(\.text)
                 Spacer()
-                Text(LoginVault.has(site.rawValue) ? T("已儲存") : T("未設定")).foregroundColor(.secondary)
+                Text(LoginVault.has(site.rawValue) ? T("已儲存") : T("未設定")).themeColor(\.muted)
             }
         }
     }
@@ -65,7 +65,7 @@ struct AutomationView: View {
     private var rules: [ImportRule] { (store.book.importRules ?? []).filter { $0.ledgerId == store.activeLedgerId } }
 
     var body: some View {
-        List {
+        ThemedList {
             // Only members can use them; others see nothing unless something is already saved, to remove it.
             if membership.isMember || LoginVault.has(LoginSite.hncb.rawValue) || LoginVault.has(LoginSite.einvoice.rawValue) {
                 Section(T("帳號密碼")) {
@@ -116,8 +116,8 @@ struct AutomationView: View {
         if let days = rule.weekdays, !days.isEmpty { parts.append(days.map(ImportRuleForm.dayName).joined(separator: " ")) }
         let category = store.book.categories.first { $0.id == rule.categoryId }?.name ?? T("分類已刪除")
         return VStack(alignment: .leading) {
-            Text(category).foregroundColor(.primary)
-            Text(parts.isEmpty ? T("所有明細") : parts.joined(separator: " · ")).font(.caption).foregroundColor(.secondary)
+            Text(category).themeColor(\.text)
+            Text(parts.isEmpty ? T("所有明細") : parts.joined(separator: " · ")).font(.caption).themeColor(\.muted)
         }
     }
 }

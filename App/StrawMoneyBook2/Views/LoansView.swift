@@ -19,7 +19,7 @@ struct LoansView: View {
         for loan in shown where !names.contains(loan.counterparty) { names.append(loan.counterparty) }
 
         return NavigationView {
-            List {
+            ThemedList {
                 Section(T("概覽")) {
                     line(T("應收"), totals.receivable)
                     line(T("應付"), totals.payable)
@@ -38,7 +38,7 @@ struct LoansView: View {
                 }
                 Section {
                     if names.isEmpty {
-                        Text(finished ? T("目前沒有已結束借貸") : T("目前沒有進行中借貸")).foregroundColor(.secondary)
+                        Text(finished ? T("目前沒有已結束借貸") : T("目前沒有進行中借貸")).themeColor(\.muted)
                     }
                     ForEach(names, id: \.self) { name in
                         let mine = shown.filter { $0.counterparty == name }
@@ -46,7 +46,7 @@ struct LoansView: View {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(name)
-                                    Text(T("\(mine.count) 筆")).font(.caption).foregroundColor(.secondary)
+                                    Text(T("\(mine.count) 筆")).font(.caption).themeColor(\.muted)
                                 }
                                 Spacer()
                                 Text(MoneyFormat.text(mine.reduce(0) { $0 + $1.remainingMinor })).monospacedDigit()
@@ -93,7 +93,7 @@ struct CounterpartyView: View {
         let mine = store.loans.filter { $0.counterparty == name && $0.isLend == isLend }
         let open = mine.filter { $0.status != .settled }
         let remaining = open.reduce(0) { $0 + $1.remainingMinor }
-        List {
+        ThemedList {
             Section {
                 HStack {
                     Text(isLend ? T("該人欠你") : T("你欠該人"))
@@ -123,13 +123,13 @@ struct CounterpartyView: View {
                 VStack(alignment: .leading) {
                     Text(loan.dayKey)
                     Text(store.name(ofAccount: loan.accountId) + (loan.dueDay.map { T(" · 到期 \($0)") } ?? ""))
-                        .font(.caption).foregroundColor(.secondary)
+                        .font(.caption).themeColor(\.muted)
                 }
                 Spacer()
                 VStack(alignment: .trailing) {
                     Text(MoneyFormat.text(loan.principalMinor))
                     Text(loan.status == .settled ? T("已結清") : T("剩餘 \(MoneyFormat.text(loan.remainingMinor))"))
-                        .font(.caption).foregroundColor(.secondary)
+                        .font(.caption).themeColor(\.muted)
                 }
             }
         }
@@ -149,7 +149,7 @@ struct LoanDetailView: View {
 
     var body: some View {
         if let loan = store.loans.first(where: { $0.id == loanId }) {
-            List {
+            ThemedList {
                 Section {
                     info(loan.isLend ? T("借出（應收）") : T("借入（應付）"), loan.counterparty)
                     info(T("本金"), MoneyFormat.text(loan.principalMinor))
@@ -164,18 +164,18 @@ struct LoanDetailView: View {
                     if !loan.note.isEmpty { info(T("備註"), loan.note) }
                 }
                 Section(loan.isLend ? T("收回紀錄（點選修改、左滑刪除）") : T("歸還紀錄（點選修改、左滑刪除）")) {
-                    if loan.payments.isEmpty { Text(T("無")).foregroundColor(.secondary) }
+                    if loan.payments.isEmpty { Text(T("無")).themeColor(\.muted) }
                     ForEach(loan.payments) { p in
                         Button { correcting = p } label: {
                         HStack {
                             VStack(alignment: .leading) {
-                                Text(p.dayKey).foregroundColor(.primary)
+                                Text(p.dayKey).themeColor(\.text)
                                 Text(store.name(ofAccount: p.accountId)
                                      + (p.interestMinor > 0 ? T(" · 利息 \(MoneyFormat.text(p.interestMinor))") : ""))
-                                    .font(.caption).foregroundColor(.secondary)
+                                    .font(.caption).themeColor(\.muted)
                             }
                             Spacer()
-                            Text(MoneyFormat.text(p.amountMinor)).foregroundColor(.primary)
+                            Text(MoneyFormat.text(p.amountMinor)).themeColor(\.text)
                         }
                         }
                     }
@@ -213,13 +213,13 @@ struct LoanDetailView: View {
                 }
             }
         } else {
-            Text(T("找不到借貸資料")).foregroundColor(.secondary)
+            Text(T("找不到借貸資料")).themeColor(\.muted)
         }
     }
 
     private func info(_ title: String, _ value: String) -> some View {
         HStack {
-            Text(title).foregroundColor(.secondary)
+            Text(title).themeColor(\.muted)
             Spacer()
             Text(value)
         }
@@ -254,9 +254,9 @@ struct SheetForm<Content: View>: View {
 
     var body: some View {
         NavigationView {
-            Form {
+            ThemedForm {
                 content
-                if let formError { Text(formError).foregroundColor(.red) }
+                if let formError { Text(formError).themeColor(\.danger) }
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -348,7 +348,7 @@ struct RepayForm: View {
             TextField(T("金額（剩餘 \(MoneyFormat.text(loan.remainingMinor))）"), text: $amount).keyboardType(.decimalPad)
             if let value = positiveMinor(amount), value > loan.principalRemainingMinor {
                 Text(T("超過剩餘本金的 \(MoneyFormat.text(value - loan.principalRemainingMinor)) 將計為利息"))
-                    .font(.footnote).foregroundColor(.secondary)
+                    .font(.footnote).themeColor(\.muted)
             }
             AccountPicker(title: T("帳戶"), selection: $accountId)
             DatePicker(T("日期"), selection: $date, displayedComponents: .date)
@@ -386,7 +386,7 @@ struct BatchRepayForm: View {
             })
         }) {
             TextField(T("金額（最多 \(MoneyFormat.text(remaining))）"), text: $amount).keyboardType(.decimalPad)
-            Text(T("由較早的借貸先抵扣")).font(.footnote).foregroundColor(.secondary)
+            Text(T("由較早的借貸先抵扣")).font(.footnote).themeColor(\.muted)
             AccountPicker(title: T("帳戶"), selection: $accountId)
             DatePicker(T("日期"), selection: $date, displayedComponents: .date)
         }

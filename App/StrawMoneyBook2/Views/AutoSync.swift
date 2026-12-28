@@ -23,12 +23,12 @@ struct PortalCover: View {
         VStack(spacing: 16) {
             if !hasLogin {
                 Text(T("先儲存帳密，之後只需要輸入驗證碼。")).multilineTextAlignment(.center)
-                Button(T("自動登入設定"), action: setUpLogin).buttonStyle(.borderedProminent)
+                Button(T("自動登入設定"), action: setUpLogin).buttonStyle(PrimaryButtonStyle())
             } else if needsStart {
                 Text(T("從哪一天開始查詢？")).font(.headline)
                 StartDateRow(start: $start, earliest: earliest)
-                Button(T("開始同步"), action: confirmStart).buttonStyle(.borderedProminent)
-                Text(T("之後預設從上次同步的時間接著查，也可以再改。")).font(.footnote).foregroundColor(.secondary)
+                Button(T("開始同步"), action: confirmStart).buttonStyle(PrimaryButtonStyle())
+                Text(T("之後預設從上次同步的時間接著查，也可以再改。")).font(.footnote).themeColor(\.muted)
             } else if let captcha {
                 StartDateRow(start: $start, earliest: earliest)
                 Text(T("請輸入驗證碼")).font(.headline)
@@ -39,26 +39,25 @@ struct PortalCover: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 180)
                 Button(T("登入並同步")) { submit(code); code = "" }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(PrimaryButtonStyle())
                     .disabled(code.isEmpty)
-                Text(T("登入失敗時會換一張驗證碼。")).font(.footnote).foregroundColor(.secondary)
+                Text(T("登入失敗時會換一張驗證碼。")).font(.footnote).themeColor(\.muted)
             } else {
                 StartDateRow(start: $start, earliest: earliest)
                 if finished {
-                    Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundColor(.green)
+                    Image(systemName: "checkmark.circle.fill").font(.largeTitle).themeColor(\.ok)
                     NavigationLink(T("匯入紀錄")) { ImportLogView() }
                 } else {
                     ProgressView()
                 }
-                Text(status).multilineTextAlignment(.center).foregroundColor(.secondary)
+                Text(status).multilineTextAlignment(.center).themeColor(\.muted)
             }
             if hasLogin { Button(T("重新連線"), action: reload).font(.footnote) }
             Divider()
             NavigationLink { AutomationView() } label: { FALabel(T("自動登入與同步設定"), "fa-gear") }
         }
         .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(.systemBackground))
+        .themedPage()
         // A reloaded captcha makes what was typed useless.
         .onChange(of: captcha?.pngData()) { _ in code = "" }
     }

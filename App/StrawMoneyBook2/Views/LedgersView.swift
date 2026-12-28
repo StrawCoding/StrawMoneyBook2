@@ -8,11 +8,11 @@ struct LedgersView: View {
     @State private var editing: Ledger?
 
     var body: some View {
-        List {
+        ThemedList {
             ForEach(store.book.ledgers) { ledger in
                 Button { editing = ledger } label: {
                     HStack {
-                        Text(ledger.name).foregroundColor(.primary)
+                        Text(ledger.name).themeColor(\.text)
                         Spacer()
                         if ledger.id == store.activeLedgerId { Image(systemName: "checkmark") }
                     }

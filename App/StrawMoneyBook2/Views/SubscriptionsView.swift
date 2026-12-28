@@ -10,26 +10,17 @@ struct SubscriptionsView: View {
 
     var body: some View {
         NavigationView {
-            List {
+            ThemedList {
                 if store.subscriptions.isEmpty {
-                    Text(T("還沒有訂閱項目")).foregroundColor(.secondary)
+                    Text(T("還沒有訂閱項目")).themeColor(\.muted)
                 }
                 ForEach(store.subscriptions) { sub in
                     Button { editing = sub } label: {
-                        HStack {
-                            CategoryIcon(icon: store.icon(ofCategory: sub.categoryId)).frame(width: 24)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(sub.name).foregroundColor(.primary)
-                                Text(sub.rule.paused ? T("已暫停")
-                                     : T("下次扣款 \(sub.rule.next(after: store.today)?.description ?? "-")"))
-                                    .font(.caption).foregroundColor(.secondary)
-                                if sub.accountId.isEmpty || sub.categoryId.isEmpty {
-                                    Text(T("缺少帳戶或分類，請點開補上")).font(.caption).foregroundColor(.red)
-                                }
-                            }
-                            Spacer()
-                            Text(MoneyFormat.text(sub.amountMinor)).foregroundColor(.primary).monospacedDigit()
-                        }
+                        EntryRow(icon: store.icon(ofCategory: sub.categoryId), title: sub.name,
+                                 detail: sub.rule.paused ? T("已暫停")
+                                    : T("下次扣款 \(sub.rule.next(after: store.today)?.description ?? "-")"),
+                                 notes: sub.accountId.isEmpty || sub.categoryId.isEmpty ? [T("缺少帳戶或分類，請點開補上")] : [],
+                                 amount: MoneyFormat.text(sub.amountMinor))
                     }
                 }
             }
@@ -64,7 +55,7 @@ struct SubscriptionForm: View {
 
     var body: some View {
         NavigationView {
-            Form {
+            ThemedForm {
                 Section {
                     TextField(T("名稱"), text: $name)
                     TextField(T("金額"), text: $amount).keyboardType(.decimalPad)
@@ -74,14 +65,14 @@ struct SubscriptionForm: View {
                 }
                 ScheduleSection(draft: $draft)
                 if subscription == nil {
-                    Text(T("開始日期若在過去，儲存後會補記到今天為止的每一期。")).font(.footnote).foregroundColor(.secondary)
+                    Text(T("開始日期若在過去，儲存後會補記到今天為止的每一期。")).font(.footnote).themeColor(\.muted)
                 }
                 if let subscription {
                     Button(T("刪除訂閱"), role: .destructive) {
                         if store.deleteSubscription(id: subscription.id) { dismiss() }
                     }
                 }
-                if let formError { Text(formError).foregroundColor(.red) }
+                if let formError { Text(formError).themeColor(\.danger) }
             }
             .navigationTitle(subscription == nil ? T("新增訂閱") : T("編輯訂閱"))
             .navigationBarTitleDisplayMode(.inline)

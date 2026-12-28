@@ -189,36 +189,11 @@ struct HomeView: View {
                     }
                     .font(.caption)
                     ForEach(group.items) { tx in
-                        Button { editing = tx } label: { row(tx) }
+                        Button { editing = tx } label: { TransactionRow(tx: tx, showsDay: false) }
                     }
                 }
             }
         }
-    }
-
-    private func row(_ tx: StrawCore.Transaction) -> some View {
-        let isTransfer = tx.kind == .transfer
-        let title = store.title(of: tx)
-        return HStack(spacing: 12) {
-            CategoryIcon(icon: isTransfer ? "arrow.left.arrow.right" : store.icon(ofCategory: tx.categoryId))
-                .foregroundColor(theme.primary)
-                .frame(width: 36, height: 36)
-                .background(Circle().fill(theme.primary.opacity(0.14)))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).foregroundColor(theme.text)
-                Text([tx.time, tx.note.isEmpty ? nil : tx.note].compactMap { $0 }.joined(separator: "  "))
-                    .font(.caption).foregroundColor(theme.muted).lineLimit(1)
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(store.money(tx.amountMinor, accountId: tx.accountId, signed: !isTransfer))
-                    .foregroundColor(isTransfer ? theme.muted : (tx.amountMinor < 0 ? theme.danger : theme.ok))
-                    .monospacedDigit()
-                Text(store.accountLabel(of: tx))
-                    .font(.caption).foregroundColor(theme.muted).lineLimit(1)
-            }
-        }
-        .contentShape(Rectangle())
     }
 }
 
@@ -248,7 +223,7 @@ private struct PeriodSheet: View {
 
     var body: some View {
         NavigationView {
-            Form {
+            ThemedForm {
                 Picker(T("查看範圍"), selection: $mode) {
                     Text(T("全部")).tag(HomeFilterMode.all)
                     Text(T("年")).tag(HomeFilterMode.year)

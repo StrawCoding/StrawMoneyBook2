@@ -11,7 +11,7 @@ struct TextEntryView: View {
 
     var body: some View {
         NavigationView {
-            Form {
+            ThemedForm {
                 Section {
                     TextEditor(text: $text).frame(minHeight: 110)
                     Button(T("辨識")) {
@@ -32,17 +32,12 @@ struct TextEntryView: View {
                     Section(T("辨識結果（左滑移除）")) {
                         ForEach(drafts) { draft in
                             VStack(alignment: .leading, spacing: 2) {
-                                HStack {
-                                    if draft.kind == .transfer {
-                                        Text(title(draft))
-                                    } else {
-                                        Label { Text(title(draft)) } icon: { CategoryIcon(icon: store.icon(ofCategory: draft.categoryId)) }
-                                    }
-                                    Spacer()
-                                    Text(MoneyFormat.text(draft.amountMinor))
-                                }
-                                Text("\(draft.dayKey) · \(store.name(ofAccount: draft.accountId))")
-                                    .font(.caption).foregroundColor(.secondary)
+                                EntryRow(icon: draft.kind == .transfer ? "arrow.left.arrow.right"
+                                            : store.icon(ofCategory: draft.categoryId),
+                                         title: title(draft),
+                                         detail: "\(draft.dayKey) · \(store.name(ofAccount: draft.accountId))",
+                                         amount: MoneyFormat.text(draft.amountMinor),
+                                         tone: draft.kind == .transfer ? \.muted : draft.kind == .expense ? \.danger : \.ok)
                                 if draft.kind == .expense { Toggle(T("可報銷"), isOn: reimbursable(draft.id)) }
                             }
                         }
@@ -50,7 +45,7 @@ struct TextEntryView: View {
                         Button(T("建立 \(drafts.count) 筆"), action: create)
                     }
                 }
-                if let message { Text(message).foregroundColor(.secondary) }
+                if let message { Text(message).themeColor(\.muted) }
             }
             .navigationTitle(T("AI 記帳"))
             .navigationBarTitleDisplayMode(.inline)

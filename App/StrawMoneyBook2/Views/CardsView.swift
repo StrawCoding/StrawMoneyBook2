@@ -49,20 +49,21 @@ struct CardsView: View {
                         HStack {
                             Text(account.name).font(.headline).foregroundColor(theme.text)
                             Spacer()
-                            Text(MoneyFormat.text(status.debtMinor)).font(.headline).foregroundColor(theme.danger)
+                            Text(store.money(status.debtMinor, accountId: account.id)).font(.headline).foregroundColor(theme.danger)
                             Image(systemName: "chevron.right").font(.caption).foregroundColor(theme.muted)
                         }
                     }
                     if let ratio = status.utilization, let available = status.availableMinor {
                         BudgetBar(ratio: ratio)
                         line(T("額度使用率"), "\(Int((ratio * 100).rounded()))%")
-                        line(T("可用額度"), MoneyFormat.text(available))
+                        line(T("可用額度"), store.money(available, accountId: account.id))
                     }
                     if let close = status.statementCloseDay {
-                        line(T("帳單（\(close.description) 結帳）"), MoneyFormat.text(status.statementBalanceMinor))
-                        line(T("尚未繳清"), MoneyFormat.text(status.remainingMinor))
+                        line(T("帳單（\(close.description) 結帳）"), store.money(status.statementBalanceMinor, accountId: account.id))
+                        line(T("尚未繳清"), store.money(status.remainingMinor, accountId: account.id))
                         if let due = status.dueDay {
-                            line(status.isOverdue ? T("已逾期，繳款日") : T("繳款日"), due.description)
+                            line(status.isOverdue ? T("已逾期，繳款日") : T("繳款日"), due.description,
+                                 tone: status.isOverdue ? \.danger : \.text)
                         }
                     } else {
                         Text(T("在帳戶詳情設定結帳日後顯示帳單")).font(.caption).foregroundColor(theme.muted)
@@ -77,13 +78,8 @@ struct CardsView: View {
         }
     }
 
-    private func line(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(title).foregroundColor(theme.muted)
-            Spacer()
-            Text(value).foregroundColor(theme.text)
-        }
-        .font(.subheadline)
+    private func line(_ title: String, _ value: String, tone: KeyPath<Theme, Color> = \.text) -> some View {
+        InfoRow(title, value, tone: tone).font(.subheadline)
     }
 }
 
@@ -94,12 +90,14 @@ struct CardStatementsView: View {
     @State private var paying: CardStatement?
 
     var body: some View {
-        List(store.book.cardStatements(accountId: accountId, today: store.today)) { statement in
+        ThemedList {
+            ForEach(store.book.cardStatements(accountId: accountId, today: store.today)) { statement in
             Section {
-                line(T("本期消費"), MoneyFormat.text(statement.chargedMinor))
-                line(T("尚未繳清"), MoneyFormat.text(statement.remainingMinor))
+                line(T("本期消費"), store.money(statement.chargedMinor, accountId: accountId))
+                line(T("尚未繳清"), store.money(statement.remainingMinor, accountId: accountId))
                 if let due = statement.dueDay {
-                    line(statement.isOverdue(today: store.today) ? T("已逾期，繳款日") : T("繳款日"), due.description)
+                    line(statement.isOverdue(today: store.today) ? T("已逾期，繳款日") : T("繳款日"), due.description,
+                         tone: statement.isOverdue(today: store.today) ? \.danger : \.text)
                 }
                 if statement.remainingMinor > 0 && !statement.isOpen {
                     Button(T("繳這期帳單")) { paying = statement }
@@ -108,23 +106,20 @@ struct CardStatementsView: View {
                 DisclosureGroup(T("明細 \(ids.count) 筆")) {
                     ForEach(store.book.history(accountId: accountId).filter { ids.contains($0.transaction.id) },
                             id: \.transaction.id) { row in
-                        line("\(row.transaction.dayKey) \(store.title(of: row.transaction))", MoneyFormat.text(row.changeMinor))
+                        TransactionRow(tx: row.transaction, history: row, historyAccountId: accountId)
                     }
                 }
             } header: {
                 Text(T("\(statement.start.description) 至 \(statement.closeDay.description)\(statement.isOpen ? T("（未出帳）") : "")"))
+            }
             }
         }
         .navigationTitle(T("帳單紀錄"))
         .sheet(item: $paying) { StatementPayForm(accountId: accountId, statement: $0) }
     }
 
-    private func line(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Text(value).foregroundColor(.secondary)
-        }
+    private func line(_ title: String, _ value: String, tone: KeyPath<Theme, Color> = \.text) -> some View {
+        InfoRow(title, value, tone: tone)
     }
 }
 

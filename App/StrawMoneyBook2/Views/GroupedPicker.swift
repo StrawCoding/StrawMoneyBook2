@@ -64,18 +64,18 @@ struct GroupedPicker: View {
     var body: some View {
         Button { showing = true } label: {
             HStack {
-                Text(title).foregroundColor(.secondary)
+                Text(title).themeColor(\.muted)
                 Spacer()
-                if let icon = selected?.icon { CategoryIcon(icon: icon).foregroundColor(.primary) }
-                Text(selectedName).foregroundColor(.primary)
-                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundColor(.secondary)
+                if let icon = selected?.icon { IconBadge(icon: icon, size: 26) }
+                Text(selectedName).themeColor(\.text)
+                Image(systemName: "chevron.up.chevron.down").font(.caption).themeColor(\.muted)
             }
             .contentShape(Rectangle())
         }
         .accessibilityLabel("\(title) \(selectedName)")
         .sheet(isPresented: $showing) {
             NavigationView {
-                List {
+                ThemedList {
                     if emptyLabel != T("請選擇") { row(PickOption(id: "", name: emptyLabel)) }
                     ForEach(groups) { group in
                         Section(group.title) { ForEach(group.options) { row($0) } }
@@ -96,8 +96,8 @@ struct GroupedPicker: View {
             showing = false
         } label: {
             HStack {
-                if let icon = option.icon { CategoryIcon(icon: icon).frame(width: 24) }
-                Text(option.name).foregroundColor(.primary)
+                if let icon = option.icon { IconBadge(icon: icon, size: 30) }
+                Text(option.name).themeColor(\.text)
                 Spacer()
                 if option.id == selection { Image(systemName: "checkmark") }
             }

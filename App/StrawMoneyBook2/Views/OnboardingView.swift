@@ -9,7 +9,7 @@ struct RestoreView: View {
     @State private var message: String?
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 NavigationLink("iCloud") { ICloudBackupView(restoreOnly: true) }
                 NavigationLink("Google Drive") { GoogleDriveView(restoreOnly: true) }
@@ -17,7 +17,7 @@ struct RestoreView: View {
                 NavigationLink("SFTP") { RemoteBackupView(kind: .sftp, restoreOnly: true) }
                 Button(T("從檔案選取（StrawMB 或 SMB）")) { picking = true }
             }
-            if let message { Text(message).foregroundColor(.red) }
+            if let message { Text(message).themeColor(\.danger) }
         }
         .navigationTitle(T("從備份恢復"))
         .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { result in
@@ -73,7 +73,7 @@ struct IntroView: View {
             Text(T("底部「功能」頁可以打開信用卡、訂閱、存錢罐、借貸、請款與證券。"))
                 .foregroundColor(theme.muted).multilineTextAlignment(.center)
             Spacer()
-            Button(T("下一步")) { page = 1 }.buttonStyle(WelcomeButtonStyle())
+            Button(T("下一步")) { page = 1 }.buttonStyle(PrimaryButtonStyle())
         }
         .padding(24)
         .frame(maxWidth: 480)
@@ -89,7 +89,7 @@ struct IntroView: View {
         VStack(spacing: 0) {
             MembershipView()
             Button(membership.isMember ? T("開始使用") : T("略過"), action: finish)
-                .buttonStyle(WelcomeButtonStyle())
+                .buttonStyle(PrimaryButtonStyle())
                 .padding(.horizontal, 24)
                 .padding(.vertical, 12)
         }
@@ -121,7 +121,7 @@ private struct BackupSetupView: View {
                 choice(.icloud, "iCloud")
                 choice(.google, "Google Drive")
                 NavigationLink(T("WebDAV／SFTP 伺服器")) {
-                    Form {
+                    ThemedForm {
                         NavigationLink("WebDAV") { RemoteBackupView(kind: .webdav) }
                         NavigationLink("SFTP") { RemoteBackupView(kind: .sftp) }
                     }
@@ -172,7 +172,7 @@ private struct BackupSetupView: View {
                 else { existing = destination }
             }
         }
-        .buttonStyle(WelcomeButtonStyle())
+        .buttonStyle(PrimaryButtonStyle())
         .disabled(busy || on)
     }
 

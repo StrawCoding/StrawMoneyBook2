@@ -45,7 +45,7 @@ struct BackupSections: View {
                 VStack(alignment: .leading) {
                     Text(T("App 開啟時執行。每次備份存成一個檔案，超過保留份數時刪除最舊的；舊版的每日備份不會刪除。"))
                     if let last = destination.lastBackup { Text(T("上次備份：\(last.formatted())")) }
-                    if let error = destination.lastError { Text(T("上次失敗：\(error)")).foregroundColor(.red) }
+                    if let error = destination.lastError { Text(T("上次失敗：\(error)")).themeColor(\.danger) }
                 }
             }
             .onAppear(perform: load)
@@ -56,7 +56,7 @@ struct BackupSections: View {
         }
         .disabled(busy || !ready)
         Section(T("從備份還原（點一下還原，左滑刪除）")) {
-            if files.isEmpty { Text(T("還沒有備份")).foregroundColor(.secondary) }
+            if files.isEmpty { Text(T("還沒有備份")).themeColor(\.muted) }
             ForEach(files, id: \.self) { name in
                 Button(name) { run { restoring = try await destination.download(name) } }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {

@@ -8,7 +8,7 @@ struct GoogleDriveView: View {
     @State private var message: String?
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 if signedIn {
                     Button(T("登出 Google"), role: .destructive) {

@@ -15,7 +15,7 @@ struct RemoteBackupView: View {
     private var prefix: String { "remote.\(destination.rawValue)." }
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section(T("伺服器")) {
                 field(kind == .webdav ? "https://example.com/dav/backup/" : T("主機名稱"), $address, "address")
                     .keyboardType(.URL)

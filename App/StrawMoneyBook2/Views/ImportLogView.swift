@@ -17,13 +17,13 @@ struct ImportLogView: View {
     }
 
     var body: some View {
-        List {
+        ThemedList {
             Picker("", selection: $byDay) {
                 Text(T("按同步批次")).tag(false)
                 Text(T("按交易日期")).tag(true)
             }
             .pickerStyle(.segmented)
-            if records.isEmpty { Text(T("還沒有同步匯入的紀錄")).foregroundColor(.secondary) }
+            if records.isEmpty { Text(T("還沒有同步匯入的紀錄")).themeColor(\.muted) }
             ForEach(groups, id: \.title) { group in
                 Section {
                     ForEach(group.records) { row($0) }
@@ -61,15 +61,12 @@ struct ImportLogView: View {
         let category = store.book.categories.first { $0.id == entry.categoryId }?.name ?? T("未分類")
         return HStack {
             if picking && !record.revoked {
-                Image(systemName: picked.contains(record.id) ? "checkmark.circle.fill" : "circle")
+                SelectMark(on: picked.contains(record.id))
             }
-            VStack(alignment: .leading) {
-                Text(entry.note.isEmpty ? category : entry.note)
-                Text("\(entry.dayKey) \(category)" + (record.revoked ? " · " + T("已撤回") : ""))
-                    .font(.caption).foregroundColor(.secondary)
-            }
-            Spacer()
-            Text(MoneyFormat.text(entry.amountMinor, signed: true)).monospacedDigit()
+            EntryRow(icon: store.icon(ofCategory: entry.categoryId), title: entry.note.isEmpty ? category : entry.note,
+                     detail: "\(entry.dayKey) \(category)" + (record.revoked ? " · " + T("已撤回") : ""),
+                     amount: MoneyFormat.text(entry.amountMinor, signed: true),
+                     tone: entry.amountMinor < 0 ? \.danger : \.ok)
         }
         .opacity(record.revoked ? 0.4 : 1)
         .contentShape(Rectangle())

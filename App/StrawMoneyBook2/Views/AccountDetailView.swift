@@ -57,7 +57,7 @@ struct AccountDetailView: View {
                 HStack {
                     Text(account.name).font(.title3.weight(.bold)).foregroundColor(theme.text)
                     Spacer()
-                    Text(MoneyFormat.text(balance)).font(.title3.weight(.bold)).foregroundColor(theme.text).monospacedDigit()
+                    Text(store.money(balance, accountId: accountId)).font(.title3.weight(.bold)).foregroundColor(theme.text).monospacedDigit()
                 }
                 if account.isArchived {
                     Text(T("此帳戶已封存")).font(.footnote).foregroundColor(theme.danger)
@@ -66,10 +66,10 @@ struct AccountDetailView: View {
                 line(T("帳戶類型"), credit ? T("信用帳戶") : T("現金帳戶"))
                 if credit {
                     let debt = max(0, -max(balance, -MinorAmount.max))
-                    line(T("目前欠款"), MoneyFormat.text(debt))
+                    line(T("目前欠款"), store.money(debt, accountId: accountId), tone: debt > 0 ? \.danger : \.text)
                     if let limit = account.creditLimitMinor {
-                        line(T("信用額度"), MoneyFormat.text(limit))
-                        line(T("可用額度"), MoneyFormat.text(max(0, limit - min(debt, limit))))
+                        line(T("信用額度"), store.money(limit, accountId: accountId))
+                        line(T("可用額度"), store.money(max(0, limit - min(debt, limit)), accountId: accountId))
                     }
                     line(T("結帳日"), account.closeDay.map { T("每月 \($0) 日") } ?? T("未設定"))
                     line(T("繳款日"), account.dueDay.map { T("每月 \($0) 日") } ?? T("未設定"))
@@ -82,13 +82,8 @@ struct AccountDetailView: View {
         }
     }
 
-    private func line(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(title).foregroundColor(theme.muted)
-            Spacer()
-            Text(value).foregroundColor(theme.text)
-        }
-        .font(.subheadline)
+    private func line(_ title: String, _ value: String, tone: KeyPath<Theme, Color> = \.text) -> some View {
+        InfoRow(title, value, tone: tone).font(.subheadline)
     }
 
     @ViewBuilder
@@ -98,27 +93,7 @@ struct AccountDetailView: View {
         ForEach(rows) { item in
             let tx = item.transaction
             Button { editing = tx } label: {
-                Card {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            if tx.kind != .transfer && !tx.categoryId.isEmpty {
-                                CategoryIcon(icon: store.icon(ofCategory: tx.categoryId)).frame(width: 24)
-                            }
-                            Text(store.title(of: tx))
-                                .foregroundColor(theme.text)
-                            Text([tx.dayKey, tx.time, tx.note.isEmpty ? nil : tx.note].compactMap { $0 }.joined(separator: "  "))
-                                .font(.caption).foregroundColor(theme.muted).lineLimit(1)
-                        }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(MoneyFormat.text(item.changeMinor, signed: true))
-                                .foregroundColor(item.changeMinor < 0 ? theme.danger : theme.ok)
-                            Text(T("餘額 \(MoneyFormat.text(item.balanceAfterMinor))"))
-                                .font(.caption).foregroundColor(theme.muted)
-                        }
-                        .monospacedDigit()
-                    }
-                }
+                Card { TransactionRow(tx: tx, history: item, historyAccountId: accountId) }
             }
         }
     }
@@ -139,7 +114,7 @@ struct AccountForm: View {
 
     var body: some View {
         NavigationView {
-            Form {
+            ThemedForm {
                 Section {
                     TextField(T("帳戶名稱"), text: $profile.name)
                     Picker(T("幣別"), selection: $profile.currency) {
@@ -179,7 +154,7 @@ struct AccountForm: View {
                         Toggle(T("列入群組統計"), isOn: $profile.includeInGroupStatistics)
                     }
                 }
-                if let formError { Text(formError).foregroundColor(.red) }
+                if let formError { Text(formError).themeColor(\.danger) }
             }
             .navigationTitle(account == nil ? T("新增帳戶") : T("編輯帳戶"))
             .navigationBarTitleDisplayMode(.inline)

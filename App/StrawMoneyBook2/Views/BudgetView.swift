@@ -259,7 +259,7 @@ struct PoolDetailView: View {
 
     var body: some View {
         NavigationView {
-            List {
+            ThemedList {
                 if let pool = (store.book.budgetPools ?? []).first(where: { $0.id == poolId }) {
                     let stats = store.book.poolStats(pool, range: range, day: store.today)
                     let detail = store.book.poolDetail(pool, range: range)
@@ -273,7 +273,7 @@ struct PoolDetailView: View {
                     Section(T("子項目")) {
                         ForEach(detail.categories, id: \.id) { item in
                             HStack {
-                                CategoryIcon(icon: store.icon(ofCategory: item.id)).frame(width: 24)
+                                IconBadge(icon: store.icon(ofCategory: item.id), size: 30)
                                 Text(store.name(ofCategory: item.id))
                                 Spacer()
                                 let own = pool.children?.first { $0.categoryId == item.id }
@@ -284,18 +284,8 @@ struct PoolDetailView: View {
                         }
                     }
                     Section(T("本期交易")) {
-                        if detail.entries.isEmpty { Text(T("這一期還沒有交易")).foregroundColor(.secondary) }
-                        ForEach(detail.entries) { tx in
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text(store.name(ofCategory: tx.categoryId))
-                                    Text(tx.note.isEmpty ? tx.dayKey : "\(tx.dayKey) · \(tx.note)")
-                                        .font(.caption).foregroundColor(.secondary).lineLimit(1)
-                                }
-                                Spacer()
-                                Text(MoneyFormat.text(tx.amountMinor)).monospacedDigit()
-                            }
-                        }
+                        if detail.entries.isEmpty { Text(T("這一期還沒有交易")).themeColor(\.muted) }
+                        ForEach(detail.entries) { TransactionRow(tx: $0) }
                     }
                 }
             }
@@ -349,7 +339,7 @@ struct BudgetForm: View {
 
     var body: some View {
         NavigationView {
-            Form {
+            ThemedForm {
                 Section {
                     GroupedPicker(title: T("分類"), selection: $categoryId, groups: categoryGroups(store.categories(kind: .expense)))
                     Picker(T("金額方式"), selection: $isDaily) {
@@ -387,7 +377,7 @@ struct BudgetForm: View {
                         if store.deleteBudgetItem(id: item.id) { dismiss() }
                     }
                 }
-                if let formError { Text(formError).foregroundColor(.red) }
+                if let formError { Text(formError).themeColor(\.danger) }
             }
             .navigationTitle(item == nil ? T("新增預算") : T("編輯預算"))
             .navigationBarTitleDisplayMode(.inline)
@@ -425,7 +415,7 @@ struct AutoSaveList: View {
 
     var body: some View {
         NavigationView {
-            List {
+            ThemedList {
                 Section(T("整期結餘")) {
                     row(T("全部結餘"), .total, "") { Image(systemName: "sum") }
                 }
@@ -464,7 +454,7 @@ struct AutoSaveList: View {
                 Text(title)
                 Spacer()
                 Text(current.map { T("存到 \(store.name(ofAccount: $0.targetAccountId))") } ?? T("關閉"))
-                    .foregroundColor(.secondary)
+                    .themeColor(\.muted)
             }
         }
     }
@@ -481,7 +471,7 @@ struct AutoSaveForm: View {
     @State private var formError: String?
 
     var body: some View {
-        Form {
+        ThemedForm {
             AccountPicker(title: T("轉出帳戶"), selection: $source)
             GroupedPicker(title: T("轉入存錢筒"), selection: $target, groups: accountGroups(store.activeAccounts.filter { account in
                 (store.book.jars ?? []).contains { $0.id == account.id }
@@ -506,7 +496,7 @@ struct AutoSaveForm: View {
                     dismiss()
                 }
             }
-            if let formError { Text(formError).foregroundColor(.red) }
+            if let formError { Text(formError).themeColor(\.danger) }
         }
         .navigationTitle(T("自動轉帳"))
         .onAppear {

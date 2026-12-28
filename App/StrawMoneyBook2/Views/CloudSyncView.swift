@@ -15,7 +15,7 @@ struct CloudSyncView: View {
     }
 
     var body: some View {
-        Form {
+        ThemedForm {
             if !membership.isMember {
                 Section {
                     Text(T("帳本同步與共同帳本是會員功能。"))
@@ -51,7 +51,7 @@ struct CloudSyncView: View {
                             )) {
                                 Text(ledger.name)
                                 if cloud.entries[ledger.id]?.shared == true {
-                                    Text(T("別人分享給你的帳本")).font(.caption).foregroundColor(.secondary)
+                                    Text(T("別人分享給你的帳本")).font(.caption).themeColor(\.muted)
                                 }
                             }
                             if cloud.isEnabled(ledger.id) && cloud.entries[ledger.id]?.shared != true {

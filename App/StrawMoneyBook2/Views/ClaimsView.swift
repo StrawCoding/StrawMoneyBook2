@@ -30,7 +30,7 @@ struct ReimbursementView: View {
         let total = items.reduce(MinorAmount(0)) { $0 + store.book.claimableMinor($1) }
         let advances = (store.book.advances ?? []).filter { $0.ledgerId == ledgerId }
         NavigationView {
-            List {
+            ThemedList {
                 Picker(T("狀態"), selection: $done) {
                     Text(T("待報銷")).tag(false)
                     Text(T("已報銷")).tag(true)
@@ -40,7 +40,7 @@ struct ReimbursementView: View {
                 Section(T("合計 \(MoneyFormat.text(total))")) {
                     if items.isEmpty {
                         Text(done ? T("沒有已報銷的支出") : T("記帳時在附加資訊開啟「可報銷」，就會出現在這裡"))
-                            .font(.footnote).foregroundColor(.secondary)
+                            .font(.footnote).themeColor(\.muted)
                     }
                     ForEach(items) { tx in row(tx) }
                 }
@@ -61,7 +61,7 @@ struct ReimbursementView: View {
                             VStack(alignment: .leading) {
                                 Text(advance.note.isEmpty ? T("代收") : advance.note)
                                 Text("\(advance.dayKey) · \(store.name(ofAccount: advance.accountId))")
-                                    .font(.caption).foregroundColor(.secondary)
+                                    .font(.caption).themeColor(\.muted)
                             }
                             Spacer()
                             Text(T("剩 \(MoneyFormat.text(advance.availableMinor))"))
@@ -111,28 +111,18 @@ struct ReimbursementView: View {
                 Button {
                     if picked.contains(tx.id) { picked.remove(tx.id) } else { picked.insert(tx.id) }
                 } label: {
-                    Image(systemName: picked.contains(tx.id) ? "checkmark.circle.fill" : "circle")
+                    SelectMark(on: picked.contains(tx.id))
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(T("選取"))
             }
             Button { acting = tx } label: {
-                HStack {
-                    CategoryIcon(icon: store.icon(ofCategory: tx.categoryId)).frame(width: 24)
-                    VStack(alignment: .leading) {
-                        Text(store.title(of: tx)).foregroundColor(.primary)
-                        Text(tx.note.isEmpty ? tx.dayKey : "\(tx.dayKey) · \(tx.note)")
-                            .font(.caption).foregroundColor(.secondary).lineLimit(1)
-                        if claimable != original {
-                            Text(T("原支出 \(MoneyFormat.text(original))")).font(.caption).foregroundColor(.secondary)
-                        }
-                        if let used = record?.advances?.values.reduce(0, +), used > 0 {
-                            Text(T("代收沖銷 \(MoneyFormat.text(used))")).font(.caption).foregroundColor(.secondary)
-                        }
-                    }
-                    Spacer()
-                    Text(MoneyFormat.text(claimable)).foregroundColor(.primary).monospacedDigit()
-                }
+                EntryRow(icon: store.icon(ofCategory: tx.categoryId), title: store.title(of: tx),
+                         detail: tx.note.isEmpty ? tx.dayKey : "\(tx.dayKey) · \(tx.note)",
+                         notes: [claimable != original ? T("原支出 \(MoneyFormat.text(original))") : nil,
+                                 (record?.advances?.values.reduce(0, +)).flatMap { $0 > 0 ? T("代收沖銷 \(MoneyFormat.text($0))") : nil }]
+                            .compactMap { $0 },
+                         amount: MoneyFormat.text(claimable))
             }
             .buttonStyle(.borderless)
         }
@@ -180,10 +170,10 @@ struct SettleForm: View {
                             else { advanceIds.insert(advance.id) }
                         } label: {
                             HStack {
-                                Image(systemName: advanceIds.contains(advance.id) ? "checkmark.circle.fill" : "circle")
-                                Text(advance.note.isEmpty ? T("代收") : advance.note).foregroundColor(.primary)
+                                SelectMark(on: advanceIds.contains(advance.id))
+                                Text(advance.note.isEmpty ? T("代收") : advance.note).themeColor(\.text)
                                 Spacer()
-                                Text(MoneyFormat.text(advance.availableMinor)).foregroundColor(.primary)
+                                Text(MoneyFormat.text(advance.availableMinor)).themeColor(\.text)
                             }
                         }
                     }

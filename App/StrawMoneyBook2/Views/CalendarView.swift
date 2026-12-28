@@ -114,29 +114,8 @@ struct CalendarView: View {
 /// One transaction as a card, shared by the calendar and search.
 struct TransactionCard: View {
     let tx: StrawCore.Transaction
-    @EnvironmentObject private var store: BookStore
-    @Environment(\.theme) private var theme
 
     var body: some View {
-        let transfer = tx.kind == .transfer
-        Card {
-            HStack {
-                CategoryIcon(icon: transfer ? "arrow.left.arrow.right" : store.icon(ofCategory: tx.categoryId))
-                    .foregroundColor(theme.primary).frame(width: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(store.title(of: tx)).foregroundColor(theme.text)
-                    Text([tx.dayKey, tx.time, tx.note.isEmpty ? nil : tx.note].compactMap { $0 }.joined(separator: "  "))
-                        .font(.caption).foregroundColor(theme.muted).lineLimit(1)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(store.money(tx.amountMinor, accountId: tx.accountId, signed: !transfer))
-                        .foregroundColor(transfer ? theme.muted : (tx.amountMinor < 0 ? theme.danger : theme.ok))
-                        .monospacedDigit()
-                    Text(store.accountLabel(of: tx))
-                        .font(.caption).foregroundColor(theme.muted).lineLimit(1)
-                }
-            }
-        }
+        Card { TransactionRow(tx: tx) }
     }
 }

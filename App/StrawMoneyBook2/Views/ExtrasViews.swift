@@ -14,7 +14,7 @@ struct RatesView: View {
     @State private var busy = false
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 Toggle(T("自動同步匯率"), isOn: $auto)
                 if auto {
@@ -75,7 +75,7 @@ struct AddonsView: View {
     @State private var isMinus = false
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section(T("新增")) {
                 TextField(T("名稱"), text: $name)
                 Picker(T("方向"), selection: $isMinus) {
@@ -93,7 +93,7 @@ struct AddonsView: View {
                     HStack {
                         Text(addon.name)
                         Spacer()
-                        Text((addon.isMinus ?? false) ? T("減") : T("加")).foregroundColor(.secondary)
+                        Text((addon.isMinus ?? false) ? T("減") : T("加")).themeColor(\.muted)
                     }
                 }
                 .onDelete { offsets in offsets.map { store.addons[$0].id }.forEach { store.deleteAddon(id: $0) } }
@@ -110,13 +110,13 @@ struct RulesView: View {
     @State private var editing: AutoRule?
 
     var body: some View {
-        List {
+        ThemedList {
             Section {
                 ForEach(store.rules) { rule in
                     Button { editing = rule } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(rule.keyword).foregroundColor(.primary)
-                            Text(summary(rule)).font(.caption).foregroundColor(.secondary)
+                            Text(rule.keyword).themeColor(\.text)
+                            Text(summary(rule)).font(.caption).themeColor(\.muted)
                         }
                     }
                 }
@@ -206,7 +206,7 @@ struct RuleForm: View {
                     }
                     .onDelete { rows.remove(atOffsets: $0) }
                     if store.addons.isEmpty {
-                        Text(T("先到「附加項目」建立項目")).foregroundColor(.secondary)
+                        Text(T("先到「附加項目」建立項目")).themeColor(\.muted)
                     } else {
                         Menu(T("加入附加項目")) {
                             ForEach(store.addons) { addon in
@@ -300,7 +300,7 @@ struct PoolForm: View {
                     HStack {
                         Text(T("共用的分類"))
                         Spacer()
-                        Text(T("已選 \(picked.count) 個")).foregroundColor(.secondary)
+                        Text(T("已選 \(picked.count) 個")).themeColor(\.muted)
                     }
                 }
                 .accessibilityIdentifier("pool-categories")
@@ -351,7 +351,7 @@ private struct PoolCategoryPicker: View {
     @EnvironmentObject private var store: BookStore
 
     var body: some View {
-        List {
+        ThemedList {
             ForEach(categoryGroups(store.categories(kind: .expense))) { group in
                 Section(group.title) {
                     ForEach(group.options) { category in
@@ -359,8 +359,8 @@ private struct PoolCategoryPicker: View {
                             if picked.contains(category.id) { picked.remove(category.id) } else { picked.insert(category.id) }
                         } label: {
                             HStack(spacing: 12) {
-                                CategoryIcon(icon: category.icon).frame(width: 28)
-                                Text(category.name).foregroundColor(.primary)
+                                IconBadge(icon: category.icon, size: 30)
+                                Text(category.name).themeColor(\.text)
                                 Spacer()
                                 Image(systemName: picked.contains(category.id) ? "checkmark.circle.fill" : "circle")
                                     .font(.title3)

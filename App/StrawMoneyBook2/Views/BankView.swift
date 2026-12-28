@@ -5,7 +5,7 @@ import StrawCore
 /// 銀行同步：先選銀行。
 struct BankHubView: View {
     var body: some View {
-        List {
+        ThemedList {
             Section(T("選擇銀行")) {
                 NavigationLink { BankView() } label: { FALabel(T("華南銀行"), "fa-building-columns") }
                 HStack {
@@ -13,7 +13,7 @@ struct BankHubView: View {
                     Spacer()
                     Text(T("尚未支援"))
                 }
-                .foregroundColor(.secondary)
+                .themeColor(\.muted)
             }
             Section {
                 NavigationLink { PendingView() } label: { FALabel(T("待匯入清單"), "fa-receipt") }
@@ -65,7 +65,7 @@ struct ConsentView: View {
     @State private var message: String?
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section(T("使用前請閱讀")) { Text(Consent.terms).font(.footnote) }
             Section {
                 Toggle(T("我已滿 18 歲，或已取得法定代理人同意"), isOn: $adult)
@@ -86,7 +86,7 @@ struct ConsentView: View {
                     }
                 }
                 .disabled(!adult || !agreed || busy)
-                if let message { Text(message).foregroundColor(.red) }
+                if let message { Text(message).themeColor(\.danger) }
             }
         }
     }
@@ -112,7 +112,7 @@ private struct BankPortalView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !hidden { Text(portal.status).font(.footnote).foregroundColor(.secondary).padding(8) }
+            if !hidden { Text(portal.status).font(.footnote).themeColor(\.muted).padding(8) }
             let checking = hidden && portal.verifying && !portal.needsStart
             if checking {
                 Spacer()
@@ -134,7 +134,7 @@ private struct BankPortalView: View {
             }
             if checking {
                 Button(T("登入並同步")) { portal.submit() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(PrimaryButtonStyle())
                     .disabled(!portal.verified)
                     .padding(.top, 12)
                 Button(T("重新連線")) { portal.reload() }.font(.footnote).padding(8)
@@ -158,6 +158,7 @@ private struct BankPortalView: View {
         .sheet(isPresented: $settingLogin, onDismiss: { portal.restartIfChanged() }) {
             LoginForm(site: BankPortal.site, fields: [(T("身分證字號"), true), (T("使用者代號"), false), (T("網路密碼"), true)])
         }
+        .themedPage()
         .onAppear { portal.restartIfChanged() }
         .onChange(of: portal.finished) { if $0 { onFinished?() } }
         .sheet(item: $portal.preview) { BankImportForm(preview: $0) }
@@ -228,14 +229,10 @@ private struct BankImportForm: View {
                         if skipped.contains(row.id) { skipped.remove(row.id) } else { skipped.insert(row.id) }
                     } label: {
                         HStack {
-                            Image(systemName: !new ? "checkmark.seal" : skipped.contains(row.id) ? "circle" : "checkmark.circle.fill")
-                            VStack(alignment: .leading) {
-                                Text(row.summary).foregroundColor(.primary)
-                                Text(new ? row.dayKey : T("\(row.dayKey) · 已有紀錄"))
-                                    .font(.caption).foregroundColor(.secondary)
-                            }
-                            Spacer()
-                            Text(MoneyFormat.text(row.amountMinor, signed: true)).foregroundColor(.primary).monospacedDigit()
+                            SelectMark(on: !skipped.contains(row.id), done: !new)
+                            EntryRow(title: row.summary, detail: new ? row.dayKey : T("\(row.dayKey) · 已有紀錄"),
+                                     amount: MoneyFormat.text(row.amountMinor, signed: true),
+                                     tone: row.amountMinor < 0 ? \.danger : \.ok)
                         }
                     }
                     .disabled(!new)

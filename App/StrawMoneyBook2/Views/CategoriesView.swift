@@ -16,7 +16,7 @@ struct CategoriesView: View {
         for category in all where !order.contains(category.group ?? T("未分組")) { order.append(category.group ?? T("未分組")) }
         let archived = store.archivedCategories(kind: kind)
 
-        return List {
+        return ThemedList {
             Picker(T("類型"), selection: $kind) {
                 Text(T("支出")).tag(CategoryKind.expense)
                 Text(T("收入")).tag(CategoryKind.income)
@@ -45,7 +45,7 @@ struct CategoriesView: View {
 
     private func row(_ category: LedgerCategory) -> some View {
         Button { editing = category } label: {
-            Label { Text(category.name) } icon: { CategoryIcon(icon: category.icon) }.foregroundColor(.primary)
+            Label { Text(category.name) } icon: { IconBadge(icon: category.icon, size: 30) }.themeColor(\.text)
         }
     }
 }
@@ -67,7 +67,7 @@ struct CategoryForm: View {
 
     var body: some View {
         NavigationView {
-            Form {
+            ThemedForm {
                 Section {
                     TextField(T("分類名稱"), text: $profile.name)
                     Picker(T("所屬群組"), selection: groupChoice) {
@@ -118,7 +118,7 @@ struct CategoryForm: View {
                         }
                     }
                 }
-                if let formError { Text(formError).foregroundColor(.red) }
+                if let formError { Text(formError).themeColor(\.danger) }
             }
             .logged(category == nil ? "新增分類" : "分類詳情")
             .navigationTitle(category == nil ? T("新增分類") : T("分類詳情"))
@@ -188,6 +188,7 @@ struct IconPicker: View {
             }
             .padding()
         }
+        .themedPage()
         .logged("選擇圖示")
         .navigationTitle(T("選擇圖示"))
         .navigationBarTitleDisplayMode(.inline)

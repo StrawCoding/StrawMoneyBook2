@@ -236,7 +236,7 @@ struct EntryView: View {
 
     private var extraSheet: some View {
         NavigationView {
-            Form {
+            ThemedForm {
                 Section(T("備註")) { TextField(T("備註"), text: $extras.note) }
                 if kind != .transfer {
                     Section(T("附加項目")) {

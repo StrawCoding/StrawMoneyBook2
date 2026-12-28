@@ -50,7 +50,7 @@ struct FeaturesView: View {
     @State private var showingTextEntry = false
     var body: some View {
         NavigationView {
-            List {
+            ThemedList {
                 Section(T("一般功能")) {
                     Group {
                     Button { showingBudget = true } label: { FALabel(T("預算"), "fa-chart-pie") }

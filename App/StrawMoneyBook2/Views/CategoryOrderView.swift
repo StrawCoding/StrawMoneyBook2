@@ -42,7 +42,7 @@ struct CategoryOrderView: View {
 
     var body: some View {
         NavigationView {
-            List {
+            ThemedList {
                 Section {
                     Picker(T("排序"), selection: $sortingGroups) {
                         Text(T("分類")).tag(false)
@@ -67,10 +67,10 @@ struct CategoryOrderView: View {
                         ForEach(lines) { line in
                             switch line {
                             case .title(let group):
-                                Text(title(group)).font(.subheadline.bold()).foregroundColor(.secondary)
+                                Text(title(group)).font(.subheadline.bold()).themeColor(\.muted)
                                     .moveDisabled(true)
                             case .item(let category):
-                                Label { Text(category.name) } icon: { CategoryIcon(icon: category.icon) }
+                                Label { Text(category.name) } icon: { IconBadge(icon: category.icon, size: 30) }
                             }
                         }
                         .onMove(perform: moveLines)
@@ -86,7 +86,7 @@ struct CategoryOrderView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T("完成")) { dismiss() } } }
             .sheet(item: $renaming) { group in
                 NavigationView {
-                    Form { TextField(T("新群組名稱"), text: $newName) }
+                    ThemedForm { TextField(T("新群組名稱"), text: $newName) }
                         .navigationTitle(T("改名"))
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {

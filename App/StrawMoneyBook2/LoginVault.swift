@@ -95,7 +95,7 @@ struct LoginForm: View {
 
     var body: some View {
         NavigationView {
-            Form {
+            ThemedForm {
                 Section {
                     ForEach(fields.indices, id: \.self) { index in
                         if values.indices.contains(index) {
@@ -117,7 +117,7 @@ struct LoginForm: View {
                         dismiss()
                     }
                 }
-                if let message { Text(message).foregroundColor(.red) }
+                if let message { Text(message).themeColor(\.danger) }
             }
             .navigationTitle(T("自動登入"))
             .navigationBarTitleDisplayMode(.inline)

@@ -12,7 +12,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationView {
-            Form {
+            ThemedForm {
                 Section(T("帳本與記帳")) {
                     NavigationLink { LedgersView() } label: { FALabel(T("帳本管理"), "fa-book") }
                     NavigationLink { CategoriesView() } label: { FALabel(T("分類管理"), "fa-tags") }
@@ -67,7 +67,7 @@ struct SettingsView: View {
                         FALabel(T("版本資訊"), "fa-circle-info")
                         Spacer()
                         Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                            .foregroundColor(.secondary)
+                            .themeColor(\.muted)
                     }
                 } header: {
                     Text(T("會員與關於"))

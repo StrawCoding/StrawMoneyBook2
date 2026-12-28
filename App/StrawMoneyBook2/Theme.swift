@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// SMB `theme.service.js` colour schemes (same ids, names and hex values).
 struct Theme: Identifiable, Equatable {
@@ -11,11 +12,11 @@ struct Theme: Identifiable, Equatable {
     var primary: Color
     let secondary: Color
     var text: Color
-    let muted: Color
-    let danger: Color
-    let ok: Color
-    let button: Color
-    let input: Color
+    var muted: Color
+    var danger: Color
+    var ok: Color
+    var button: Color
+    var input: Color
 
     private init(_ id: String, _ name: String, dark: Bool, _ bg: UInt32, _ card: UInt32, _ primary: UInt32,
                  _ secondary: UInt32, _ text: UInt32, _ muted: UInt32, _ danger: UInt32, _ ok: UInt32,
@@ -59,13 +60,28 @@ struct Theme: Identifiable, Equatable {
             theme.bg = Color(hex: value)
             let red = Double((value >> 16) & 0xff), green = Double((value >> 8) & 0xff), blue = Double(value & 0xff)
             theme.dark = 0.299 * red + 0.587 * green + 0.114 * blue < 128
+            // A background of the other darkness needs that darkness's colours for what was not set.
+            if theme.dark != named(id).dark {
+                let other = theme.dark ? all[0] : named("modern-mint")
+                if custom.card == nil { theme.card = other.card }
+                if custom.text == nil { theme.text = other.text }
+                (theme.muted, theme.danger, theme.ok) = (other.muted, other.danger, other.ok)
+                (theme.button, theme.input) = (other.button, other.input)
+            }
         }
         if let value = custom.radius { theme.radius = value }
         return theme
     }
 
     /// Text colour on top of `primary`.
-    var onPrimary: Color { dark ? bg : .white }
+    var onPrimary: Color {
+        var (red, green, blue, alpha): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        UIColor(primary).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        func linear(_ c: CGFloat) -> CGFloat { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        // Whichever of dark and white reads better on this colour.
+        let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        return luminance > 0.2 ? (dark ? bg : Color(hex: 0x111827)) : .white
+    }
 }
 
 extension Color {
@@ -135,5 +151,62 @@ struct ThemeModifier: ViewModifier {
         case 4: themed.dynamicTypeSize(.xxxLarge)
         default: themed
         }
+    }
+}
+
+private struct ThemeColor: ViewModifier {
+    let color: KeyPath<Theme, Color>
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View { content.foregroundColor(theme[keyPath: color]) }
+}
+
+private struct ThemedPage: ViewModifier {
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundColor(theme.text)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(theme.bg.ignoresSafeArea())
+    }
+}
+
+/// The theme's background behind a Form or List, in place of the system's grey.
+private struct ThemedScroll: ViewModifier {
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.scrollContentBackground(.hidden).background(theme.bg.ignoresSafeArea())
+        } else {
+            content.background(theme.bg.ignoresSafeArea())
+        }
+    }
+}
+
+extension View {
+    /// A colour of the current theme, for views that do not otherwise read it.
+    func themeColor(_ color: KeyPath<Theme, Color>) -> some View { modifier(ThemeColor(color: color)) }
+    func themedPage() -> some View { modifier(ThemedPage()) }
+}
+
+/// `Form` with the theme's background and card colour.
+struct ThemedForm<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Form { Group { content }.listRowBackground(theme.card) }.modifier(ThemedScroll())
+    }
+}
+
+/// `List` with the theme's background and card colour.
+struct ThemedList<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        List { Group { content }.listRowBackground(theme.card) }.modifier(ThemedScroll())
     }
 }

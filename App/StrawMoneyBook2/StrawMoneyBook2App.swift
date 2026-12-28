@@ -11,6 +11,8 @@ struct StrawMoneyBook2App: App {
 
     init() {
         AppLog.shared.start()
+        // Before iOS 16 this is the only way to show the theme behind a Form or List.
+        if #unavailable(iOS 16.0) { UITableView.appearance().backgroundColor = .clear }
         let defaults = UserDefaults.standard
         guard let address = defaults.string(forKey: "remote.address"), !address.isEmpty else { return }
         let kind = defaults.string(forKey: "remote.kind") == "SFTP" ? "sftp" : "webdav"
@@ -39,6 +41,7 @@ struct StrawMoneyBook2App: App {
                         Image(systemName: "lock.fill").font(.largeTitle)
                         Button(T("解鎖")) { lock.unlock() }
                     }
+                    .themedPage()
                     .onAppear { if scenePhase == .active { lock.unlock() } }
                 } else if store.needsSetup {
                     // Set up front: restoring a backup leaves this screen without a callback.
@@ -148,9 +151,10 @@ private struct LoadFailureView: View {
             Text(T("無法開啟帳本")).font(.title2.bold())
             Text(message)
             Text(T("原始帳本檔沒有被修改。請先不要刪除 App，更新版本後再試一次。"))
-                .foregroundStyle(.secondary)
+                .themeColor(\.muted)
         }
         .multilineTextAlignment(.center)
         .padding()
+        .themedPage()
     }
 }
