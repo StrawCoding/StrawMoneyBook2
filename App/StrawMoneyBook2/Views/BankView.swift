@@ -405,6 +405,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var cardRange = 0
     private var cardSubmitted = false
     private var cardTries = 0
+    /// Times the statement page was asked for, for the period being read.
+    private var cardOpens = 0
     private var cardRows: [BankRow] = []
     private var cardDone = false
     /// Where the card's purchases go, and the first day wanted.
@@ -465,7 +467,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
         let step = await run(Self.stepScript + "(" + jsLiteral([
             "submit": next != nil, "account": next?.id ?? "",
-            "start": range?.start ?? [], "end": range?.end ?? [], "click": syncing && clicks < 8,
+            "start": range?.start ?? [], "end": range?.end ?? [], "click": syncing && !finished && clicks < 8,
         ]) + ")") as? [String: Any] ?? [:]
         switch step["state"] as? String {
         case "login":
@@ -612,7 +614,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     private func resetCards() {
-        (cardRange, cardSubmitted, cardTries, cardRows, cardDone, cardAccount) = (0, false, 0, [], false, nil)
+        (cardRange, cardSubmitted, cardTries, cardOpens, cardRows, cardDone, cardAccount) = (0, false, 0, 0, [], false, nil)
     }
 
     /// One step per call: open the statement page, then ask for the unposted lines and three periods.
@@ -623,23 +625,30 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         if cardSubmitted {
             _ = await run("window.__smbFresh = true")
             let tables = await run(Self.tables) as? [[[String]]] ?? []
-            if BankRow.hasCardStatement(tables: tables) {
+            var answered = BankRow.hasCardStatement(tables: tables)
+            // A period without purchases may come back as a plain "no data" page.
+            if !answered, cardTries > 2 { answered = await run(Self.nothingFound) as? Bool ?? false }
+            if answered {
                 cardRows += BankRow.huaNan(tables: tables).filter { $0.summary.hasPrefix("刷卡") }
-                (cardSubmitted, cardTries) = (false, 0)
+                (cardSubmitted, cardTries, cardOpens) = (false, 0, 0)
                 cardRange += 1
                 if cardRange > 3 { finishCards(complete: true) }
                 return
             }
         } else {
-            switch await run(Self.cardScript + "(\(cardRange))") as? String {
+            // Opened once; once more only if nothing has shown up after a while.
+            let open = cardOpens == 0 || (cardOpens == 1 && cardTries > 10)
+            switch await run(Self.cardScript + "(\(cardRange), \(open))") as? String {
             case "submitted": (cardSubmitted, cardTries) = (true, 0)
+            case "opened": cardOpens += 1
             case "login": finishCards(complete: false)
             default: break
             }
         }
         if cardTries > 20 {
             let tables = await run(Self.tables) as? [[[String]]] ?? []
-            AppLog.shared.write("華南刷卡紀錄讀取失敗（期別 \(cardRange)），表格結構：\(BankRow.layout(tables: tables))")
+            let page = await run(Self.cardShape) as? String ?? ""
+            AppLog.shared.write("華南刷卡紀錄讀取失敗（期別 \(cardRange)，已送出 \(cardSubmitted)），頁面：\(page)，表格結構：\(BankRow.layout(tables: tables))")
             finishCards(complete: false)
         }
     }
@@ -714,33 +723,56 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     })
     """
 
-    /// Opens 帳單明細查詢 in the bank's main frame, then asks for one period of the debit card statement.
+    /// Asks for one period of the debit card statement. When the page is not there yet and `open` is
+    /// set, goes to it; a page already showing is never loaded again.
     private static let cardScript = """
-    (function(range){
+    (function(range, open){
       var docs = [];
       (function visit(win) { try { docs.push([win.document, win]); for (var i = 0; i < win.frames.length; i++) visit(win.frames[i]); } catch (e) {} })(window);
       if (docs.some(function(d){ return d[0].querySelector('#USERIDTEXT, input[name="USERIDTEXT"]'); })) return 'login';
       for (var i = 0; i < docs.length; i++) {
         var doc = docs[i][0], win = docs[i][1];
-        if (!doc.querySelector('input[name="trx"][value="com.lb.wibc.trx.CrdDetailInq"]')) continue;
         var type = doc.querySelector('select[name="TYPE"]'), period = doc.querySelector('select[name="RANGE"]');
-        if (!type || !period || typeof win.submitForm !== 'function') continue;
+        if (!type || !period || !type.querySelector('option[value="002"]')) continue;
         type.value = '002'; type.dispatchEvent(new Event('change', {bubbles: true}));
         period.value = String(range); period.dispatchEvent(new Event('change', {bubbles: true}));
-        docs.forEach(function(d){ d[0].querySelectorAll('table').forEach(function(t){ t.setAttribute('data-smb-old', '1'); }); });
-        win.submitForm();
+        docs.forEach(function(d){ d[0].querySelectorAll('table, body').forEach(function(t){ t.setAttribute('data-smb-old', '1'); }); });
+        var link = doc.querySelector('a[href*="submitForm"], a[onclick*="submitForm"]');
+        try {
+          if (typeof win.submitForm === 'function') win.submitForm();
+          else if (link) link.click();
+          else period.form.submit();
+        } catch (e) {
+          if (!link) return 'broken';
+          link.click();
+        }
         return 'submitted';
       }
-      var url = '/netbank/servlet/TrxDispatcher?trx=com.lb.wibc.trx.CrdDetailInq&state=prompt';
-      if (window.__smbCard && Date.now() - window.__smbCard < 8000) return 'opening';
-      window.__smbCard = Date.now();
-      var link = null;
-      docs.forEach(function(d){ link = link || d[0].querySelector('a[href*="CrdDetailInq"]'); });
-      if (link) link.click();
-      else if (window.frames['main']) window.frames['main'].location.href = url;
+      if (docs.some(function(d){ return String(d[1].location.href).indexOf('CrdDetailInq') >= 0; })) return 'present';
+      if (!open) return 'waiting';
+      var menu = null;
+      docs.forEach(function(d){ menu = menu || d[0].querySelector('a[href*="CrdDetailInq"]'); });
+      if (menu) menu.click();
+      else if (window.frames['main']) window.frames['main'].location.href = '/netbank/servlet/TrxDispatcher?trx=com.lb.wibc.trx.CrdDetailInq&state=prompt';
       else return 'waiting';
-      return 'opening';
+      return 'opened';
     })
+    """
+
+    /// What the frames hold, by names only, for a bug report.
+    private static let cardShape = """
+    (function(){
+      var out = [];
+      (function visit(win, name) {
+        try {
+          var doc = win.document;
+          var selects = Array.from(doc.querySelectorAll('select')).map(function(e){ return e.name; }).join(',');
+          out.push(name + ' ' + win.location.pathname + ' select=' + selects + ' submitForm=' + typeof win.submitForm);
+          for (var i = 0; i < win.frames.length; i++) visit(win.frames[i], name + '.' + (win.frames[i].name || i));
+        } catch (e) { out.push(name + ' (other site)'); }
+      })(window, 'top');
+      return out.join(' | ');
+    })();
     """
 
     /// Ported from SMB `HuaNanBankAutomation`: find the inquiry form, or click towards it.
