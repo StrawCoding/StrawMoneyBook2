@@ -153,8 +153,8 @@ extension LedgerBook {
         var subs = subscriptions ?? []
         for i in subs.indices {
             let sub = subs[i]
-            // SMB charges only on the due day itself; missed days are not back-filled.
-            for date in sub.rule.due(through: today, limit: .max) where date == today {
+            // Days the app was not opened on are recorded on the next run, each under its own date.
+            for date in sub.rule.due(through: today) {
                 let id = "sub-\(sub.id)-\(date)"
                 if !transactions.contains(where: { $0.id == id }) {
                     // A missing account or category stops this subscription; it is retried next time.

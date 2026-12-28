@@ -609,7 +609,7 @@ AI 記帳每日次數|AI entries per day|AI 記帳の1日回数
 下次扣款 {0}|Next charge {0}|次回の引き落とし {0}
 新增訂閱|New subscription|サブスクを追加
 備註（選填）|Note (optional)|メモ（任意）
-只記扣款日當天打開 App 時到期的那一期，過去的期數不回補。|Only the charge due today is recorded; earlier periods are not back-filled.|今日が引き落とし日の分だけ記帳し、過去分はさかのぼりません。
+開始日期若在過去，儲存後會補記到今天為止的每一期。|A start date in the past records every period up to today.|開始日が過去の場合、今日までの各回分をまとめて記帳します。
 刪除訂閱|Delete subscription|サブスクを削除
 編輯訂閱|Edit subscription|サブスクを編集
 請選擇帳戶與分類|Choose an account and a category|口座とカテゴリを選んでください

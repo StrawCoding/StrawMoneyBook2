@@ -66,7 +66,7 @@ struct SubscriptionForm: View {
                 }
                 ScheduleSection(draft: $draft)
                 if subscription == nil {
-                    Text(T("只記扣款日當天打開 App 時到期的那一期，過去的期數不回補。")).font(.footnote).themeColor(\.muted)
+                    Text(T("開始日期若在過去，儲存後會補記到今天為止的每一期。")).font(.footnote).themeColor(\.muted)
                 }
                 if let subscription {
                     ConfirmButton(T("刪除訂閱")) {
