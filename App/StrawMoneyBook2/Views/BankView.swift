@@ -20,6 +20,7 @@ struct SyncHubView: View {
             }
             Section(T("銀行")) {
                 NavigationLink { BankView() } label: { FALabel(T("華南銀行"), "fa-building-columns") }
+                CustomBankRows()
             }
             Section(T("發票")) {
                 NavigationLink { EInvoiceView() } label: { FALabel(T("電子發票"), "fa-receipt") }
@@ -231,6 +232,7 @@ struct BankImportForm: View {
                                           choices: suggested.merging(edited) { $1 }, skip: skipped)
             })
             if result == nil, let bank = preview.bankAccount { BankPortal.synced(bank) }
+            if result == nil, let key = preview.remember { UserDefaults.standard.set(accountId, forKey: key) }
             if result == nil, let card = preview.card {
                 UserDefaults.standard.set(accountId, forKey: card.accountKey)
                 UserDefaults.standard.set(topUpFrom, forKey: card.topUpKey)
@@ -384,6 +386,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let bankAccount: String?
         let accountId: String
         var card: TransitCard? = nil
+        /// Where to keep the account chosen for this source.
+        var remember: String? = nil
     }
 
     weak var store: BookStore?

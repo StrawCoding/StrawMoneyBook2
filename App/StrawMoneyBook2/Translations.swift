@@ -1078,6 +1078,20 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 沒有查到可匯入的紀錄|Nothing to import was found|取り込める履歴はありません
 官網約三天前的交易才查得到。|The site shows purchases about three days late.|利用は約3日後に表示されます。
 {0}：需要您開啟查詢|{0}: open it to query|{0}：開いて照会してください
+新增銀行|Add a bank|銀行を追加
+銀行名稱|Bank name|銀行名
+網路銀行登入網址|Online banking sign-in address|ネットバンキングのログインURL
+請輸入銀行名稱|Enter the bank name|銀行名を入力してください
+請輸入以 https:// 開頭的網路銀行網址|Enter an online banking address starting with https://|https:// で始まるURLを入力してください
+請確認是銀行的官方網址。帳密只會填入這個網域的頁面。|Check that this is the bank's official address. Your login is only filled into pages of this domain.|銀行の公式URLか確認してください。ログイン情報はこのドメインのページにのみ入力します。
+回報給開發者|Report to the developer|開発者に報告
+忘記查詢步驟|Forget the saved steps|保存した手順を削除
+回報內容|Report|報告内容
+請登入。走到交易明細頁一次，下次就會自動前往。|Sign in. Go to the transaction page once and the app will go there next time.|ログインしてください。一度明細ページまで進むと、次回から自動で移動します。
+找到明細，可以匯入。|Transactions found; ready to import.|明細が見つかりました。取り込めます。
+帳密已填好，請檢查後完成驗證並登入。|Login filled in. Check it, complete any verification and sign in.|ログイン情報を入力しました。確認してログインしてください。
+自動前往明細頁…|Going to the transaction page…|明細ページへ移動中…
+找不到上次的按鈕，請手動前往明細頁。|The saved button is not there; go to the transaction page by hand.|保存したボタンがありません。手動で移動してください。
 華南銀行|Hua Nan Bank|華南銀行
 第一銀行|First Bank|第一銀行
 尚未支援|Not yet supported|未対応
