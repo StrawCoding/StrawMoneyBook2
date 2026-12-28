@@ -43,8 +43,9 @@ final class CloudSync: ObservableObject {
 
     func setEnabled(_ on: Bool, ledgerId: String) async {
         var entry = entries[ledgerId] ?? Entry(enabled: on, owner: CKCurrentUserDefaultName, shared: false)
+        // `base` stays while off, so that what changed meanwhile still merges instead of being lost.
         entry.enabled = on
-        if !on { entry.base = [:] }
+        if !on { generation += 1 }
         entries[ledgerId] = entry
         persist()
         if on { await sync() }
@@ -52,8 +53,12 @@ final class CloudSync: ObservableObject {
 
     /// Used before a restore: an older book must not be pushed over newer cloud data as deletions.
     func disableAll() {
+        generation += 1
         for id in entries.keys { stop(id) }
     }
+
+    /// Counts restores, erases and switching off: a sync started before one must not write after it.
+    private var generation = 0
 
     private func zoneID(_ ledgerId: String, _ entry: Entry) -> CKRecordZone.ID {
         CKRecordZone.ID(zoneName: Self.zonePrefix + ledgerId, ownerName: entry.owner)
@@ -70,7 +75,6 @@ final class CloudSync: ObservableObject {
         // An empty book must never be read as "every ledger was deleted".
         guard let store, store.membership.isMember, store.loadFailure == nil, !store.needsSetup else { return }
         guard discover || anyEnabled else { return }
-        UserDefaults.standard.set(false, forKey: "cloud.pendingDiscover")
         if busy { again = true; return }
         busy = true
         message = nil
@@ -82,7 +86,10 @@ final class CloudSync: ObservableObject {
                     message = T("請先在系統設定登入 iCloud")
                     return
                 }
-                if discover { try await findLedgers() }
+                if discover {
+                    try await findLedgers()
+                    UserDefaults.standard.set(false, forKey: "cloud.pendingDiscover")
+                }
                 for id in entries.keys.sorted() where entries[id]?.enabled == true { try await sync(ledgerId: id) }
                 message = T("同步完成")
             } catch {
@@ -107,6 +114,7 @@ final class CloudSync: ObservableObject {
         guard let store, var entry = entries[ledgerId] else { return }
         let database = database(entry)
         let zone = zoneID(ledgerId, entry)
+        let started = generation
 
         // The ledger was deleted here: remove the cloud copy (owner) or leave the share (participant).
         if !entry.base.isEmpty && !store.book.ledgers.contains(where: { $0.id == ledgerId }) {
@@ -132,7 +140,9 @@ final class CloudSync: ObservableObject {
             return
         }
 
-        let merged = LedgerSync.merge(base: entry.base, local: store.book.syncItems(ledgerId: ledgerId), remote: remote)
+        guard started == generation else { return }
+        let local = LedgerSync.keepingUnknown(store.book.syncItems(ledgerId: ledgerId), base: entry.base)
+        let merged = LedgerSync.merge(base: entry.base, local: local, remote: remote)
         guard store.applySync(merged, ledgerId: ledgerId) else { throw RemoteError(store.takeError()) }
 
         let save = merged.filter { remote[$0.key] != $0.value }.map { key, value -> CKRecord in
@@ -143,6 +153,7 @@ final class CloudSync: ObservableObject {
         let delete = remote.keys.filter { merged[$0] == nil }.map { CKRecord.ID(recordName: $0, zoneID: zone) }
         try await push(save, delete, to: database)
 
+        guard started == generation else { return }
         entry.base = merged
         entries[ledgerId] = entry
         persist()

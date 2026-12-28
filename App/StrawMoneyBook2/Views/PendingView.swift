@@ -38,6 +38,7 @@ struct PendingView: View {
     @EnvironmentObject private var store: BookStore
     @ObservedObject private var inbox = PendingInbox.shared
     @State private var picked: Set<String> = []
+    @State private var maybe: Set<String> = []
     @State private var seen: Set<String> = []
     @State private var edited: [String: ImportChoice] = [:]
     @State private var suggested: [String: ImportChoice] = [:]
@@ -116,7 +117,9 @@ struct PendingView: View {
                 HStack {
                     SelectMark(on: picked.contains(id))
                     EntryRow(icon: store.icon(ofCategory: (edited[id] ?? suggested[id])?.categoryId ?? ""),
-                             title: title, detail: day, amount: amount, tone: income ? \.ok : \.danger)
+                             title: title, detail: day,
+                             notes: maybe.contains(id) ? [T("可能已記過")] : [], noteTone: \.danger,
+                             amount: amount, tone: income ? \.ok : \.danger)
                 }
             }
             if picked.contains(id) {
@@ -127,7 +130,7 @@ struct PendingView: View {
                     get: { edited[id] ?? suggested[id] ?? ImportChoice(categoryId: "", reimbursable: false) },
                     set: { edited[id] = $0 }))
             }
-            Button(T("捨棄"), role: .destructive, action: discard)
+            ConfirmButton(T("捨棄"), action: discard)
         }
     }
 
@@ -148,7 +151,15 @@ struct PendingView: View {
         }
         suggested = guesses
         let ids = Set(items.bank.map(\.id) + items.invoices.map(\.number))
-        picked = picked.intersection(ids).union(ids.subtracting(seen))
+        // What the other source seems to have booked starts unpicked.
+        let doubtful = Set(items.bank.filter {
+            $0.row.amountMinor < 0 && store.book.mayBeBooked(amountMinor: $0.row.amountMinor, dayKey: $0.row.dayKey,
+                                                              prefix: "einvoice-")
+        }.map(\.id) + items.invoices.filter {
+            store.book.mayBeBooked(amountMinor: MinorAmount($0.amount) * 100, dayKey: $0.dayKey, prefix: "bank-")
+        }.map(\.number))
+        maybe = doubtful
+        picked = picked.intersection(ids).union(ids.subtracting(seen).subtracting(doubtful))
         seen = ids
     }
 

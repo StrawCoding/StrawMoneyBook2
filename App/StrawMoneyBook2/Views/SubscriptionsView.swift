@@ -20,6 +20,7 @@ struct SubscriptionsView: View {
                                  detail: sub.rule.paused ? T("已暫停")
                                     : T("下次扣款 \(sub.rule.next(after: store.today)?.description ?? "-")"),
                                  notes: sub.accountId.isEmpty || sub.categoryId.isEmpty ? [T("缺少帳戶或分類，請點開補上")] : [],
+                                 noteTone: \.danger,
                                  amount: MoneyFormat.text(sub.amountMinor))
                     }
                 }
@@ -65,10 +66,10 @@ struct SubscriptionForm: View {
                 }
                 ScheduleSection(draft: $draft)
                 if subscription == nil {
-                    Text(T("開始日期若在過去，儲存後會補記到今天為止的每一期。")).font(.footnote).themeColor(\.muted)
+                    Text(T("只記扣款日當天打開 App 時到期的那一期，過去的期數不回補。")).font(.footnote).themeColor(\.muted)
                 }
                 if let subscription {
-                    Button(T("刪除訂閱"), role: .destructive) {
+                    ConfirmButton(T("刪除訂閱")) {
                         if store.deleteSubscription(id: subscription.id) { dismiss() }
                     }
                 }

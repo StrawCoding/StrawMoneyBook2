@@ -46,6 +46,8 @@ struct PortalCover: View {
                 StartDateRow(start: $start, earliest: earliest)
                 if finished {
                     Image(systemName: "checkmark.circle.fill").font(.largeTitle).themeColor(\.ok)
+                    let waiting = PendingInbox.shared.items.count
+                    if waiting > 0 { NavigationLink(T("確認待匯入（\(waiting)）")) { PendingView() } }
                     NavigationLink(T("匯入紀錄")) { ImportLogView() }
                 } else {
                     ProgressView()

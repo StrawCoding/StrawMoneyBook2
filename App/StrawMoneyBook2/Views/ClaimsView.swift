@@ -39,7 +39,7 @@ struct ReimbursementView: View {
                 .onChange(of: done) { _ in picked = [] }
                 Section(T("合計 \(MoneyFormat.text(total))")) {
                     if items.isEmpty {
-                        Text(done ? T("沒有已報銷的支出") : T("記帳時在附加資訊開啟「可報銷」，就會出現在這裡"))
+                        Text(done ? T("沒有已報銷的支出") : T("記帳時在附加資訊開啟「報銷」，就會出現在這裡"))
                             .font(.footnote).themeColor(\.muted)
                     }
                     ForEach(items) { tx in row(tx) }

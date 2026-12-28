@@ -83,6 +83,9 @@ extension LedgerBook {
                                         batch: String = LedgerBook.batchStamp(),
                                         learn: Bool = true,
                                         choices: [String: ImportChoice] = [:]) throws -> (imported: Int, skipped: Int) {
+        if accounts.contains(where: { $0.id == accountId && ($0.archived == true || $0.deleted == true) }) {
+            throw StrawCoreError("帳戶已封存或刪除，請重新對應帳戶")
+        }
         var copy = self
         var imported = 0, skipped = 0
         let guessed = invoiceChoices(invoices, ledgerId: ledgerId, accountId: accountId, fallback: categoryId,
@@ -106,6 +109,21 @@ extension LedgerBook {
     }
 
     public func hasInvoice(_ number: String) -> Bool {
-        (importedInvoices ?? []).contains(number) || transactions.contains { $0.id == "einvoice-\(number)" }
+        let id = "einvoice-\(number)"
+        // The log is synced between devices; `importedInvoices` is not.
+        return (importedInvoices ?? []).contains(number) || transactions.contains { $0.id == id }
+            || (importLog ?? []).contains { $0.id == id }
+    }
+}
+
+extension LedgerBook {
+    /// Whether the other source (`prefix` "bank-" or "einvoice-") already booked a payment of this
+    /// size around that day. Only a hint: two equal purchases are ordinary.
+    public func mayBeBooked(amountMinor: MinorAmount, dayKey: String, prefix: String) -> Bool {
+        guard let day = CivilDate(dayKey: dayKey)?.dayNumber else { return false }
+        return transactions.contains { tx in
+            tx.kind == .expense && tx.id.hasPrefix(prefix) && abs(tx.amountMinor) == abs(amountMinor)
+                && CivilDate(dayKey: tx.dayKey).map { abs($0.dayNumber - day) <= 3 } == true
+        }
     }
 }

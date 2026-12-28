@@ -11,6 +11,7 @@ struct IconBadge: View {
             .foregroundColor(theme.primary)
             .frame(width: size, height: size)
             .background(Circle().fill(theme.primary.opacity(0.14)))
+            .accessibilityHidden(true)
     }
 }
 
@@ -53,6 +54,7 @@ struct EntryRow: View {
     var detail = ""
     /// Further lines under the detail.
     var notes: [String] = []
+    var noteTone: KeyPath<Theme, Color> = \.muted
     let amount: String
     var tone: KeyPath<Theme, Color> = \.text
     /// Under the amount.
@@ -65,14 +67,34 @@ struct EntryRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).foregroundColor(theme.text)
                 if !detail.isEmpty { Text(detail).font(.caption).foregroundColor(theme.muted).lineLimit(1) }
-                ForEach(notes, id: \.self) { Text($0).font(.caption).foregroundColor(theme.muted) }
+                ForEach(notes, id: \.self) { Text($0).font(.caption).foregroundColor(theme[keyPath: noteTone]) }
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 Text(amount).foregroundColor(theme[keyPath: tone]).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.7)
                 if let caption { Text(caption).font(.caption).foregroundColor(theme.muted).lineLimit(1) }
             }
+            .layoutPriority(1)
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// A destructive button that asks before it acts.
+struct ConfirmButton: View {
+    let title: String
+    let action: () -> Void
+    @State private var asking = false
+
+    init(_ title: String, action: @escaping () -> Void) {
+        (self.title, self.action) = (title, action)
+    }
+
+    var body: some View {
+        Button(title, role: .destructive) { asking = true }
+            .confirmationDialog(T("確定嗎？"), isPresented: $asking, titleVisibility: .visible) {
+                Button(title, role: .destructive, action: action)
+            }
     }
 }

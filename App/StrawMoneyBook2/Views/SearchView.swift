@@ -136,7 +136,7 @@ struct BatchEditForm: View {
             return nil
         }) {
             choice(T("可報銷"), $reimbursable)
-            choice(T("計入預算"), $inBudget)
+            choice(T("紀錄預算"), $inBudget)
             choice(T("紀錄收支"), $inAnalysis)
             Picker(T("備註"), selection: $noteMode) {
                 Text(T("不變")).tag(0)

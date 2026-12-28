@@ -396,11 +396,20 @@ public struct LedgerBook: Codable, Equatable {
         extras: TransactionExtras = TransactionExtras(),
         allowNoCategory: Bool = false
     ) throws -> Transaction {
-        let tx = try makeTransaction(
+        var tx = try makeTransaction(
             id: id, ledgerId: ledgerId, kind: kind, accountId: accountId, peerAccountId: peerAccountId,
             categoryId: categoryId, amountMajor: amountMajor, dayKey: dayKey, extras: extras,
             allowNoCategory: allowNoCategory)
         try requireUnmanaged(id)
+        if let old = transactions.first(where: { $0.id == id }) {
+            // Fields the form does not carry.
+            tx.refundOf = old.refundOf
+            if old.kind == tx.kind && old.peerAccountId == tx.peerAccountId { tx.statementClose = old.statementClose }
+            if let refunded = refund(of: id),
+               tx.kind != old.kind || abs(tx.amountMinor) < abs(refunded.amountMinor) {
+                throw StrawCoreError("這筆交易已有退款，金額不可小於退款金額，也不能改類型")
+            }
+        }
         if let index = transactions.firstIndex(where: { $0.id == id }) {
             guard transactions[index].ledgerId == ledgerId else { throw LedgerBookError.wrongLedger("交易") }
             transactions[index] = tx
@@ -487,8 +496,9 @@ public struct LedgerBook: Codable, Equatable {
         guard let index = transactions.firstIndex(where: { $0.id == id }) else {
             throw LedgerBookError.notFound("交易")
         }
-        transactions.remove(at: index)
+        let removed = transactions.remove(at: index)
         transactions.removeAll { $0.refundSourceId == id }
+        rememberRemovedImport(removed)
     }
 
     // MARK: - Queries

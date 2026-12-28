@@ -155,9 +155,9 @@ struct HoldingDetailView: View {
                 Spacer()
                 if trade.status != .cancelled {
                     Button(T("編輯")) { correcting = trade }
-                    Button(T("取消交割")) { store.run { try $0.cancelTrade(holdingId: holding.id, tradeId: trade.id) } }
+                    ConfirmButton(T("取消交割")) { store.run { try $0.cancelTrade(holdingId: holding.id, tradeId: trade.id) } }
                 }
-                Button(T("刪除"), role: .destructive) {
+                ConfirmButton(T("刪除")) {
                     store.run { try $0.deleteTrade(holdingId: holding.id, tradeId: trade.id) }
                 }
             }

@@ -32,7 +32,7 @@ struct CloudSyncView: View {
                                     Button(T("關閉同步")) { Task { await cloud.setEnabled(false, ledgerId: ledger.id) } }
                                 }
                                 if cloud.entries[ledger.id]?.shared != true {
-                                    Button(T("停止分享"), role: .destructive) {
+                                    ConfirmButton(T("停止分享")) {
                                         Task { await cloud.stopSharing(ledgerId: ledger.id) }
                                     }
                                 }

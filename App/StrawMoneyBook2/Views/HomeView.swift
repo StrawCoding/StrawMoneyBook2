@@ -129,7 +129,7 @@ struct HomeView: View {
                     flowChip(.expense, T("支出"), summary.expenseMinor, theme.danger)
                 }
                 HStack {
-                    Text(T("資產")).foregroundColor(theme.muted)
+                    Text(T("結餘")).foregroundColor(theme.muted)
                     Spacer()
                     Text(MoneyFormat.text(summary.netMinor)).foregroundColor(theme.text).monospacedDigit()
                 }

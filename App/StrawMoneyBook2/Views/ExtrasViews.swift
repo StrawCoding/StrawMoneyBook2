@@ -322,7 +322,7 @@ struct PoolForm: View {
                 }
             }
             if let pool {
-                Button(T("刪除額度池"), role: .destructive) {
+                ConfirmButton(T("刪除額度池")) {
                     if store.deleteBudgetPool(id: pool.id) { dismiss() }
                 }
             }

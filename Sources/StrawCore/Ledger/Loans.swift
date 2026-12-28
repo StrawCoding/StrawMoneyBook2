@@ -203,6 +203,8 @@ extension LedgerBook {
         loan.dueDay = dueDay
         try postOpening(loan)
         loans![i] = loan
+        // Earlier repayments may now count as principal rather than interest.
+        try resplitLoan(at: i)
     }
 
     public mutating func setLoanClosed(id: String, closed: Bool) throws {

@@ -373,7 +373,7 @@ struct BudgetForm: View {
                     }
                 }
                 if let item {
-                    Button(T("刪除預算"), role: .destructive) {
+                    ConfirmButton(T("刪除預算")) {
                         if store.deleteBudgetItem(id: item.id) { dismiss() }
                     }
                 }

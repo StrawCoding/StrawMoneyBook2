@@ -23,11 +23,15 @@ extension LedgerBook {
     }
 
     public func claimableMinor(_ tx: Transaction) -> MinorAmount {
-        if let target = reimbursement(tx.id)?.targetMinor { return target }
+        // Money already refunded by the shop is not owed to the user any more.
+        let back = transactions.first { $0.refundSourceId == tx.id }.map { abs($0.baseMinor) } ?? 0
+        if let target = reimbursement(tx.id)?.targetMinor {
+            return back == 0 ? target : min(target, max(0, abs(tx.baseMinor) - back))
+        }
         guard tx.baseMinor != .min else { return .max }
         // SMB `reimbursementOriginalMinor`: add-on fees in the note are not claimed back.
         let addon = Int64((Double(AddonNote.deltaMinor(tx.note)) * (tx.rate ?? 1)).rounded())
-        return max(0, abs(tx.baseMinor) - addon)
+        return max(0, abs(tx.baseMinor) - addon - back)
     }
 
     /// Expenses that money received on a claim sheet has already reached, oldest item first.

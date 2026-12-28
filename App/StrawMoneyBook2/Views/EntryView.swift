@@ -28,6 +28,11 @@ struct EntryView: View {
 
     private let keys = [["7", "8", "9", "÷"], ["4", "5", "6", "×"], ["1", "2", "3", "-"], ["C", "0", ".", "+"]]
 
+    private var locked: Bool {
+        guard let editing, !editing.id.hasPrefix("refund-") else { return false }
+        return store.book.isManaged(editing.id)
+    }
+
     var body: some View {
         NavigationView {
             ZStack {
@@ -55,8 +60,10 @@ struct EntryView: View {
                             }
                         }
                     }
-                    keypad
-                    actions
+                    if !locked {
+                        keypad
+                        actions
+                    }
                 }
                 .padding(12)
             }

@@ -150,8 +150,14 @@ extension LedgerBook {
                     let value = abs(change)
                     if accounts.first(where: { $0.id == from })?.accountKind != .credit,
                        (balance(accountId: from) ?? 0) < value { break }
-                    let id = "bsave-\(rule.id)-\(entry.key)" + (rule.done.contains(entry.key) ? "-\(before)-\(entry.amount)" : "")
-                    if !transactions.contains(where: { $0.id == id }) {
+                    let prefix = "bsave-\(rule.id)-\(entry.key)"
+                    var id = prefix + (rule.done.contains(entry.key) ? "-\(before)-\(entry.amount)" : "")
+                    // The same correction can come round again. Only the latest transfer being this one
+                    // means it is already made.
+                    let made = transactions.filter { $0.id == prefix || $0.id.hasPrefix(prefix + "-") }
+                    let latest = made.last.map { $0.id == id || $0.id.hasPrefix(id + "#") } ?? false
+                    if !latest && made.contains(where: { $0.id == id }) { id += "#\(made.count)" }
+                    if !latest {
                         guard (try? saveTransaction(
                             id: id, ledgerId: rule.ledgerId, kind: .transfer, accountId: from,
                             peerAccountId: to, amountMajor: Double(value) / 100, dayKey: entry.day.description,

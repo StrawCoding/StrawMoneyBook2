@@ -238,7 +238,7 @@ App 開啟時執行。每次備份存成一個檔案，超過保留份數時刪�
 封存分類|Archive category|カテゴリをアーカイブ
 分類詳情|Category details|カテゴリの詳細
 待請款支出|Expenses to claim|未請求の支出
-記帳時在附加資訊開啟「可報銷」，就會出現在這裡|Turn on Reimbursable in an entry's details and it appears here|記帳の詳細で「精算対象」をオンにするとここに表示されます
+記帳時在附加資訊開啟「報銷」，就會出現在這裡|Turn on Reimbursable in an entry's details and it appears here|記帳の詳細で「精算対象」をオンにするとここに表示されます
 手動明細|Manual lines|手入力の明細
 項目|Item|項目
 加入|Add|追加
@@ -381,6 +381,13 @@ AI 記帳|AI bookkeeping|AI 記帳
 自動存錢已暫停|Auto-save paused|自動積立は停止中
 下次自動存 {0}|Next auto-save {0}|次回の自動積立 {0}
 確認|Confirm|確認
+撤回並刪除已存帳密|Withdraw and delete the saved login|同意を撤回して保存した認証情報を削除
+期初欠款（之後的交易另外累加）|Opening debt (later entries are added on top)|期首の負債（以後の取引は別途加算）
+這筆交易已有退款，金額不可小於退款金額，也不能改類型|This entry has a refund: it cannot go below the refunded amount or change type|返金があるため、返金額未満や種類の変更はできません
+帳戶已封存或刪除，請重新對應帳戶|The account is archived or deleted; map the bank account again|口座がアーカイブ済みか削除済みです。対応付けし直してください
+可能已記過|May already be recorded|記帳済みの可能性あり
+確定嗎？|Are you sure?|よろしいですか？
+確認待匯入（{0}）|Review pending ({0})|取込待ちを確認（{0}）
 目標金額（選填）|Goal amount (optional)|目標金額（任意）
 自動存錢|Auto-save|自動積立
 每次金額|Amount each time|1回の金額
@@ -448,7 +455,7 @@ AI 記帳每日次數|AI entries per day|AI 記帳の1日回数
 每天 5 次|5 a day|1日5回
 帳戶數|Accounts|口座数
 最多 3 個|Up to 3|3つまで
-存錢罐數|Savings jars|貯金箱の数
+存錢筒數|Savings jars|貯金箱の数
 借貸筆數|Loans|貸借の件数
 最多 5 筆|Up to 5|5件まで
 報銷筆數|Reimbursable entries|立替の件数
@@ -602,7 +609,7 @@ AI 記帳每日次數|AI entries per day|AI 記帳の1日回数
 下次扣款 {0}|Next charge {0}|次回の引き落とし {0}
 新增訂閱|New subscription|サブスクを追加
 備註（選填）|Note (optional)|メモ（任意）
-開始日期若在過去，儲存後會補記到今天為止的每一期。|Only the charge due today is recorded; earlier periods are not back-filled.|今日が引き落とし日の分だけ記帳し、過去分はさかのぼりません。
+只記扣款日當天打開 App 時到期的那一期，過去的期數不回補。|Only the charge due today is recorded; earlier periods are not back-filled.|今日が引き落とし日の分だけ記帳し、過去分はさかのぼりません。
 刪除訂閱|Delete subscription|サブスクを削除
 編輯訂閱|Edit subscription|サブスクを編集
 請選擇帳戶與分類|Choose an account and a category|口座とカテゴリを選んでください
@@ -632,7 +639,7 @@ AI 記帳每日次數|AI entries per day|AI 記帳の1日回数
 上一步|Back|戻る
 歡迎使用 StrawMB|Welcome to StrawMB|StrawMB へようこそ
 特色功能介紹|What you can do|主な機能
-底部「功能」頁可以打開信用卡、訂閱、存錢罐、借貸、請款與證券。|The Features tab opens credit cards, subscriptions, jars, loans, claims and securities.|下部の「機能」タブでカード、サブスク、貯金箱、貸借、経費精算、証券を開けます。
+底部「功能」頁可以打開信用卡、訂閱、存錢筒、借貸、請款與證券。|The Features tab opens credit cards, subscriptions, jars, loans, claims and securities.|下部の「機能」タブでカード、サブスク、貯金箱、貸借、経費精算、証券を開けます。
 備份你的帳本|Back up your ledger|帳簿をバックアップ
 設定 →「備份與匯入」可匯出到 iCloud Drive、Google Drive，或備份到 WebDAV／SFTP。也能匯入 SMB 的備份。|Settings → Backup and import exports to iCloud Drive or Google Drive, or backs up to WebDAV / SFTP. SMB backups can be imported.|「設定 → バックアップと取り込み」で iCloud Drive、Google Drive、WebDAV／SFTP に保存できます。SMB のバックアップも取り込めます。
 免費版有帳本、帳戶等數量限制。設定 →「會員權益」可訂閱（首次 3 天免費）或購買永久會員。|The free plan limits ledgers, accounts and more. Settings → Membership offers a subscription (3 days free) or a lifetime purchase.|無料版は帳簿や口座の数に制限があります。「設定 → メンバーシップ」で月額（初回3日間無料）か買い切りを選べます。

@@ -74,14 +74,18 @@ struct Theme: Identifiable, Equatable {
     }
 
     /// Text colour on top of `primary`.
-    var onPrimary: Color {
+    /// Which of the system's looks suits content drawn on `card`.
+    var cardScheme: ColorScheme { Theme.luminance(card) > 0.2 ? .light : .dark }
+
+    private static func luminance(_ color: Color) -> CGFloat {
         var (red, green, blue, alpha): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
-        UIColor(primary).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         func linear(_ c: CGFloat) -> CGFloat { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-        // Whichever of dark and white reads better on this colour.
-        let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
-        return luminance > 0.2 ? (dark ? bg : Color(hex: 0x111827)) : .white
+        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
     }
+
+    /// Text colour on top of `primary`: whichever of dark and white reads better.
+    var onPrimary: Color { Theme.luminance(primary) > 0.2 ? (dark ? bg : Color(hex: 0x111827)) : .white }
 }
 
 extension Color {
@@ -166,7 +170,6 @@ private struct ThemedPage: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .foregroundColor(theme.text)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.bg.ignoresSafeArea())
     }
@@ -180,7 +183,9 @@ private struct ThemedScroll: ViewModifier {
         if #available(iOS 16.0, *) {
             content.scrollContentBackground(.hidden).background(theme.bg.ignoresSafeArea())
         } else {
+            // Pickers push their own list, which only the appearance proxy reaches.
             content.background(theme.bg.ignoresSafeArea())
+                .onAppear { UITableView.appearance().backgroundColor = UIColor(theme.bg) }
         }
     }
 }
@@ -197,7 +202,7 @@ struct ThemedForm<Content: View>: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Form { Group { content }.listRowBackground(theme.card) }.modifier(ThemedScroll())
+        Form { Group { content }.listRowBackground(theme.card).environment(\.colorScheme, theme.cardScheme) }.modifier(ThemedScroll())
     }
 }
 
@@ -207,6 +212,6 @@ struct ThemedList<Content: View>: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        List { Group { content }.listRowBackground(theme.card) }.modifier(ThemedScroll())
+        List { Group { content }.listRowBackground(theme.card).environment(\.colorScheme, theme.cardScheme) }.modifier(ThemedScroll())
     }
 }

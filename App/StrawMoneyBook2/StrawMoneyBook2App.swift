@@ -11,8 +11,8 @@ struct StrawMoneyBook2App: App {
 
     init() {
         AppLog.shared.start()
-        // Before iOS 16 this is the only way to show the theme behind a Form or List.
-        if #unavailable(iOS 16.0) { UITableView.appearance().backgroundColor = .clear }
+        // Number pads have no return key; dragging the page puts them away.
+        UIScrollView.appearance().keyboardDismissMode = .onDrag
         let defaults = UserDefaults.standard
         guard let address = defaults.string(forKey: "remote.address"), !address.isEmpty else { return }
         let kind = defaults.string(forKey: "remote.kind") == "SFTP" ? "sftp" : "webdav"
@@ -131,14 +131,28 @@ struct StrawMoneyBook2App: App {
                     .modifier(ThemeModifier(theme: Theme.resolve(themeID, custom: themeCustom),
                                             font: ThemeCustom(themeCustom).font))
             }
-            .alert(T("錯誤"), isPresented: Binding(
-                get: { store.lastError != nil },
-                set: { if !$0 { store.clearError() } }
-            )) {
-                Button(T("好")) { store.clearError() }
-            } message: {
-                Text(store.lastError ?? "")
+            .onChange(of: store.lastError) { message in
+                // Callers that show the error in place have cleared it before this runs.
+                guard let message else { return }
+                store.clearError()
+                ErrorAlert.show(message)
             }
+    }
+}
+
+/// Presented on whatever is on top: a SwiftUI alert on the root cannot appear over a sheet.
+@MainActor
+private enum ErrorAlert {
+    static func show(_ message: String) {
+        // Leaves time for a confirmation dialog that is still closing.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            var top = windows.first(where: \.isKeyWindow)?.rootViewController
+            while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+            let alert = UIAlertController(title: T("錯誤"), message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: T("好"), style: .default))
+            top?.present(alert, animated: true)
+        }
     }
 }
 

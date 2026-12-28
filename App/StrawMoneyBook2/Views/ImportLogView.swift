@@ -32,7 +32,7 @@ struct ImportLogView: View {
                         Text(group.title)
                         Spacer()
                         let open = Set(group.records.filter { !$0.revoked }.map(\.id))
-                        if !open.isEmpty && !picking { Button(T("整批撤回")) { revoke(open) } }
+                        if !open.isEmpty && !picking { ConfirmButton(T("整批撤回")) { revoke(open) } }
                     }
                 }
             }

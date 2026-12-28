@@ -196,7 +196,7 @@ struct LoanDetailView: View {
                         Button(T("恢復借貸")) { store.run { try $0.setLoanClosed(id: loanId, closed: false) } }
                     }
                     Button(T("變更本金／入帳帳戶／到期日")) { editing = true }
-                        Button(T("作廢借貸")) { store.run { try $0.setLoanVoided(id: loanId, voided: true) } }
+                        ConfirmButton(T("作廢借貸")) { store.run { try $0.setLoanVoided(id: loanId, voided: true) } }
                     }
                     Button(T("刪除借貸"), role: .destructive) { confirming = true }
                 }

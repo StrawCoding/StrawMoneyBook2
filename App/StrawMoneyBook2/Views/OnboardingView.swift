@@ -70,7 +70,7 @@ struct IntroView: View {
             Spacer()
             WelcomeBadge(icon: "fa-grip")
             Text(T("特色功能介紹")).font(.title2.bold()).foregroundColor(theme.text)
-            Text(T("底部「功能」頁可以打開信用卡、訂閱、存錢罐、借貸、請款與證券。"))
+            Text(T("底部「功能」頁可以打開信用卡、訂閱、存錢筒、借貸、請款與證券。"))
                 .foregroundColor(theme.muted).multilineTextAlignment(.center)
             Spacer()
             Button(T("下一步")) { page = 1 }.buttonStyle(PrimaryButtonStyle())

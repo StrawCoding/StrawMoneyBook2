@@ -259,8 +259,11 @@ extension LedgerBook {
             else if row.summary.hasPrefix("刷卡") { statement.append(line) }
             else if row.isCardRecord == true { records.append(line) }
         }
-        // Imported earlier and no longer on the page.
-        for tx in transactions where tx.accountId == accountId && tx.id.hasPrefix("bank-") && !listed.contains(tx.id) {
+        // Imported earlier and no longer on the page, or deleted since: the other lines of a
+        // deleted purchase must not book it again.
+        let removed = (importLog ?? []).filter(\.revoked).map(\.entry)
+        for tx in transactions + removed
+        where tx.accountId == accountId && tx.id.hasPrefix("bank-") && !listed.contains(tx.id) {
             guard tx.amountMinor < 0, let day = CivilDate(dayKey: tx.dayKey)?.dayNumber else { continue }
             let line = Line(day: day, dayKey: tx.dayKey, amount: tx.amountMinor, rowId: nil, booked: tx.id)
             if tx.note.contains("簽帳扣") { advances.append(line) }
@@ -317,6 +320,7 @@ extension LedgerBook {
         guard let account = accounts.first(where: { $0.id == accountId && $0.ledgerId == ledgerId }) else {
             throw LedgerBookError.notFound("帳戶")
         }
+        guard account.archived != true && account.deleted != true else { throw StrawCoreError("帳戶已封存或刪除，請重新對應帳戶") }
         guard account.currencyCode == Self.baseCurrency else { throw StrawCoreError("銀行明細只能匯入台幣帳戶") }
         redateCardEntries(rows, accountId: accountId)
         let fresh = newBankRows(rows, accountId: accountId)

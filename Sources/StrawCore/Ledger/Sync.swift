@@ -13,22 +13,90 @@ public enum LedgerSync {
             let value: String?
             if mine == old { value = theirs }
             else if theirs == old { value = mine }
-            else if let mine, let theirs, key.hasPrefix("loan:") {
+            else if mine == theirs { value = theirs }
+            else if let mine, let theirs, key.hasPrefix("loan:") || key.hasPrefix("claim:") {
                 value = union(old, mine, theirs, list: "payments") ?? theirs
             } else if let mine, let theirs, key.hasPrefix("holding:") {
                 value = union(old, mine, theirs, list: "trades") ?? theirs
+            } else if let mine, let theirs, key.hasPrefix("advance:") {
+                value = bothUsed(old, mine, theirs) ?? theirs
             } else { value = theirs ?? mine }
             result[key] = value
         }
         return result
     }
 
-    /// Both devices changed a loan or holding: keep the remote fields and every record either side
+    /// Both devices spent from one advance: what each used adds up, never past its amount.
+    private static func bothUsed(_ base: String?, _ mine: String, _ theirs: String) -> String? {
+        guard let local = object(mine), var remote = object(theirs) else { return nil }
+        func used(_ value: [String: Any]?) -> Int64 { (value?["usedMinor"] as? NSNumber)?.int64Value ?? 0 }
+        let amount = (remote["amountMinor"] as? NSNumber)?.int64Value ?? 0
+        remote["usedMinor"] = max(0, min(amount, used(remote) + used(local) - used(object(base))))
+        return text(remote)
+    }
+
+    /// `local` as it should take part in a merge: what a newer app wrote and this one cannot read is
+    /// left as it was in `base`, so that it is neither deleted nor stripped from the other devices.
+    public static func keepingUnknown(_ local: SyncItems, base: SyncItems) -> SyncItems {
+        var result = local
+        for (key, stored) in base {
+            guard let readable = rewritten(key, stored) else {
+                if result[key] == nil { result[key] = stored }
+                continue
+            }
+            guard readable != stored, let mine = result[key] else { continue }
+            if mine == readable { result[key] = stored; continue }
+            guard let full = object(stored), let known = object(readable), var changed = object(mine) else { continue }
+            for (name, value) in full where known[name] == nil { changed[name] = value }
+            result[key] = text(changed) ?? mine
+        }
+        return result
+    }
+
+    /// The item as this version would write it back; nil when it cannot read it.
+    private static func rewritten(_ key: String, _ value: String) -> String? {
+        func again<T: Codable>(_ type: T.Type) -> String? {
+            guard let item = try? JSONDecoder().decode(T.self, from: Data(value.utf8)) else { return nil }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            return (try? encoder.encode(item)).map { String(decoding: $0, as: UTF8.self) }
+        }
+        switch key.prefix { $0 != ":" } {
+        case "ledger": return again(Ledger.self)
+        case "account": return again(Account.self)
+        case "category": return again(LedgerCategory.self)
+        case "tx": return again(Transaction.self)
+        case "budget": return again(BudgetItem.self)
+        case "sub": return again(Subscription.self)
+        case "jar": return again(SavingsJar.self)
+        case "loan": return again(Loan.self)
+        case "claim": return again(ClaimSheet.self)
+        case "advance": return again(Advance.self)
+        case "reimbursement": return again(Reimbursement.self)
+        case "holding": return again(Holding.self)
+        case "saverule": return again(BudgetSaveRule.self)
+        case "pool": return again(BudgetPool.self)
+        case "addon": return again(AddonTemplate.self)
+        case "rule": return again(AutoRule.self)
+        case "importrule": return again(ImportRule.self)
+        case "import": return again(ImportRecord.self)
+        case "rate": return Double(value).map { String($0) }
+        default: return nil
+        }
+    }
+
+    private static func object(_ text: String?) -> [String: Any]? {
+        text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+    }
+
+    private static func text(_ object: [String: Any]) -> String? {
+        (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]))
+            .map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// Both devices changed a loan, claim or holding: keep the remote fields and every record either side
     /// added (SMB syncs repayments and trades as rows of their own).
     private static func union(_ base: String?, _ mine: String, _ theirs: String, list: String) -> String? {
-        func object(_ text: String?) -> [String: Any]? {
-            text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-        }
         func rows(_ value: [String: Any]?) -> [[String: Any]] { value?[list] as? [[String: Any]] ?? [] }
         func ids(_ value: [String: Any]?) -> Set<String> { Set(rows(value).compactMap { $0["id"] as? String }) }
         guard let local = object(mine), var remote = object(theirs) else { return nil }
@@ -43,9 +111,7 @@ public enum LedgerSync {
             return !there.contains(id) && !before.contains(id)
         }
         remote[list] = merged
-        guard let data = try? JSONSerialization.data(withJSONObject: remote, options: [.sortedKeys, .withoutEscapingSlashes])
-        else { return nil }
-        return String(decoding: data, as: UTF8.self)
+        return text(remote)
     }
 }
 

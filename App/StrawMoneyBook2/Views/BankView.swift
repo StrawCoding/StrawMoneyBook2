@@ -136,7 +136,7 @@ private struct BankPortalView: View {
                 Button(T("登入並同步")) { portal.submit() }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(!portal.verified)
-                    .padding(.top, 12)
+                    .padding([.top, .horizontal], 16)
                 Button(T("重新連線")) { portal.reload() }.font(.footnote).padding(8)
                 Spacer()
                 NavigationLink { AutomationView() } label: { FALabel(T("自動登入與同步設定"), "fa-gear") }.padding()
@@ -149,9 +149,11 @@ private struct BankPortalView: View {
                 Button(showPage ? T("隱藏網頁") : T("顯示網頁（疑難排解）")) { showPage.toggle() }
                 Button(T("重設帳戶對應")) { portal.resetMapping() }
                 Button(T("匯出簽署紀錄")) { shared = Consent.export().map(SharedFile.init) }
-                Button(T("撤回同意"), role: .destructive) {
-                    LoginVault.delete(BankPortal.site)
-                    revoke()
+                Menu(T("撤回同意")) {
+                    Button(T("撤回並刪除已存帳密"), role: .destructive) {
+                        LoginVault.delete(BankPortal.site)
+                        revoke()
+                    }
                 }
             } label: { Image(systemName: "ellipsis.circle") }
         }

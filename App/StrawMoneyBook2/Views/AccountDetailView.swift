@@ -138,7 +138,7 @@ struct AccountForm: View {
                         }
                     }
                 }
-                Section(profile.kind == .cash ? T("期初金額") : T("目前欠款")) {
+                Section(profile.kind == .cash ? T("期初金額") : account == nil ? T("目前欠款") : T("期初欠款（之後的交易另外累加）")) {
                     TextField("0", text: $opening).keyboardType(.numbersAndPunctuation)
                 }
                 if profile.kind == .credit {

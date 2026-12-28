@@ -41,6 +41,20 @@ extension LedgerBook {
         importLog = list
     }
 
+    /// What sync booked and the user deleted stays out of later syncs.
+    mutating func rememberRemovedImport(_ entry: Transaction) {
+        guard entry.id.hasPrefix("bank-") || entry.id.hasPrefix("einvoice-") else { return }
+        var list = importLog ?? []
+        if let index = list.firstIndex(where: { $0.id == entry.id }) {
+            list[index].entry = entry
+            list[index].revoked = true
+        } else {
+            list.append(ImportRecord(id: entry.id, ledgerId: entry.ledgerId, batch: Self.batchStamp(),
+                                     entry: entry, revoked: true))
+        }
+        importLog = list
+    }
+
     /// Deletes the entries and remembers them, so that sync does not book them again.
     public mutating func revokeImports(ids: Set<String>) throws {
         var list = importLog ?? []

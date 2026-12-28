@@ -166,7 +166,7 @@ struct JarForm: View {
                     ScheduleSection(draft: $draft)
                 }
                 if let jar {
-                    Button(T("刪除存錢筒"), role: .destructive) {
+                    ConfirmButton(T("刪除存錢筒")) {
                         if store.deleteJar(id: jar.id) {
                             dismiss()
                         } else {

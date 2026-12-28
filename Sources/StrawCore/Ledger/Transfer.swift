@@ -88,7 +88,7 @@ extension LedgerBook {
             // A transfer is written as SMB's two legs: out (negative) then in (positive).
             var legs: [(String, MinorAmount)] = [(tx.accountId, tx.amountMinor)]
             if tx.kind == .transfer, let peer = tx.peerAccountId {
-                legs = [(tx.accountId, -tx.amountMinor), (peer, tx.amountMinor)]
+                legs = [(tx.accountId, -tx.amountMinor), (peer, tx.peerAmountMinor ?? tx.amountMinor)]
             }
             // Balances run over everything; only the chosen days are written.
             let day = CivilDate(dayKey: tx.dayKey)
