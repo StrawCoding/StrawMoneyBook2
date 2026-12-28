@@ -1,4 +1,5 @@
 import SwiftUI
+import Vision
 import WebKit
 import StrawCore
 
@@ -172,4 +173,23 @@ struct AutoSyncView: View {
     }
 
     private func next() { index += 1 }
+}
+
+extension UIImage {
+    /// The letters and digits of a picture code, read on this phone.
+    func readCode() async -> String {
+        // The pictures are small; enlarged they read better.
+        let large = CGSize(width: size.width * 4, height: size.height * 4)
+        let enlarged = UIGraphicsImageRenderer(size: large).image { _ in draw(in: CGRect(origin: .zero, size: large)) }
+        guard let picture = enlarged.cgImage else { return "" }
+        return await Task.detached { () -> String in
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            try? VNImageRequestHandler(cgImage: picture).perform([request])
+            let found = (request.results ?? []).sorted { $0.boundingBox.minX < $1.boundingBox.minX }
+            return found.compactMap { $0.topCandidates(1).first?.string }.joined()
+                .filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        }.value
+    }
 }

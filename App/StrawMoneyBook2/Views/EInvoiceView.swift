@@ -160,6 +160,9 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         needsStart = false
     }
     private var filled = false
+    /// The picture code is read for the user a few times per visit.
+    private var codeTries = 0
+    private var codeTried: Data?
     private var queried = false
     private var directTried = false
     private var waited = 0
@@ -180,6 +183,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     func reload() {
         (filled, queried, finished, clicks, month, captcha) = (false, false, false, 0, 0, nil)
         directTried = false
+        (codeTries, codeTried) = (0, nil)
         (needsHelp, stuck) = (false, 0)
         status = T("正在連線…")
         view?.load(URLRequest(url: Self.login))
@@ -202,6 +206,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
             }
             if filled {
                 captcha = await view.captchaImage("img[alt*='驗證'], img[src^='data:image'], img[src*='captcha']")
+                await enterCode()
             }
             return
         }
@@ -256,6 +261,20 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
                 AppLog.shared.write("發票查詢頁結構：\(shape)")
             }
         }
+    }
+
+    /// Reads a new picture code and logs in with it; only after the saved login was filled in.
+    @MainActor
+    private func enterCode() async {
+        guard codeTries < 3, Automation.sync, Automation.login, LoginVault.has(Self.site),
+              let image = captcha, let data = image.pngData(), data != codeTried else { return }
+        codeTried = data
+        codeTries += 1
+        let code = await image.readCode()
+        guard (4...8).contains(code.count) else { return }
+        status = T("驗證完成，正在登入並同步…")
+        AppLog.shared.write("發票自動輸入驗證碼（第 \(codeTries) 次）")
+        submit(code)
     }
 
     /// All months and all pages of each, without pressing anything. false: carry on by clicking.

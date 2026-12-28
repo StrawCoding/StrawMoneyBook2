@@ -1,5 +1,4 @@
 import SwiftUI
-import Vision
 import WebKit
 import StrawCore
 
@@ -180,7 +179,7 @@ private final class TransitPortal: NSObject, ObservableObject, WKNavigationDeleg
               let image = await view.captchaImage(q[0]) else { return }
         tried = source
         tries += 1
-        let code = await Self.read(image)
+        let code = await image.readCode()
         guard (4...8).contains(code.count) else {
             _ = await run("var r = document.querySelector(" + jsLiteral(q[3]) + "); if (r) r.click();")
             return
@@ -189,22 +188,6 @@ private final class TransitPortal: NSObject, ObservableObject, WKNavigationDeleg
         _ = await run(Self.askScript + "(" + jsLiteral(card.selectors) + "," + jsLiteral(saved) + ","
             + jsLiteral(q) + "," + jsLiteral(code) + ")")
         AppLog.shared.write("\(card.rawValue) 自動輸入驗證碼（第 \(tries) 次）")
-    }
-
-    private static func read(_ image: UIImage) async -> String {
-        // The pictures are small; enlarged they read better.
-        let size = CGSize(width: image.size.width * 4, height: image.size.height * 4)
-        let large = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        guard let picture = large.cgImage else { return "" }
-        return await Task.detached { () -> String in
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = false
-            try? VNImageRequestHandler(cgImage: picture).perform([request])
-            let found = (request.results ?? []).sorted { $0.boundingBox.minX < $1.boundingBox.minX }
-            return found.compactMap { $0.topCandidates(1).first?.string }.joined()
-                .filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
-        }.value
     }
 
     private static let askScript = """
