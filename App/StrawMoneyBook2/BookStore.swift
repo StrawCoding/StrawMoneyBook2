@@ -153,7 +153,9 @@ final class BookStore: ObservableObject {
 
     @discardableResult
     func setArchived(_ archived: Bool, accountId: String) -> Bool {
-        mutate { try $0.setArchived(archived, accountId: accountId) }
+        // What fell due before archiving is recorded first.
+        refreshToday()
+        return mutate { try $0.setArchived(archived, accountId: accountId, today: today) }
     }
 
     @discardableResult

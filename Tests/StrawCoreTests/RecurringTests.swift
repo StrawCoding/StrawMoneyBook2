@@ -28,6 +28,20 @@ final class RecurringTests: XCTestCase {
         XCTAssertEqual(b.runDue(today: d("2027-04-01")), 0)
     }
 
+    func testArchivedAccountIsNeverCharged() throws {
+        var b = try book()
+        try b.saveSubscription(Subscription(id: "s", ledgerId: "L", name: "x", amountMinor: 100, accountId: "A",
+                                            categoryId: "C", rule: Recurrence(startDay: "2027-01-10")))
+        XCTAssertEqual(b.runDue(today: d("2027-01-10")), 1)
+        try b.setArchived(true, accountId: "A")
+        XCTAssertEqual(b.runDue(today: d("2027-03-15")), 0)
+        // Restored without the app having run since: the gap is still dropped.
+        try b.setArchived(false, accountId: "A", today: d("2027-05-20"))
+        XCTAssertEqual(b.runDue(today: d("2027-05-20")), 0)
+        XCTAssertEqual(b.runDue(today: d("2027-06-10")), 1)
+        XCTAssertEqual(b.transactions.map(\.dayKey), ["2027-01-10", "2027-06-10"])
+    }
+
     func testPausedAndInvalidRules() throws {
         var b = try book()
         try b.saveSubscription(Subscription(id: "s", ledgerId: "L", name: "x", amountMinor: 100, accountId: "A",

@@ -36,6 +36,12 @@ public struct Recurrence: Codable, Equatable {
         return Array(dates.prefix(limit))
     }
 
+    /// Marks everything up to `day` as handled without recording it.
+    mutating func skip(through day: CivilDate) {
+        if let done = doneThrough.flatMap({ CivilDate(dayKey: $0) }), done >= day { return }
+        doneThrough = day.description
+    }
+
     public func next(after today: CivilDate) -> CivilDate? {
         guard let item, !paused else { return nil }
         return SubscriptionSchedule.nextChargeDate(item, today: today)
@@ -154,8 +160,11 @@ extension LedgerBook {
         for i in subs.indices {
             let sub = subs[i]
             // Days the app was not opened on are recorded on the next run, each under its own date.
-            // An archived account is not charged; the subscription waits for it.
-            if accounts.contains(where: { $0.id == sub.accountId && $0.archived == true }) { continue }
+            // An archived account is not charged, and those days are not made up later.
+            if accounts.contains(where: { $0.id == sub.accountId && $0.archived == true }) {
+                subs[i].rule.skip(through: today)
+                continue
+            }
             for date in sub.rule.due(through: today) {
                 let id = "sub-\(sub.id)-\(date)"
                 if !transactions.contains(where: { $0.id == id }) {

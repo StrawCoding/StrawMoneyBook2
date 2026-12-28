@@ -279,9 +279,14 @@ public struct LedgerBook: Codable, Equatable {
     }
 
     /// Archived accounts keep their history but disappear from lists and pickers.
-    public mutating func setArchived(_ archived: Bool, accountId: String) throws {
+    /// Restoring with `today` drops the subscription charges missed while archived.
+    public mutating func setArchived(_ archived: Bool, accountId: String, today: CivilDate? = nil) throws {
         guard let index = accounts.firstIndex(where: { $0.id == accountId }) else {
             throw LedgerBookError.notFound("帳戶")
+        }
+        if !archived, accounts[index].isArchived, let today, var subs = subscriptions {
+            for i in subs.indices where subs[i].accountId == accountId { subs[i].rule.skip(through: today) }
+            subscriptions = subs
         }
         accounts[index].archived = archived
     }
