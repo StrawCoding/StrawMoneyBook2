@@ -50,16 +50,30 @@ extension TransitCard {
 
     var accountKey: String { "transit.\(rawValue).account" }
     var topUpKey: String { "transit.\(rawValue).topup" }
+
+    /// What can be booked: a top-up needs the account it came from, and becomes a transfer.
+    static func bookable(_ rows: [BankRow], accountId: String, topUpFrom: String) -> [BankRow] {
+        rows.compactMap { row in
+            guard row.isTopUp else { return row }
+            guard !topUpFrom.isEmpty, topUpFrom != accountId else { return nil }
+            var row = row
+            row.transferFrom = topUpFrom
+            return row
+        }
+    }
 }
 
-/// The card company's own query page. The app fills in the card; the user types the code and asks.
+/// The app's own screen over the card company's query page, which stays underneath. Easycard and
+/// icash run by themselves; for iPASS only the site's query button is left for the user to press.
 struct TransitCardView: View {
     let card: TransitCard
 
     @EnvironmentObject private var membership: Membership
     @StateObject private var portal: TransitPortal
     @State private var settingCard = false
+    @State private var showPage = false
     @State private var preview: BankPortal.Preview?
+    @State private var code = ""
 
     init(card: TransitCard) {
         self.card = card
@@ -75,21 +89,15 @@ struct TransitCardView: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    Text(T("驗證碼會自動辨識並查詢；沒成功時請在下方網頁自行輸入。官網約三天前的交易才查得到。"))
-                        .font(.footnote).themeColor(\.muted).padding(8)
-                    TransitWebView(portal: portal)
-                    HStack {
-                        Button(T("擷取本頁明細")) { portal.scrapeByHand() }
-                        Spacer()
-                        Button(T("匯入查到的紀錄（\(portal.rows.count)）")) {
-                            preview = BankPortal.Preview(rows: portal.rows, bankAccount: nil,
-                                                         accountId: UserDefaults.standard.string(forKey: card.accountKey) ?? "",
-                                                         card: card)
-                        }
-                        .disabled(portal.rows.isEmpty)
+                    if portal.waitingTap && !showPage {
+                        Text(T("請按下方的查詢")).font(.headline).padding(12)
                     }
-                    .padding(12)
-                    if let note = portal.note { Text(note).font(.footnote).themeColor(\.muted).padding(.bottom, 8) }
+                    ZStack {
+                        // Kept on screen underneath so that its scripts keep running.
+                        TransitWebView(portal: portal).accessibilityHidden(covered)
+                        if covered { cover }
+                    }
+                    if showPage { Button(T("擷取本頁明細")) { portal.scrapeByHand() }.padding(12) }
                 }
             }
         }
@@ -99,7 +107,8 @@ struct TransitCardView: View {
         .toolbar {
             Menu {
                 Button(T("卡片資料設定")) { settingCard = true }
-                Button(T("重新連線")) { portal.reload() }
+                Button(T("重新查詢")) { portal.reload() }
+                Button(showPage ? T("隱藏網頁") : T("顯示網頁（疑難排解）")) { showPage.toggle() }
             } label: { Image(systemName: "ellipsis.circle") }
         }
         .sheet(isPresented: $settingCard, onDismiss: { portal.reload() }) {
@@ -107,6 +116,9 @@ struct TransitCardView: View {
         }
         .sheet(item: $preview) { BankImportForm(preview: $0) }
         .themedPage()
+        .onAppear { BackgroundSync.shared.cancel() }
+        // A new picture makes what was typed useless.
+        .onChange(of: portal.picture?.pngData()) { _ in code = "" }
         .task {
             while !Task.isCancelled {
                 if membership.isMember { await portal.tick() }
@@ -114,10 +126,61 @@ struct TransitCardView: View {
             }
         }
     }
+
+    private var covered: Bool { !showPage && !portal.waitingTap }
+
+    @ViewBuilder
+    private var cover: some View {
+        if !LoginVault.has(card.rawValue) {
+            VStack(spacing: 16) {
+                Text(T("先儲存卡片資料，之後自動查詢。")).multilineTextAlignment(.center)
+                Button(T("卡片資料設定")) { settingCard = true }.buttonStyle(PrimaryButtonStyle())
+            }
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .themedPage()
+        } else {
+            ThemedList {
+                if let picture = portal.picture {
+                    Section(T("請輸入驗證碼")) {
+                        Image(uiImage: picture).resizable().scaledToFit().frame(height: 60)
+                        TextField(T("驗證碼"), text: $code)
+                            .textInputAutocapitalization(.never)
+                            .disableAutocorrection(true)
+                        Button(T("查詢")) { portal.submit(code); code = "" }.disabled(code.isEmpty)
+                    }
+                }
+                if let note = portal.note { Text(note).themeColor(\.muted) }
+                if portal.rows.isEmpty {
+                    if portal.answered {
+                        Text(T("沒有查到可匯入的紀錄"))
+                    } else if portal.picture == nil {
+                        HStack { ProgressView(); Text(T("查詢中…")) }
+                    }
+                } else {
+                    Section {
+                        Button(T("匯入查到的紀錄（\(portal.rows.count)）")) {
+                            preview = BankPortal.Preview(
+                                rows: portal.rows, bankAccount: nil,
+                                accountId: UserDefaults.standard.string(forKey: card.accountKey) ?? "", card: card)
+                        }
+                    }
+                    Section {
+                        ForEach(portal.rows) { row in
+                            EntryRow(title: row.summary, detail: row.dayKey,
+                                     amount: MoneyFormat.text(row.amountMinor, signed: true),
+                                     tone: row.amountMinor < 0 ? \.danger : \.ok)
+                        }
+                    }
+                }
+                Text(T("官網約三天前的交易才查得到。")).font(.footnote).themeColor(\.muted)
+            }
+        }
+    }
 }
 
 @MainActor
-private final class TransitPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
+final class TransitPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let card: TransitCard
     /// Everything found so far, so that turning the result's pages adds up.
     @Published private(set) var rows: [BankRow] = []
@@ -126,7 +189,11 @@ private final class TransitPortal: NSObject, ObservableObject, WKNavigationDeleg
     /// A few tries per visit; after that the code is the user's to type.
     private var tries = 0
     private var tried = ""
-    private var answered = false
+    @Published private(set) var answered = false
+    /// The picture code, when reading it did not work and the user has to type it.
+    @Published private(set) var picture: UIImage?
+    /// iPASS: the site's query button is showing and waits for the user's finger.
+    @Published private(set) var waitingTap = false
 
     init(card: TransitCard) { self.card = card }
 
@@ -142,6 +209,7 @@ private final class TransitPortal: NSObject, ObservableObject, WKNavigationDeleg
 
     func reload() {
         (note, tries, tried, answered) = (nil, 0, "", false)
+        (picture, waitingTap, rows) = (nil, false, [])
         view.load(URLRequest(url: card.queryURL))
     }
 
@@ -161,7 +229,13 @@ private final class TransitPortal: NSObject, ObservableObject, WKNavigationDeleg
         if tables.contains(where: { table in table.count > 1 && table.contains { $0.joined().contains("金額") } }) {
             answered = true
         }
-        if !answered && rows.isEmpty { await solve() }
+        if answered || !rows.isEmpty {
+            (picture, waitingTap) = (nil, false)
+        } else if card.captcha != nil {
+            await solve()
+        } else if LoginVault.has(card.rawValue) {
+            waitingTap = await run(Self.buttonOnly) as? String == "ready"
+        }
         // A result that cannot be read is logged once, contents blanked.
         if rows.isEmpty, !logged, tables.contains(where: { table in table.count > 1
             && table.contains { $0.joined().contains("金額") } }) {
@@ -170,25 +244,56 @@ private final class TransitPortal: NSObject, ObservableObject, WKNavigationDeleg
         }
     }
 
-    /// Reads the picture code on the phone and presses the query button.
+    /// Reads the picture code on the phone and asks; after a few failures it is shown to the user.
     private func solve() async {
-        guard tries < 3, let q = card.captcha, let saved = LoginVault.load(card.rawValue), saved.count == 2,
+        guard let q = card.captcha, LoginVault.load(card.rawValue)?.count == 2,
               let source = await run("(function(){ var i = document.querySelector(" + jsLiteral(q[0])
                   + "); return i && i.complete && i.naturalWidth ? i.src : ''; })();") as? String,
               !source.isEmpty, source != tried,
               let image = await view.captchaImage(q[0]) else { return }
         tried = source
+        guard tries < 3 else {
+            picture = image
+            return
+        }
         tries += 1
         let code = await image.readCode()
         guard (4...8).contains(code.count) else {
             _ = await run("var r = document.querySelector(" + jsLiteral(q[3]) + "); if (r) r.click();")
             return
         }
-        // The card is written again: a site may have left its encrypted form in the fields.
-        _ = await run(Self.askScript + "(" + jsLiteral(card.selectors) + "," + jsLiteral(saved) + ","
-            + jsLiteral(q) + "," + jsLiteral(code) + ")")
         AppLog.shared.write("\(card.rawValue) 自動輸入驗證碼（第 \(tries) 次）")
+        submit(code)
     }
+
+    /// The card is written again: a site may have left its encrypted form in the fields.
+    func submit(_ code: String) {
+        guard onSite, let q = card.captcha, let saved = LoginVault.load(card.rawValue), saved.count == 2 else { return }
+        (picture, note) = (nil, nil)
+        view.evaluateJavaScript(Self.askScript + "(" + jsLiteral(card.selectors) + "," + jsLiteral(saved) + ","
+            + jsLiteral(q) + "," + jsLiteral(code) + ")", completionHandler: nil)
+    }
+
+    /// Leaves only the site's query button (and any check it opens) on screen. Not applied to a page
+    /// with results: hidden text cannot be read.
+    private static let buttonOnly = """
+    (function(){
+      var b = document.querySelector('.g-recaptcha');
+      var result = Array.from(document.querySelectorAll('table')).some(function(t){ return /金額/.test(t.textContent); });
+      if (!b || result) return '';
+      if (!document.getElementById('smb-only')) {
+        var style = document.createElement('style');
+        style.id = 'smb-only';
+        style.textContent = 'html,body{overflow:hidden!important;background:#fff!important}body *{visibility:hidden!important}'
+          + 'iframe[src*="recaptcha"],iframe[title*="recaptcha"],.g-recaptcha{visibility:visible!important}'
+          + '.g-recaptcha{position:fixed!important;left:16px!important;top:16px!important;width:calc(100% - 32px)!important;'
+          + 'height:52px!important;z-index:1000!important}';
+        document.head.appendChild(style);
+        window.scrollTo(0, 0);
+      }
+      return 'ready';
+    })();
+    """
 
     private static let askScript = """
     (function(q, v, c, code){

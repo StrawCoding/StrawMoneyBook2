@@ -5,9 +5,6 @@ import StrawCore
 /// 電子發票：在 App 內登入財政部平台查詢載具發票，勾選後記成支出。
 /// Everything happens in Apple's WebKit on this device; StrawMB never sees or stores the password.
 struct EInvoiceView: View {
-    /// Set when shown by sync-on-open.
-    var onFinished: (() -> Void)? = nil
-
     @State private var showPage = false
     private var hidden: Bool { Automation.sync && !showPage && !portal.needsHelp }
     @EnvironmentObject private var store: BookStore
@@ -66,7 +63,6 @@ struct EInvoiceView: View {
         .sheet(isPresented: $choosing, onDismiss: {
             guard portal.finished else { return }
             if portal.invoices.allSatisfy({ bookStore.book.hasInvoice($0.number) }) { InvoicePortal.markSynced() }
-            onFinished?()
         }) {
             InvoiceImportForm(invoices: portal.invoices)
         }
@@ -76,11 +72,13 @@ struct EInvoiceView: View {
             // What was not booked automatically waits in the list for the user.
             PendingInbox.shared.change { $0.add(portal.invoices, book: bookStore.book) }
             InvoicePortal.markSynced()
-            onFinished?()
         }
         .sheet(isPresented: $showingRules) { NavigationView { AutomationView() }.navigationViewStyle(.stack) }
         .themedPage()
-        .onAppear { portal.restartIfChanged() }
+        .onAppear {
+            BackgroundSync.shared.cancel()
+            portal.restartIfChanged()
+        }
         .onChange(of: portal.invoices) { portal.autoImport($0, into: bookStore) }
         .task {
             await Consent.upload()

@@ -2,18 +2,27 @@ import SwiftUI
 import WebKit
 import StrawCore
 
-/// 銀行同步：先選銀行。
-struct BankHubView: View {
+/// 同步與匯入：待確認的明細、各個來源與設定放在一起。
+struct SyncHubView: View {
+    @ObservedObject private var inbox = PendingInbox.shared
+
     var body: some View {
         ThemedList {
-            Section(T("選擇銀行")) {
-                NavigationLink { BankView() } label: { FALabel(T("華南銀行"), "fa-building-columns") }
-                HStack {
-                    FALabel(T("第一銀行"), "fa-building-columns")
-                    Spacer()
-                    Text(T("尚未支援"))
+            Section {
+                NavigationLink { PendingView() } label: {
+                    HStack {
+                        FALabel(T("待匯入清單"), "fa-receipt")
+                        Spacer()
+                        Text("\(inbox.items.count)").themeColor(\.muted)
+                    }
                 }
-                .themeColor(\.muted)
+                NavigationLink { ImportLogView() } label: { FALabel(T("匯入紀錄"), "fa-clock-rotate-left") }
+            }
+            Section(T("銀行")) {
+                NavigationLink { BankView() } label: { FALabel(T("華南銀行"), "fa-building-columns") }
+            }
+            Section(T("發票")) {
+                NavigationLink { EInvoiceView() } label: { FALabel(T("電子發票"), "fa-receipt") }
             }
             Section(T("電子票證")) {
                 ForEach(TransitCard.allCases) { card in
@@ -21,21 +30,16 @@ struct BankHubView: View {
                 }
             }
             Section {
-                NavigationLink { PendingView() } label: { FALabel(T("待匯入清單"), "fa-receipt") }
                 NavigationLink { AutomationView() } label: { FALabel(T("自動登入與同步設定"), "fa-gear") }
-                NavigationLink { ImportLogView() } label: { FALabel(T("匯入紀錄"), "fa-clock-rotate-left") }
             }
         }
-        .navigationTitle(T("銀行同步"))
+        .navigationTitle(T("同步與匯入"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
 
 /// 華南銀行：App 填好帳密，使用者輸入驗證碼登入；登入後自動查詢並匯入。
 struct BankView: View {
-    /// Set when shown by sync-on-open; called once every mapped account is done.
-    var onFinished: (() -> Void)? = nil
-
     @EnvironmentObject private var membership: Membership
 
     @State private var signed = Consent.record != nil
@@ -48,7 +52,7 @@ struct BankView: View {
                     NavigationLink(T("會員權益")) { MembershipView() }
                 }
             } else if signed {
-                BankPortalView(revoke: { Consent.revoke(); signed = false }, onFinished: onFinished)
+                BankPortalView(revoke: { Consent.revoke(); signed = false })
             } else {
                 ConsentView { signed = true }
             }
@@ -58,6 +62,7 @@ struct BankView: View {
         .logged("華南銀行")
         .modifier(LearningPrompt())
         .task { await Consent.upload() }
+        .onAppear { BackgroundSync.shared.cancel() }
     }
 }
 
@@ -99,7 +104,6 @@ struct ConsentView: View {
 
 private struct BankPortalView: View {
     let revoke: () -> Void
-    let onFinished: (() -> Void)?
 
     @EnvironmentObject private var store: BookStore
     @StateObject private var portal = BankPortal()
@@ -167,7 +171,6 @@ private struct BankPortalView: View {
         }
         .themedPage()
         .onAppear { portal.restartIfChanged() }
-        .onChange(of: portal.finished) { if $0 { onFinished?() } }
         .sheet(item: $portal.preview) { BankImportForm(preview: $0) }
         .sheet(isPresented: $portal.needsMapping) { BankMappingForm(portal: portal) }
         .sheet(item: $shared) { ShareSheet(url: $0.url) }
@@ -215,15 +218,8 @@ struct BankImportForm: View {
     /// The account a stored-value card's top-ups come from; "" leaves top-ups out.
     @State private var topUpFrom = ""
 
-    /// What can be booked: a top-up needs the account it came from, and becomes a transfer.
     private var rows: [BankRow] {
-        preview.rows.compactMap { row in
-            guard row.isTopUp else { return row }
-            guard !topUpFrom.isEmpty, topUpFrom != accountId else { return nil }
-            var row = row
-            row.transferFrom = topUpFrom
-            return row
-        }
+        TransitCard.bookable(preview.rows, accountId: accountId, topUpFrom: topUpFrom)
     }
 
     var body: some View {
@@ -391,6 +387,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     weak var store: BookStore?
+    /// Running behind the app: the site's messages are answered without being shown.
+    var quiet = false
     @Published var status = T("正在連線…")
     @Published var preview: Preview?
     @Published var needsMapping = false
@@ -929,7 +927,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                          fallback: () -> Void) {
         var top = webView.window?.rootViewController
         while let next = top?.presentedViewController { top = next }
-        guard let top else { return fallback() }
+        guard !quiet, let top else { return fallback() }
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         for (title, run) in actions { alert.addAction(UIAlertAction(title: title, style: .default) { _ in run() }) }
         top.present(alert, animated: true)

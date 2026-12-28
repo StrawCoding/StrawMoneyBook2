@@ -121,58 +121,30 @@ extension WKWebView {
 
 /// Which sites can be synced on opening the app: signed, saved and switched on.
 enum AutoSync {
-    enum Source: String { case bank, invoice }
+    enum Source: Equatable { case bank, invoice, card(TransitCard) }
 
-    private static let dayKey = "auto.lastDay"
-    /// Temporarily off: nothing is loaded from the bank or e-invoice site when the app opens.
-    static let onLaunch = false
+    private static let lastKey = "auto.lastRun"
+    /// Coming back to the app sooner than this does not sign in again.
+    private static let gap: TimeInterval = 3600
 
-    /// The sources to run now; at most once a day.
+    /// The sources to run now that the app was opened.
     static func due(member: Bool) -> [Source] {
-        guard onLaunch, member, Automation.login, Automation.sync, Consent.record != nil else { return [] }
-        let today = String(LedgerBook.batchStamp().prefix(10))
-        guard UserDefaults.standard.string(forKey: dayKey) != today else { return [] }
+        guard member, Automation.login, Automation.sync,
+              Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: lastKey) >= gap else { return [] }
         var sources: [Source] = []
-        if LoginVault.has("hncb") { sources.append(.bank) }
-        if LoginVault.has("einvoice") { sources.append(.invoice) }
-        if !sources.isEmpty { UserDefaults.standard.set(today, forKey: dayKey) }
+        if Consent.record != nil {
+            if LoginVault.has("hncb") { sources.append(.bank) }
+            if LoginVault.has("einvoice") { sources.append(.invoice) }
+        }
+        // A card joins once it has been imported by hand, which says which account it is.
+        // iPASS is left out: its query button is for the user to press.
+        for card in [TransitCard.easycard, .icash]
+        where LoginVault.has(card.rawValue) && UserDefaults.standard.string(forKey: card.accountKey) != nil {
+            sources.append(.card(card))
+        }
+        if !sources.isEmpty { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastKey) }
         return sources
     }
-}
-
-/// Shown over the app: one site after the other, then what was booked.
-struct AutoSyncView: View {
-    let sources: [AutoSync.Source]
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var index = 0
-    @ObservedObject private var inbox = PendingInbox.shared
-
-    var body: some View {
-        NavigationView {
-            Group {
-                if index >= sources.count {
-                    if inbox.items.count > 0 { PendingView() } else { ImportLogView() }
-                } else if sources[index] == .bank {
-                    BankView(onFinished: next)
-                } else {
-                    EInvoiceView(onFinished: next)
-                }
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if index >= sources.count {
-                        Button(T("完成")) { dismiss() }
-                    } else {
-                        Button(T("略過"), action: next)
-                    }
-                }
-            }
-        }
-        .navigationViewStyle(.stack)
-    }
-
-    private func next() { index += 1 }
 }
 
 extension UIImage {

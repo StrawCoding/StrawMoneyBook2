@@ -1060,6 +1060,24 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 卡片資料設定|Card details|カード情報の設定
 加值扣款帳戶|Top-ups paid from|チャージ元の口座
 不匯入加值|Leave top-ups out|チャージは取り込まない
+同步完成通知|Notify when sync finishes|同期完了の通知
+沒有新明細|Nothing new|新しい明細はありません
+新增 {0} 筆，{1} 筆待確認|{0} added, {1} waiting for review|{0}件追加、{1}件が確認待ち
+同步未完成|Sync not finished|同期が完了していません
+華南銀行：請先手動同步一次並設定帳戶|Hua Nan: sync once by hand and set up accounts first|華南銀行：先に手動で同期して口座を設定してください
+華南銀行：需要您開啟「銀行同步」完成|Hua Nan: open Bank sync to finish|華南銀行：「銀行同期」を開いて完了してください
+電子發票：請先手動同步一次|E-invoice: sync once by hand first|電子発票：先に手動で一度同期してください
+電子發票：需要您開啟「電子發票」完成|E-invoice: open E-invoice to finish|電子発票：「電子発票」を開いて完了してください
+同步與匯入|Sync and import|同期と取り込み
+銀行|Banks|銀行
+發票|Invoices|レシート
+請按下方的查詢|Press the search button below|下の照会ボタンを押してください
+先儲存卡片資料，之後自動查詢。|Save the card details once; queries then run by themselves.|カード情報を保存すると自動で照会します。
+重新查詢|Query again|もう一度照会
+查詢|Search|照会
+沒有查到可匯入的紀錄|Nothing to import was found|取り込める履歴はありません
+官網約三天前的交易才查得到。|The site shows purchases about three days late.|利用は約3日後に表示されます。
+{0}：需要您開啟查詢|{0}: open it to query|{0}：開いて照会してください
 華南銀行|Hua Nan Bank|華南銀行
 第一銀行|First Bank|第一銀行
 尚未支援|Not yet supported|未対応
@@ -1085,7 +1103,7 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 已自動匯入 {0} 張發票|{0} invoices imported automatically|{0} 枚の発票を自動で取り込みました
 自動同步|Automatic sync|自動同期
 自動寫入|Automatic booking|自動記帳
-自動登入：填入已儲存的帳密，驗證碼仍由您輸入。自動同步：登入後自動查詢。自動寫入：不經預覽直接記帳。機器學習分類：規則都不符合時，依內建模型與您過去的分類推測；只在本機運算，改正分類後下次就會學到。|Sign-in: fills the saved login; you type the captcha. Sync: queries after sign-in. Booking: records without a preview. Learned categories: when no rule fits, guessed on this device from your earlier entries; corrections are learned.|ログイン：保存した情報を入力（認証コードは手動）。同期：ログイン後に照会。記帳：プレビューなしで記録。学習分類：ルールに一致しない場合、過去の分類から端末内で推測し、修正すると次回から反映します。
+自動登入：填入已儲存的帳密，驗證碼仍由您輸入。自動同步：開啟 App 時同步銀行與電子發票（一小時內不重複），登入後自動查詢。自動寫入：不經預覽直接記帳。機器學習分類：規則都不符合時，依內建模型與您過去的分類推測；只在本機運算，改正分類後下次就會學到。|Sign-in: fills the saved login; you type the captcha. Sync: queries after sign-in. Booking: records without a preview. Learned categories: when no rule fits, guessed on this device from your earlier entries; corrections are learned. With auto sync on, bank and e-invoice sync run when the app is opened, at most once an hour.|ログイン：保存した情報を入力（認証コードは手動）。同期：ログイン後に照会。記帳：プレビューなしで記録。学習分類：ルールに一致しない場合、過去の分類から端末内で推測し、修正すると次回から反映します。 自動同期がオンの場合、アプリを開くと銀行と電子発票を同期します（1時間に1回まで）。
 上移|Move up|上へ
 分析規則|Analysis rules|分析ルール
 由上往下比對，第一條符合的生效；向左滑可上移或刪除。沒有符合時沿用智慧記帳的關鍵字規則。|Checked from the top; the first match wins. Swipe left to move up or delete. Otherwise the smart entry keyword rules apply.|上から順に判定し、最初の一致を使います。左にスワイプで上へ移動・削除。一致がなければスマート記帳のキーワードルールを使います。

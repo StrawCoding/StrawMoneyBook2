@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct StrawMoneyBook2App: App {
@@ -24,13 +25,6 @@ struct StrawMoneyBook2App: App {
     @AppStorage("theme") private var themeID = Theme.defaultID
     @AppStorage(ThemeCustom.key) private var themeCustom = ""
     @AppStorage("intro.pending") private var introPending = false
-    @State private var autoSync: AutoSyncRun?
-
-    private struct AutoSyncRun: Identifiable {
-        let id = UUID()
-        let sources: [AutoSync.Source]
-    }
-
     var body: some Scene {
         WindowGroup {
             Group {
@@ -83,7 +77,10 @@ struct StrawMoneyBook2App: App {
                                     font: ThemeCustom(themeCustom).font))
             .task { await store.syncRates() }
             .task { store.updateWidget() }
-            .onAppear { AppLog.shared.setActive(true) }
+            .onAppear {
+                AppLog.shared.setActive(true)
+                UNUserNotificationCenter.current().delegate = NoticePresenter.shared
+            }
             .onChange(of: scenePhase) { phase in
                 if phase != .inactive { AppLog.shared.setActive(phase == .active) }
                 if phase == .active {
@@ -111,8 +108,7 @@ struct StrawMoneyBook2App: App {
 
     private func startAutoSync() async {
         await store.membership.refresh()
-        let sources = AutoSync.due(member: store.membership.isMember)
-        if !sources.isEmpty { autoSync = AutoSyncRun(sources: sources) }
+        BackgroundSync.shared.start(AutoSync.due(member: store.membership.isMember), store: store)
     }
 
     private var tabs: some View {
@@ -122,15 +118,6 @@ struct StrawMoneyBook2App: App {
                 if member { Task { await store.cloud.sync() } }
             }
             .onChange(of: scenePhase) { if $0 == .active { Task { await startAutoSync() } } }
-            // A cover does not inherit these.
-            .fullScreenCover(item: $autoSync) { run in
-                AutoSyncView(sources: run.sources)
-                    .environmentObject(store)
-                    .environmentObject(store.membership)
-                    .environmentObject(store.cloud)
-                    .modifier(ThemeModifier(theme: Theme.resolve(themeID, custom: themeCustom),
-                                            font: ThemeCustom(themeCustom).font))
-            }
             .onChange(of: store.lastError) { message in
                 // Callers that show the error in place have cleared it before this runs.
                 guard let message else { return }
