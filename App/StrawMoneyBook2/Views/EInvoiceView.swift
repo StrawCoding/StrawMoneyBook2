@@ -340,6 +340,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         configuration.userContentController.addUserScript(
             WKUserScript(source: Self.hook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         configuration.userContentController.add(WeakHandler(self), name: "invoices")
+        RequestRecorder.attach(to: configuration.userContentController, label: "發票", domain: "einvoice.nat.gov.tw")
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.load(URLRequest(url: Self.login))
         self.view = view

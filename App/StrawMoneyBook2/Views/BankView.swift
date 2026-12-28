@@ -305,6 +305,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let configuration = WKWebViewConfiguration()
         // Nothing of the banking session stays on the phone.
         configuration.websiteDataStore = .nonPersistent()
+        RequestRecorder.attach(to: configuration.userContentController, label: "華南", domain: "hncb.com.tw")
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         view.uiDelegate = self
