@@ -41,7 +41,10 @@ public enum TransitCard: String, CaseIterable, Codable, Identifiable {
                 }
                 guard let day = BankRow.dayKey(cell(dateColumn)),
                       let size = BankRow.minor(cell(amountColumn)), size > 0 else { continue }
-                let type = cell(typeColumn)
+                // Without a type column the whole line says what it was.
+                let type = typeColumn == nil
+                    ? (["加值", "退", "取消", "沖正"].filter { word in cells.contains { $0.contains(word) } }.joined())
+                    : cell(typeColumn)
                 let topUp = type.contains("加值") && !type.contains("取消")
                 let back = !type.contains("加值") && ["退", "取消", "沖正"].contains(where: type.contains)
                 let amount = topUp || back ? size : -size
@@ -51,8 +54,11 @@ public enum TransitCard: String, CaseIterable, Codable, Identifiable {
                 let base = "\(day)|\(time ?? "")|\(amount)|\(summary)"
                 let occurrence = seen[base, default: 0]
                 seen[base] = occurrence + 1
-                out.append(BankRow(id: "card-\(rawValue)-" + BankRow.hash("\(base)|\(occurrence)"), dayKey: day,
-                                   amountMinor: amount, summary: summary, time: time))
+                var row = BankRow(id: "card-\(rawValue)-" + BankRow.hash("\(base)|\(occurrence)"), dayKey: day,
+                                  amountMinor: amount, summary: summary, time: time)
+                let balance = cell(BankRow.column(header, ["餘額", "卡片餘額", "交易後餘額"]))
+                row.balance = balance.isEmpty ? nil : balance
+                out.append(row)
             }
         }
         return out
@@ -60,6 +66,38 @@ public enum TransitCard: String, CaseIterable, Codable, Identifiable {
 }
 
 extension BankRow {
+    /// Adds another page of a result. Two equal payments on different pages have the same id;
+    /// their balances tell them apart.
+    public static func merge(_ old: [BankRow], _ new: [BankRow]) -> [BankRow] {
+        var out = old
+        // Each row already held answers for one incoming row, so equal rows of one page all stay.
+        var unmatched = old
+        for row in new {
+            let same = out.filter {
+                $0.dayKey == row.dayKey && $0.time == row.time && $0.amountMinor == row.amountMinor && $0.summary == row.summary
+            }
+            if let index = unmatched.firstIndex(where: {
+                $0.dayKey == row.dayKey && $0.time == row.time && $0.amountMinor == row.amountMinor
+                    && $0.summary == row.summary && $0.balance == row.balance
+            }) {
+                unmatched.remove(at: index)
+                continue
+            }
+            var row = row
+            // Numbered as a single page holding all of them would number them.
+            let prefix = row.id.split(separator: "-").prefix(2).joined(separator: "-")
+            let base = "\(row.dayKey)|\(row.time ?? "")|\(row.amountMinor)|\(row.summary)"
+            var n = same.count
+            row.id = prefix + "-" + BankRow.hash("\(base)|\(n)")
+            while out.contains(where: { $0.id == row.id }) {
+                n += 1
+                row.id = prefix + "-" + BankRow.hash("\(base)|\(n)")
+            }
+            out.append(row)
+        }
+        return out
+    }
+
     /// Money put onto a stored-value card: a transfer, not income.
     public var isTopUp: Bool { id.hasPrefix("card-") && amountMinor > 0 && summary.contains("加值") }
 }

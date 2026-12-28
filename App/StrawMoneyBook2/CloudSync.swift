@@ -15,6 +15,8 @@ final class CloudSync: ObservableObject {
         var shared: Bool
         /// Items as of the last successful sync.
         var base: SyncItems = [:]
+        /// Switched off by the user, so it is not brought back on its own.
+        var off: Bool? = nil
     }
 
     @Published private(set) var entries: [String: Entry] = [:]
@@ -45,6 +47,7 @@ final class CloudSync: ObservableObject {
         var entry = entries[ledgerId] ?? Entry(enabled: on, owner: CKCurrentUserDefaultName, shared: false)
         // `base` stays while off, so that what changed meanwhile still merges instead of being lost.
         entry.enabled = on
+        entry.off = on ? nil : true
         if !on { generation += 1 }
         entries[ledgerId] = entry
         persist()
@@ -52,6 +55,12 @@ final class CloudSync: ObservableObject {
     }
 
     /// Used before a restore: an older book must not be pushed over newer cloud data as deletions.
+    /// Drops the entries of ledgers this phone no longer has.
+    func forget(keeping ids: Set<String>) {
+        entries = entries.filter { ids.contains($0.key) }
+        persist()
+    }
+
     func disableAll() {
         generation += 1
         for id in entries.keys { stop(id) }
@@ -102,7 +111,9 @@ final class CloudSync: ObservableObject {
         for (database, shared) in [(container.privateCloudDatabase, false), (container.sharedCloudDatabase, true)] {
             for zone in try await database.allRecordZones() where zone.zoneID.zoneName.hasPrefix(Self.zonePrefix) {
                 let id = String(zone.zoneID.zoneName.dropFirst(Self.zonePrefix.count))
-                if entries[id] == nil {
+                // Switched off and gone from this phone (restore, erase): found again.
+                if entries[id] == nil || (entries[id]?.enabled == false && entries[id]?.off != true
+                    && store?.book.ledgers.contains(where: { $0.id == id }) == false) {
                     entries[id] = Entry(enabled: true, owner: zone.zoneID.ownerName, shared: shared)
                 }
             }

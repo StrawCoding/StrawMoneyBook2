@@ -42,6 +42,10 @@ final class AppLog: NSObject, MXMetricManagerSubscriber {
         MXMetricManager.shared.add(self)
     }
 
+    func erase() {
+        queue.async { try? FileManager.default.removeItem(at: self.url) }
+    }
+
     func setActive(_ active: Bool) {
         UserDefaults.standard.set(active, forKey: Self.cleanKey)
         write(active ? "回到前景" : "離開前景")

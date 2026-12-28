@@ -366,6 +366,13 @@ struct EntryView: View {
             expression = ""
             addonRows = []
             extras = TransactionExtras()
+            // The category stays, so its defaults apply to the next entry too.
+            if let profile = store.book.categories.first(where: { $0.id == categoryId })?.profile {
+                let on = profile.defaultReimbursable
+                extras.isReimbursable = on
+                extras.includeInBudget = profile.defaultInBudget && !on
+                extras.includeInAnalysis = profile.defaultInAnalysis && !on
+            }
             formError = nil
         }
     }

@@ -83,7 +83,7 @@ struct AutomationView: View {
                 Toggle(T("機器學習分類"), isOn: $learn)
                 Toggle(T("同步完成通知"), isOn: $notify)
             } footer: {
-                Text(T("自動登入：填入已儲存的帳密，驗證碼仍由您輸入。自動同步：開啟 App 時同步銀行與電子發票（一小時內不重複），登入後自動查詢。自動寫入：不經預覽直接記帳。機器學習分類：規則都不符合時，依內建模型與您過去的分類推測；只在本機運算，改正分類後下次就會學到。"))
+                Text(T("儲存的帳密會自動填入；圖形驗證碼由手機辨識，真人驗證由您操作。"))
             }
             Section {
                 ForEach(rules) { rule in

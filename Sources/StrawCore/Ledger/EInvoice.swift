@@ -44,6 +44,7 @@ public struct EInvoice: Codable, Equatable, Identifiable {
             return ""
         }
         let number = text("invoiceNumber", "invNum")
+        guard !text("invoiceStatus", "invStatus", "invoiceStatusDesc").contains("作廢") else { return nil }
         let amount = Double(text("totalAmount", "amount", "invAmount").replacingOccurrences(of: ",", with: ""))
         guard number.count >= 8, let amount, amount > 0, amount < 1_000_000_000,
               let day = Self.day(item["invoiceDate"] ?? item["invDate"]) else { return nil }
@@ -117,6 +118,22 @@ extension LedgerBook {
 }
 
 extension LedgerBook {
+    /// Invoices that a bank or card entry seems to have booked already; not booked automatically.
+    public func doubtful(_ invoices: [EInvoice]) -> Set<String> {
+        Set(invoices.filter { invoice in
+            ["bank-", "card-"].contains {
+                mayBeBooked(amountMinor: MinorAmount(invoice.amount) * 100, dayKey: invoice.dayKey, prefix: $0)
+            }
+        }.map(\.number))
+    }
+
+    /// Spending rows that an invoice seems to have booked already.
+    public func doubtful(_ rows: [BankRow]) -> Set<String> {
+        Set(rows.filter {
+            $0.amountMinor < 0 && mayBeBooked(amountMinor: $0.amountMinor, dayKey: $0.dayKey, prefix: "einvoice-")
+        }.map(\.id))
+    }
+
     /// Whether the other source (`prefix` "bank-" or "einvoice-") already booked a payment of this
     /// size around that day. Only a hint: two equal purchases are ordinary.
     public func mayBeBooked(amountMinor: MinorAmount, dayKey: String, prefix: String) -> Bool {

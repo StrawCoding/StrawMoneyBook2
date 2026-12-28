@@ -18,7 +18,10 @@ public struct CustomBank: Codable, Equatable, Identifiable {
         let labels = host.split(separator: ".")
         guard labels.count >= 2, labels.last?.contains(where: \.isLetter) == true else { return nil }
         // bank.com.tw keeps three labels, bank.com two.
-        let keep = labels.count >= 3 && labels.last == "tw" ? 3 : 2
+        // Country addresses such as com.tw or com.hk keep one label more.
+        let shared = labels.count >= 3 && labels.last?.count == 2
+            && ["com", "net", "org", "gov", "edu", "co", "idv", "ne", "or"].contains(String(labels[labels.count - 2]))
+        let keep = shared ? 3 : 2
         return labels.suffix(keep).joined(separator: ".")
     }
 
@@ -32,7 +35,8 @@ public struct CustomBank: Codable, Equatable, Identifiable {
     /// money or agree to something never is.
     public static func isSafeStep(_ label: String) -> Bool {
         let text = label.filter { !$0.isWhitespace }
-        guard !text.isEmpty, text.count <= 16 else { return false }
+        // Four digits in a row may be part of an account number.
+        guard !text.isEmpty, text.count <= 16, text.range(of: "[0-9]{4}", options: .regularExpression) == nil else { return false }
         let never = ["轉帳", "轉出", "匯款", "繳", "付款", "支付", "申購", "贖回", "買", "賣", "約定", "確認", "確定",
                      "同意", "送出", "刪除", "變更", "修改", "設定", "申請", "掛失", "提款", "換匯", "結購", "結售"]
         let look = ["查詢", "明細", "帳戶", "帳務", "存款", "交易紀錄", "總覽"]

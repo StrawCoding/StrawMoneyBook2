@@ -1,3 +1,5 @@
+import WidgetKit
+import WebKit
 import Foundation
 import StrawCore
 
@@ -50,12 +52,25 @@ extension BookStore {
 
     /// Removes everything this app keeps on the phone. Cloud backups and synced copies are left alone.
     func eraseAll() {
+        BackgroundSync.shared.cancel()
         cloud.disableAll()   // first, so the empty book is never read as deletions
+        cloud.forget(keeping: [])
         GoogleDrive().signOut()
         Secrets.deleteAll()
         LoginVault.deleteAll()
+        Task { @MainActor in
+            CustomBanks.shared.reset()
+            AppLog.shared.erase()
+            let temp = FileManager.default.temporaryDirectory
+            for file in (try? FileManager.default.contentsOfDirectory(at: temp, includingPropertiesForKeys: nil)) ?? [] {
+                try? FileManager.default.removeItem(at: file)
+            }
+            WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                                                    modifiedSince: .distantPast) {}
+        }
         PendingInbox.shared.clear()
         WidgetSnapshot.delete()
+        WidgetCenter.shared.reloadAllTimelines()
         let defaults = UserDefaults.standard
         if let domain = Bundle.main.bundleIdentifier {
             for key in (defaults.persistentDomain(forName: domain) ?? [:]).keys { defaults.removeObject(forKey: key) }

@@ -22,7 +22,7 @@ struct PortalCover: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            if !hasLogin {
+            if !hasLogin && !needsStart {
                 Text(T("先儲存帳密，之後只需要輸入驗證碼。")).multilineTextAlignment(.center)
                 Button(T("自動登入設定"), action: setUpLogin).buttonStyle(PrimaryButtonStyle())
             } else if needsStart {
@@ -123,27 +123,46 @@ extension WKWebView {
 enum AutoSync {
     enum Source: Equatable { case bank, invoice, card(TransitCard) }
 
-    private static let lastKey = "auto.lastRun"
-    /// Coming back to the app sooner than this does not sign in again.
-    private static let gap: TimeInterval = 3600
+    private static func key(_ source: Source) -> String {
+        switch source {
+        case .bank: return "hncb"
+        case .invoice: return "einvoice"
+        case .card(let card): return card.rawValue
+        }
+    }
+
+    static func tried(_ source: Source) {
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "auto.try." + key(source))
+    }
+
+    static func failed(_ source: Source) {
+        let count = "auto.fail." + key(source)
+        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: count) + 1, forKey: count)
+    }
+
+    static func succeeded(_ source: Source) {
+        UserDefaults.standard.removeObject(forKey: "auto.fail." + key(source))
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "auto.ok." + key(source))
+    }
 
     /// The sources to run now that the app was opened.
     static func due(member: Bool) -> [Source] {
-        guard member, Automation.login, Automation.sync,
-              Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: lastKey) >= gap else { return [] }
+        guard member, Automation.login, Automation.sync, Consent.record != nil else { return [] }
         var sources: [Source] = []
-        if Consent.record != nil {
-            if LoginVault.has("hncb") { sources.append(.bank) }
-            if LoginVault.has("einvoice") { sources.append(.invoice) }
-        }
+        if LoginVault.has("hncb") { sources.append(.bank) }
+        if LoginVault.has("einvoice") { sources.append(.invoice) }
         // A card joins once it has been imported by hand, which says which account it is.
         // iPASS is left out: its query button is for the user to press.
         for card in [TransitCard.easycard, .icash]
         where LoginVault.has(card.rawValue) && UserDefaults.standard.string(forKey: card.accountKey) != nil {
             sources.append(.card(card))
         }
-        if !sources.isEmpty { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastKey) }
-        return sources
+        let defaults = UserDefaults.standard
+        return sources.filter {
+            SyncThrottle.due(now: Date().timeIntervalSince1970, succeeded: defaults.double(forKey: "auto.ok." + key($0)),
+                             tried: defaults.double(forKey: "auto.try." + key($0)),
+                             failures: defaults.integer(forKey: "auto.fail." + key($0)))
+        }
     }
 }
 

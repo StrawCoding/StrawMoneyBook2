@@ -35,24 +35,53 @@ enum LoginVault {
     static func has(_ site: String) -> Bool { load(site) != nil }
 
     static func save(_ fields: [String], site: String) -> Bool {
-        var all = read()
-        all[site] = fields
-        guard write(all) else { return false }
+        guard keep(fields, site: site) else { return false }
+        LoginGate.clear(site)
         revision += 1
         return true
     }
 
-    static func load(_ site: String) -> [String]? { read()[site] ?? moveFromKeychain(site) }
+    static func load(_ site: String) -> [String]? {
+        if let fields = try? JSONDecoder().decode([String].self, from: Data(Secrets.load(account: "login." + site).utf8)) {
+            return fields
+        }
+        // Earlier versions: a file of the app, and before that a keychain item of its own.
+        if let fields = read()[site] {
+            if keep(fields, site: site) { forgetFile(site) }
+            return fields
+        }
+        return moveFromKeychain(site)
+    }
+
+    private static func keep(_ fields: [String], site: String) -> Bool {
+        guard let data = try? JSONEncoder().encode(fields) else { return false }
+        let text = String(decoding: data, as: UTF8.self)
+        Secrets.save(text, account: "login." + site)
+        guard Secrets.load(account: "login." + site) == text else { return false }
+        forgetFile(site)
+        return true
+    }
+
+    private static func forgetFile(_ site: String) {
+        var all = read()
+        guard all[site] != nil else { return }
+        all[site] = nil
+        if all.isEmpty { try? FileManager.default.removeItem(at: url) } else { _ = write(all) }
+    }
 
     static func delete(_ site: String) {
-        var all = read()
-        all[site] = nil
-        _ = write(all)
+        Secrets.save("", account: "login." + site)
+        forgetFile(site)
+        LoginGate.clear(site)
         SecItemDelete(keychainQuery(site) as CFDictionary)
         revision += 1
     }
 
     static func deleteAll() {
+        Secrets.delete(prefix: "login.")
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix("auth.pending.") {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
         try? FileManager.default.removeItem(at: url)
         SecItemDelete([kSecClass as String: kSecClassGenericPassword,
                        kSecAttrService as String: service] as CFDictionary)
@@ -83,11 +112,22 @@ enum LoginVault {
     }
 }
 
+/// Set when a saved login is sent and cleared when the site lets it in. While set, nothing is
+/// signed in unattended: repeating a wrong password can lock an account.
+enum LoginGate {
+    private static func key(_ site: String) -> String { "auth.pending." + site }
+    static func attempt(_ site: String) { UserDefaults.standard.set(true, forKey: key(site)) }
+    static func clear(_ site: String) { UserDefaults.standard.removeObject(forKey: key(site)) }
+    static func blocked(_ site: String) -> Bool { UserDefaults.standard.bool(forKey: key(site)) }
+}
+
 /// Enter or remove the saved login of one website.
 struct LoginForm: View {
     let site: String
     /// Label and whether it is secret.
     let fields: [(String, Bool)]
+    /// Positions that may be left empty.
+    var optional: Set<Int> = []
 
     @Environment(\.dismiss) private var dismiss
     @State private var values: [String] = []
@@ -109,7 +149,7 @@ struct LoginForm: View {
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
                 } footer: {
-                    Text(T("只存在這支手機的 App 內，不進備份與同步。驗證仍由您完成。"))
+                    Text(T("只存在這支手機的鑰匙圈，不進備份與同步。"))
                 }
                 if LoginVault.has(site) {
                     Button(T("刪除已儲存的帳密"), role: .destructive) {
@@ -128,7 +168,7 @@ struct LoginForm: View {
                         if LoginVault.save(values, site: site) { dismiss() }
                         else { message = T("儲存失敗") }
                     }
-                    .disabled(values.contains { $0.isEmpty })
+                    .disabled(values.indices.contains { values[$0].isEmpty && !optional.contains($0) })
                 }
             }
             .onAppear { if values.isEmpty { values = fields.map { _ in "" } } }

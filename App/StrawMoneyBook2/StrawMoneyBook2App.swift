@@ -40,7 +40,11 @@ struct StrawMoneyBook2App: App {
                 } else if store.needsSetup {
                     // Set up front: restoring a backup leaves this screen without a callback.
                     WelcomeView()
-                        .onAppear { introPending = true }
+                        // A new install keeps nothing of an earlier one's logins.
+                        .onAppear {
+                            introPending = true
+                            LoginVault.deleteAll()
+                        }
                 } else if introPending {
                     IntroView { introPending = false }
                 } else {
@@ -83,6 +87,8 @@ struct StrawMoneyBook2App: App {
             }
             .onChange(of: scenePhase) { phase in
                 if phase != .inactive { AppLog.shared.setActive(phase == .active) }
+                // A half-run sign-in is not picked up again later.
+                if phase == .background { BackgroundSync.shared.cancel() }
                 if phase == .active {
                     store.refreshToday()
                     Task {

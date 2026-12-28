@@ -152,13 +152,26 @@ struct PendingView: View {
         suggested = guesses
         let ids = Set(items.bank.map(\.id) + items.invoices.map(\.number))
         // What the other source seems to have booked starts unpicked.
-        let doubtful = Set(items.bank.filter {
+        var doubtful = Set(items.bank.filter {
             $0.row.amountMinor < 0 && store.book.mayBeBooked(amountMinor: $0.row.amountMinor, dayKey: $0.row.dayKey,
                                                               prefix: "einvoice-")
         }.map(\.id) + items.invoices.filter {
             store.book.mayBeBooked(amountMinor: MinorAmount($0.amount) * 100, dayKey: $0.dayKey, prefix: "bank-")
                 || store.book.mayBeBooked(amountMinor: MinorAmount($0.amount) * 100, dayKey: $0.dayKey, prefix: "card-")
         }.map(\.number))
+        // The same purchase waiting from both sources: the invoice starts unpicked.
+        let twins = Set(items.invoices.filter { invoice in
+            guard let day = CivilDate(dayKey: invoice.dayKey)?.dayNumber else { return false }
+            return items.bank.contains {
+                $0.row.amountMinor == -MinorAmount(invoice.amount) * 100
+                    && CivilDate(dayKey: $0.row.dayKey).map { abs($0.dayNumber - day) <= 3 } == true
+            }
+        }.map(\.number))
+        doubtful.formUnion(twins)
+        for accountId in Set(items.bank.map(\.accountId)) {
+            let unsure = store.book.doubtfulTopUps(items.rows(accountId: accountId), accountId: accountId)
+            doubtful.formUnion(items.bank.filter { $0.accountId == accountId && unsure.contains($0.row.id) }.map(\.id))
+        }
         maybe = doubtful
         picked = picked.intersection(ids).union(ids.subtracting(seen).subtracting(doubtful))
         seen = ids

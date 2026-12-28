@@ -99,7 +99,7 @@ extension LedgerBook {
                 let category = categoryById[tx.categoryId]
                 let type = [.expense: "支出", .income: "收入", .transfer: "轉帳", .adjust: "調整"][tx.kind] ?? "調整"
                 let currency = accounts.first { $0.id == accountId }?.currencyCode ?? Self.baseCurrency
-                let rate = currency == Self.baseCurrency ? "1" : String(tx.rate ?? self.rate(of: currency) ?? 1)
+                let rate = currency == Self.baseCurrency ? "1" : (tx.rate ?? self.rate(of: currency)).map { String($0) } ?? ""
                 let row = [type, "\(tx.dayKey) \(tx.time ?? "00:00")", accountNames[accountId] ?? "", ledgerName, currency,
                            major(amount), major(running[accountId] ?? 0),
                            category?.group ?? category?.name ?? "", category?.group == nil ? "" : category?.name ?? "",
@@ -128,10 +128,16 @@ extension LedgerBook {
             guard let i = header.firstIndex(of: name), i < row.count else { return "" }
             return row[i].trimmingCharacters(in: .whitespaces)
         }
-        func account(_ name: String) throws -> String {
+        func account(_ name: String, currency: String, rate: Double?) throws -> String {
             if let found = accounts.first(where: { $0.ledgerId == ledgerId && $0.name == name && $0.deleted != true }) { return found.id }
             report.accounts += 1
-            return try addAccount(ledgerId: ledgerId, name: name).id
+            let id = try addAccount(ledgerId: ledgerId, name: name).id
+            if currency.count == 3, currency != Self.baseCurrency,
+               let index = accounts.firstIndex(where: { $0.id == id }) {
+                accounts[index].currency = currency
+                if let rate, self.rate(of: currency) == nil { try? setRate(currency: currency, rate: rate) }
+            }
+            return id
         }
         for row in rows.dropFirst() {
             let type = value(row, "類型")
@@ -143,7 +149,9 @@ extension LedgerBook {
                 report.skipped += 1
                 continue
             }
-            let accountId = try account(accountName)
+            let currency = value(row, SMBCSV.headers[4]).uppercased()
+            let rate = Double(value(row, SMBCSV.headers[SMBCSV.headers.count - 1])).flatMap { $0 > 0 ? $0 : nil }
+            let accountId = try account(accountName, currency: currency, rate: rate)
             let note = value(row, "備註")
             var categoryId = ""
             if type == "支出" || type == "收入" {
@@ -181,8 +189,10 @@ extension LedgerBook {
                 continue
             }
             let kind: TransactionKind = type == "支出" ? .expense : type == "收入" ? .income : .adjust
-            append(Transaction(id: UUID().uuidString, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId,
-                               kind: kind, amountMinor: minor, dayKey: dayKey, note: note, time: time))
+            var entry = Transaction(id: UUID().uuidString, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId,
+                                    kind: kind, amountMinor: minor, dayKey: dayKey, note: note, time: time)
+            if currency.count == 3 && currency != Self.baseCurrency { entry.rate = rate }
+            append(entry)
             report.transactions += 1
         }
         if pendingOut != nil { report.skipped += 1 }

@@ -25,6 +25,8 @@ final class CustomBanks: ObservableObject {
         store()
     }
 
+    func reset() { all = [] }
+
     private func store() {
         UserDefaults.standard.set(try? JSONEncoder().encode(all), forKey: Self.key)
     }
@@ -143,7 +145,8 @@ private struct CustomBankView: View {
         }
         .themedPage()
         .logged("自訂銀行")
-        .onAppear { BackgroundSync.shared.cancel() }
+        .onAppear { BackgroundSync.shared.hold("custom") }
+        .onDisappear { BackgroundSync.shared.release("custom") }
     }
 }
 
@@ -161,7 +164,7 @@ struct ShareText: Identifiable {
 /// Fills the login, remembers which look-up links the user presses, presses them again next time,
 /// and reads any statement that shows. Signing in stays with the user.
 @MainActor
-private final class CustomPortal: NSObject, ObservableObject, WKNavigationDelegate, WKScriptMessageHandler {
+private final class CustomPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private var bank: CustomBank
     @Published private(set) var rows: [BankRow] = []
     @Published var status = T("請登入。走到交易明細頁一次，下次就會自動前往。")
@@ -182,6 +185,7 @@ private final class CustomPortal: NSObject, ObservableObject, WKNavigationDelega
         configuration.userContentController.add(Weak(self), name: "step")
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
+        view.uiDelegate = self
         load(view)
         return view
     }()
@@ -215,9 +219,9 @@ private final class CustomPortal: NSObject, ObservableObject, WKNavigationDelega
     func tick() async {
         guard onSite, !view.isLoading else { return }
         let found = bank.rows(tables: await tables())
-        let known = Set(rows.map(\.id))
-        rows += found.filter { !known.contains($0.id) }
-        if !rows.isEmpty {
+        // Only the page on screen: two accounts looked at in turn are never mixed.
+        rows = found
+        if !found.isEmpty {
             status = T("找到明細，可以匯入。")
             return
         }
@@ -247,7 +251,7 @@ private final class CustomPortal: NSObject, ObservableObject, WKNavigationDelega
             + ".slice(0,30).map(function(e){ return (e.name || e.id) + ':' + e.type; }).join(',') + ']'; }).join('\\n'); })()") as? String ?? ""
         let tables = await tables()
         let masked = fields.replacingOccurrences(of: "[0-9]{4,}", with: "9999", options: .regularExpression)
-        return """
+        let text = """
         StrawMB \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
         銀行：\(bank.name)
         網域：\(bank.domain ?? "")
@@ -257,6 +261,7 @@ private final class CustomPortal: NSObject, ObservableObject, WKNavigationDelega
         \(masked)
         \(BankRow.layout(tables: tables))
         """
+        return text.replacingOccurrences(of: "[0-9]{6,}", with: "999999", options: .regularExpression)
     }
 
     private func tables() async -> [[[String]]] {
@@ -315,6 +320,19 @@ private final class CustomPortal: NSObject, ObservableObject, WKNavigationDelega
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let scheme = action.request.url?.scheme
         decisionHandler(scheme == "https" || scheme == "about" ? .allow : .cancel)
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        // A link that wants a new window opens here.
+        if action.request.url?.scheme == "https" { webView.load(action.request) }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        status = message
+        completionHandler()
     }
 
     private final class Weak: NSObject, WKScriptMessageHandler {

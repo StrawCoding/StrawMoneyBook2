@@ -10,6 +10,8 @@ public struct ImportRecord: Codable, Equatable, Identifiable {
     /// The entry as booked, or as it was when revoked, so it can be put back.
     public var entry: Transaction
     public var revoked: Bool
+    /// On a bank debit: the card top-up transfer that stands for it.
+    public var pairedWith: String? = nil
 }
 
 extension LedgerBook {
@@ -43,7 +45,8 @@ extension LedgerBook {
 
     /// What sync booked and the user deleted stays out of later syncs.
     mutating func rememberRemovedImport(_ entry: Transaction) {
-        guard entry.id.hasPrefix("bank-") || entry.id.hasPrefix("einvoice-") else { return }
+        guard ["bank-", "einvoice-", "card-"].contains(where: entry.id.hasPrefix) else { return }
+        releasePairs(transferIds: [entry.id])
         var list = importLog ?? []
         if let index = list.firstIndex(where: { $0.id == entry.id }) {
             list[index].entry = entry
@@ -66,17 +69,39 @@ extension LedgerBook {
             list[index].revoked = true
         }
         importLog = list
+        releasePairs(transferIds: ids)
+    }
+
+    /// Without its transfer, the bank debit it stood for is booked again.
+    private mutating func releasePairs(transferIds: Set<String>) {
+        var list = importLog ?? []
+        for index in list.indices where list[index].pairedWith.map(transferIds.contains) == true {
+            let entry = list[index].entry
+            if accounts.contains(where: { $0.id == entry.accountId }) {
+                if !transactions.contains(where: { $0.id == entry.id }) { append(entry) }
+                list[index].revoked = false
+            }
+            list[index].pairedWith = nil
+        }
+        importLog = list
     }
 
     /// Books revoked entries again.
     public mutating func restoreImports(ids: Set<String>) throws {
         var list = importLog ?? []
-        for index in list.indices where ids.contains(list[index].id) && list[index].revoked {
+        // A debit its top-up transfer stands for is not booked a second time.
+        var back: [Transaction] = []
+        for index in list.indices where ids.contains(list[index].id) && list[index].revoked && list[index].pairedWith == nil {
             let entry = list[index].entry
             guard accounts.contains(where: { $0.id == entry.accountId }) else { throw LedgerBookError.notFound("帳戶") }
-            if !transactions.contains(where: { $0.id == entry.id }) { append(entry) }
+            if !transactions.contains(where: { $0.id == entry.id }) {
+                append(entry)
+                back.append(entry)
+            }
             list[index].revoked = false
         }
         importLog = list
+        // A top-up transfer that returns takes the place of its bank debit again.
+        for transfer in back where transfer.kind == .transfer && transfer.id.hasPrefix("card-") { pairDebit(of: transfer) }
     }
 }

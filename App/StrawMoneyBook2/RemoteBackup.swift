@@ -40,6 +40,21 @@ enum Secrets {
         SecItemAdd(item as CFDictionary, nil)
     }
 
+    /// Removes every saved value whose account starts with `prefix`.
+    static func delete(prefix: String) {
+        let all: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                  kSecAttrService as String: "com.strawcoding.strawmoneybook2.backup",
+                                  kSecReturnAttributes as String: true, kSecMatchLimit as String: kSecMatchLimitAll]
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(all as CFDictionary, &out) == errSecSuccess,
+              let items = out as? [[String: Any]] else { return }
+        for item in items {
+            if let account = item[kSecAttrAccount as String] as? String, account.hasPrefix(prefix) {
+                SecItemDelete(query(account) as CFDictionary)
+            }
+        }
+    }
+
     static func deleteAll() {
         SecItemDelete([kSecClass as String: kSecClassGenericPassword,
                        kSecAttrService as String: "com.strawcoding.strawmoneybook2.backup"] as CFDictionary)

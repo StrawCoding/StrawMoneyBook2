@@ -22,7 +22,14 @@ enum DirectRequest {
         var x = 0;
         Array.from(row.cells).forEach(function(cell) {
           while (grid[y][x] !== undefined) x++;
-          var text = (cell.innerText || '').trim();
+          var text;
+          if (cell.getClientRects().length) text = (cell.innerText || '').trim();
+          else {
+            // Not laid out: innerText would run the lines of a cell together.
+            var copy = cell.cloneNode(true);
+            copy.querySelectorAll('br').forEach(function(br){ br.replaceWith(' '); });
+            text = (copy.textContent || '').trim();
+          }
           for (var dy = 0; dy < (cell.rowSpan || 1) && y + dy < grid.length; dy++)
             for (var dx = 0; dx < (cell.colSpan || 1); dx++) grid[y + dy][x + dx] = text;
           x += cell.colSpan || 1;
@@ -52,7 +59,7 @@ enum DirectRequest {
         doc.addEventListener('submit', stop);
         undo.push(function() { proto.submit = own; doc.removeEventListener('submit', stop); });
       });
-      try { trigger(); } finally { undo.forEach(function(u) { u(); }); }
+      try { trigger(); } catch (e) { return {state: 'failed', why: 'trigger ' + (e && e.name)}; } finally { undo.forEach(function(u) { u(); }); }
       if (!form) return {state: 'submitted'};
       var doc = form.ownerDocument, win = doc.defaultView, frame = null;
       function ordinary(why) {
@@ -172,7 +179,7 @@ enum DirectRequest {
         var token = (await first.text()).trim();
         if (token.charAt(0) === '"') token = JSON.parse(token);
         if (!token || token.charAt(0) === '{') return {why: 'token format'};
-        var seen = {}, repeats = 0;
+        var seen = {}, repeats = 0, total = 0, pageCount = 0;
         for (var page = 0; page < 60; page++) {
           var reply = await post('searchCarrierInvoice?page=' + page + '&size=100', JSON.stringify({token: token}));
           if (!reply.ok) return {why: 'search ' + reply.status};
@@ -182,7 +189,17 @@ enum DirectRequest {
           fresh.forEach(function(c){ seen[c.invoiceNumber] = true; });
           if (fresh.length) pages.push(text);
           repeats = fresh.length ? 0 : repeats + 1;
+          total = answer.totalElements || total;
+          pageCount = answer.totalPages || pageCount;
           if (!answer.content.length || repeats > 1 || page + 1 >= (answer.totalPages || 1)) break;
+        }
+        if (total && Object.keys(seen).length < total) {
+          // Pages that count from one have their last page here.
+          var extra = await post('searchCarrierInvoice?page=' + pageCount + '&size=100', JSON.stringify({token: token}));
+          var rest = await extra.text();
+          (JSON.parse(rest).content || []).forEach(function(c){ seen[c.invoiceNumber] = true; });
+          pages.push(rest);
+          if (Object.keys(seen).length < total) return {why: 'count'};
         }
       }
     } catch (e) { return {why: String(e && e.name)}; }

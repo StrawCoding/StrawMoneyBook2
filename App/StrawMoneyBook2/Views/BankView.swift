@@ -63,7 +63,8 @@ struct BankView: View {
         .logged("華南銀行")
         .modifier(LearningPrompt())
         .task { await Consent.upload() }
-        .onAppear { BackgroundSync.shared.cancel() }
+        .onAppear { BackgroundSync.shared.hold("bank") }
+        .onDisappear { BackgroundSync.shared.release("bank") }
     }
 }
 
@@ -123,6 +124,10 @@ private struct BankPortalView: View {
     var body: some View {
         VStack(spacing: 0) {
             if !hidden { Text(portal.status).font(.footnote).themeColor(\.muted).padding(8) }
+            if portal.needsConfirm {
+                Text(T("上次登入沒有成功。請確認帳密後再送出。")).font(.footnote).themeColor(\.danger).padding(8)
+                Button(T("用已儲存的帳密登入")) { portal.confirmLogin() }.padding(.bottom, 8)
+            }
             let checking = hidden && portal.verifying && !portal.needsStart
             if checking {
                 Spacer()
@@ -161,7 +166,7 @@ private struct BankPortalView: View {
                 Button(T("匯出簽署紀錄")) { shared = Consent.export().map(SharedFile.init) }
                 Menu(T("撤回同意")) {
                     Button(T("撤回並刪除已存帳密"), role: .destructive) {
-                        LoginVault.delete(BankPortal.site)
+                        LoginVault.deleteAll()
                         revoke()
                     }
                 }
@@ -413,6 +418,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published private(set) var bankAccounts: [BankAccount] = []
 
     private var filled = false
+    /// The saved login is in the page's boxes; without it the page is left as it is.
+    private var entered = false
     /// Submit once after the user completes Turnstile; the challenge itself stays user-operated.
     private var verificationSubmitted = false
     private var asked = false
@@ -422,7 +429,16 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var waited = 0
     private var clicks = 0
     private var done: Set<String> = []
-    private var added = 0
+    private(set) var added = 0
+    /// Why this run did not get everything, for the sync that runs unseen.
+    private(set) var problem: String?
+    /// The saved login did not get in last time: it is sent again only when the user says so.
+    @Published private(set) var needsConfirm = false
+
+    func confirmLogin() {
+        LoginGate.clear(Self.site)
+        needsConfirm = false
+    }
 
     // The debit card statement page, read after the accounts.
     private var cardRange = 0
@@ -437,6 +453,12 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     var mapping: [String: String] {
         UserDefaults.standard.dictionary(forKey: Self.mapKey) as? [String: String] ?? [:]
+    }
+
+    /// After a restore the older book needs its days asked for again.
+    static func forgetProgress() {
+        for key in UserDefaults.standard.dictionaryRepresentation().keys
+        where key.hasPrefix(lastKey) || key == runKey { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     static func synced(_ bankAccount: String) {
@@ -468,6 +490,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func reload() {
         (queried, done, clicks, added, filled, finished, verifying, idle) = (nil, [], 0, 0, false, false, false, 0)
         verificationSubmitted = false
+        (entered, needsConfirm) = (false, false)
+        problem = nil
         (part, collected) = (0, [])
         resetCards()
         status = T("正在連線…")
@@ -498,19 +522,27 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             resetCards()
             idle = 0
             await fill()
-            let check = await run(Self.verifyScript) as? String ?? "none"
-            verifying = filled
+            let check = entered ? await run(Self.verifyScript) as? String ?? "none" : "none"
+            verifying = entered
             verified = check != "wait"
-            if check == "ok", !verificationSubmitted {
+            if check == "ok", !verificationSubmitted, LoginGate.blocked(Self.site) {
+                needsConfirm = true
+                status = T("上次登入沒有成功。請確認帳密後再送出。")
+            } else if check == "ok", !verificationSubmitted {
                 verificationSubmitted = true
+                LoginGate.attempt(Self.site)
                 status = T("驗證完成，正在登入並同步…")
                 submit()
             }
         case "clicked":
+            needsConfirm = false
+            LoginGate.clear(Self.site)
             verifying = false
             clicks += 1
             status = T("正在開啟帳務查詢…")
         case "form":
+            needsConfirm = false
+            LoginGate.clear(Self.site)
             (verifying, idle) = (false, 0)
             guard syncing else {
                 status = T("自動同步已關閉：查詢後按「擷取本頁明細」。")
@@ -586,6 +618,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         guard let fields = LoginVault.load(Self.site), fields.count == 3,
               let host = view.url?.host, Self.isBank(host) else { return }
         _ = await run(Self.fillScript + "(" + jsLiteral(fields) + ")")
+        entered = true
         status = T("帳密已填好，請完成驗證後按登入。")
     }
 
@@ -621,6 +654,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             cardAccount = (account, from)
         }
         if failed {
+            problem = T("這一頁沒有找到交易明細")
             let tables = await run(Self.tables) as? [[[String]]] ?? []
             AppLog.shared.write("華南自動查詢 0 筆，表格結構：\(BankRow.layout(tables: tables))")
         }
@@ -637,11 +671,19 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         if Automation.write {
             let ledgerId = store.book.accounts.first { $0.id == accountId }?.ledgerId ?? store.activeLedgerId
             var count = 0
-            if store.run({ count = try $0.importBankRows(found, ledgerId: ledgerId, accountId: accountId, learn: Automation.learn) }) {
+            // What an invoice seems to have booked waits for the user instead.
+            let gone = Set(found.map(\.id)).subtracting(PendingInbox.shared.items.wanted(found, accountId: accountId).map(\.id))
+            let doubtful = store.book.doubtful(found).union(store.book.doubtfulTopUps(found, accountId: accountId))
+            if store.run({ count = try $0.importBankRows(found, ledgerId: ledgerId, accountId: accountId,
+                                                         learn: Automation.learn, skip: doubtful.union(gone)) }) {
+                PendingInbox.shared.change { $0.add(found.filter { doubtful.contains($0.id) }, accountId: accountId, book: store.book) }
                 // An unfinished range is asked for again next time.
                 if complete { Self.synced(bankAccount) }
                 added += count
                 status = T("已自動匯入 \(added) 筆")
+            } else {
+                problem = store.takeError() ?? T("儲存失敗")
+                status = problem ?? ""
             }
         } else {
             // Entries already in the book still take the statement's date.
@@ -718,6 +760,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         cardRows = []
         if !found.isEmpty { book(found, bankAccount: target.bank, complete: false) }
         else if added == 0 && complete { status = T("刷卡紀錄沒有新明細") }
+        if !complete { problem = T("簽帳卡刷卡紀錄沒有讀完，下次同步會再試") }
         if !complete { status = T("簽帳卡刷卡紀錄沒有讀完，下次同步會再試") }
     }
 
@@ -741,6 +784,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     private func send(_ call: String, _ arguments: [String: Any]) async -> [String: Any] {
         let result = await DirectRequest.call(view, DirectRequest.bank + "\nreturn await " + call + ";", arguments)
+        if result.isEmpty { directOff = true }
         if let why = result["why"] as? String {
             directOff = true
             AppLog.shared.write("華南直接查詢改用一般送出：\(why)")
@@ -890,6 +934,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
       return {state: 'idle'};
     })
     """
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { reload() }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

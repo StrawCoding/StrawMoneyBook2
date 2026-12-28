@@ -130,6 +130,8 @@ struct StatementPayForm: View {
     @EnvironmentObject private var store: BookStore
     @State private var source = ""
     @State private var amount = ""
+    /// What the form itself put in; a typed amount is left alone.
+    @State private var filled = ""
     @State private var date = Date()
 
     var body: some View {
@@ -145,6 +147,18 @@ struct StatementPayForm: View {
             TextField(T("金額"), text: $amount).keyboardType(.decimalPad)
             DatePicker(T("日期"), selection: $date, displayedComponents: .date)
         }
-        .onAppear { if amount.isEmpty { amount = editableAmount(statement.remainingMinor) } }
+        .onAppear { if amount.isEmpty { (amount, filled) = (editableAmount(statement.remainingMinor), editableAmount(statement.remainingMinor)) } }
+        // The amount is in the currency of the account paying.
+        .onChange(of: source) { id in
+            let book = store.book
+            func rate(_ accountId: String) -> Double? {
+                guard let code = book.accounts.first(where: { $0.id == accountId })?.currencyCode else { return nil }
+                return code == LedgerBook.baseCurrency ? 1 : book.rate(of: code)
+            }
+            guard let card = rate(accountId), let paying = rate(id), paying > 0 else { return }
+            guard amount == filled else { return }
+            filled = editableAmount(MinorAmount((Double(statement.remainingMinor) * card / paying).rounded()))
+            amount = filled
+        }
     }
 }

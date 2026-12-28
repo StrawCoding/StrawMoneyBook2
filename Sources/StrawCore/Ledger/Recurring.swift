@@ -154,6 +154,8 @@ extension LedgerBook {
         for i in subs.indices {
             let sub = subs[i]
             // Days the app was not opened on are recorded on the next run, each under its own date.
+            // An archived account is not charged; the subscription waits for it.
+            if accounts.contains(where: { $0.id == sub.accountId && $0.archived == true }) { continue }
             for date in sub.rule.due(through: today) {
                 let id = "sub-\(sub.id)-\(date)"
                 if !transactions.contains(where: { $0.id == id }) {

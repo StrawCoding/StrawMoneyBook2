@@ -1092,6 +1092,22 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 帳密已填好，請檢查後完成驗證並登入。|Login filled in. Check it, complete any verification and sign in.|ログイン情報を入力しました。確認してログインしてください。
 自動前往明細頁…|Going to the transaction page…|明細ページへ移動中…
 找不到上次的按鈕，請手動前往明細頁。|The saved button is not there; go to the transaction page by hand.|保存したボタンがありません。手動で移動してください。
+只存在這支手機的鑰匙圈，不進備份與同步。|Kept only in this phone's keychain, never in backups or sync.|この端末のキーチェーンのみに保存し、バックアップや同期には含めません。
+儲存的帳密會自動填入；圖形驗證碼由手機辨識，真人驗證由您操作。|Saved logins are filled in; image codes are read on the phone; you do human checks.|保存したログイン情報を自動入力します。画像コードは端末で読み取り、人間確認はお客様が操作します。
+部分月份沒有查到回應，下次會再查|Some months got no answer and will be asked again|一部の月は応答がなく、次回再照会します
+官網可能已改版，請在右上角顯示網頁自行查詢。|The site may have changed; show the page from the top-right menu and query there.|サイトが変更された可能性があります。右上からページを表示して照会してください。
+華南銀行：上次登入沒有成功，請開啟「銀行同步」確認帳密|Hua Nan: the last sign-in failed; open bank sync and check your login|華南銀行：前回のログインに失敗しました。銀行同期を開いて確認してください
+電子發票：上次登入沒有成功，請開啟「電子發票」確認帳密|E-invoice: the last sign-in failed; open it and check your login|電子発票：前回のログインに失敗しました。開いて確認してください
+{0}：請開啟查詢重新選擇帳戶|{0}: open it and choose the account again|{0}：開いて口座を選び直してください
+上次登入沒有成功。請確認帳密後再送出。|The last sign-in did not succeed. Check your login before sending it again.|前回のログインに失敗しました。情報を確認してから送信してください。
+用已儲存的帳密登入|Sign in with the saved login|保存した情報でログイン
+{0}：還有下一頁，請開啟查詢|{0}: there are more pages; open it|{0}：次のページがあります。開いて照会してください
+另有較早的 {0} 筆入帳|{0} earlier payments not listed|以前の入金 {0} 件は省略
+amountMinor 必須為有效數字|The amount is not a valid number|金額が正しい数値ではありません
+amountMinor 超出範圍|The amount is out of range|金額が範囲外です
+amountMinor 必須為大於或等於 0 的數字|The amount must be 0 or more|金額は0以上にしてください
+amountMinor 必須為大於 0 的數字|The amount must be greater than 0|金額は0より大きくしてください
+adjustment amountMinor 不能為 0|An adjustment cannot be 0|調整額は0にできません
 華南銀行|Hua Nan Bank|華南銀行
 第一銀行|First Bank|第一銀行
 尚未支援|Not yet supported|未対応
@@ -1222,7 +1238,6 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 電子發票（{0}）|E-invoices ({0})|電子発票（{0}）
 從備份恢復|Restore from backup|バックアップから復元
 從檔案選取（StrawMB 或 SMB）|Choose a file (StrawMB or SMB)|ファイルから選択（StrawMB または SMB）
-略過|Skip|スキップ
 開啟自動備份|Turn on automatic backup|自動バックアップを有効にする
 換手機或刪掉 App 時，可以用備份恢復帳本。|A backup brings your books back after changing phones or deleting the app.|機種変更やアプリ削除の後も、バックアップから帳簿を復元できます。
 WebDAV／SFTP 伺服器|WebDAV / SFTP server|WebDAV／SFTP サーバー

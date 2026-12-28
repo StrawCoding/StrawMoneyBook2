@@ -11,8 +11,18 @@ final class BackgroundSync {
 
     private var task: Task<Void, Never>?
     private weak var web: WKWebView?
+    /// Sync screens open by hand. While one is, nothing signs in behind it.
+    private var held: Set<String> = []
+    /// Entries booked by the run in progress.
+    private var added = 0
 
-    /// A sync screen opened by hand takes over; a second sign-in would end the first.
+    func hold(_ screen: String) {
+        held.insert(screen)
+        cancel()
+    }
+
+    func release(_ screen: String) { held.remove(screen) }
+
     func cancel() {
         task?.cancel()
         task = nil
@@ -20,34 +30,42 @@ final class BackgroundSync {
     }
 
     func start(_ sources: [AutoSync.Source], store: BookStore) {
-        guard task == nil, !sources.isEmpty else { return }
+        guard task == nil, held.isEmpty, !sources.isEmpty, window != nil else { return }
         task = Task { @MainActor in
-            let entries = store.book.transactions.count, waiting = PendingInbox.shared.items.count
+            let waiting = PendingInbox.shared.items.count
+            added = 0
             var finished = false
             var problems: [String] = []
             for source in sources {
+                AutoSync.tried(source)
                 let problem: String?
                 switch source {
                 case .bank: problem = await bank(store)
                 case .invoice: problem = await invoices(store)
                 case .card(let card): problem = await transit(card, store)
                 }
-                web?.removeFromSuperview()
                 if Task.isCancelled { return }
-                if let problem { problems.append(problem) } else { finished = true }
+                web?.removeFromSuperview()
+                if let problem { problems.append(problem) } else {
+                    finished = true
+                    AutoSync.succeeded(source)
+                }
+                if problem != nil { AutoSync.failed(source) }
             }
-            SyncNotice.post(finished: finished,
-                            added: max(0, store.book.transactions.count - entries),
+            SyncNotice.post(finished: finished, added: added,
                             waiting: max(0, PendingInbox.shared.items.count - waiting),
                             problems: problems)
             task = nil
         }
     }
 
+    private var window: UIWindow? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first(where: \.isKeyWindow)
+    }
+
     /// Behind the app's screens: a page that is in no window is slowed down or stopped by iOS.
     fileprivate func hide(_ view: WKWebView) {
-        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows).first(where: \.isKeyWindow)
         view.frame = window?.bounds ?? CGRect(x: 0, y: 0, width: 390, height: 844)
         view.isUserInteractionEnabled = false
         view.accessibilityElementsHidden = true
@@ -62,6 +80,7 @@ final class BackgroundSync {
         let portal = BankPortal()
         portal.store = store
         portal.quiet = true
+        if LoginGate.blocked(BankPortal.site) { return T("華南銀行：上次登入沒有成功，請開啟「銀行同步」確認帳密") }
         if portal.needsStart || portal.mapping.values.allSatisfy(\.isEmpty) {
             return T("華南銀行：請先手動同步一次並設定帳戶")
         }
@@ -70,7 +89,10 @@ final class BackgroundSync {
         for _ in 0..<160 {
             if Task.isCancelled { return nil }
             await portal.tick()
-            if portal.finished { return nil }
+            if portal.finished {
+                added += portal.added
+                return portal.problem.map { T("華南銀行") + "：" + $0 }
+            }
             // The "are you human" box did not pass by itself; only the user may tick it.
             unticked = portal.verifying && !portal.verified ? unticked + 1 : 0
             if unticked > 20 || portal.needsMapping { break }
@@ -81,15 +103,18 @@ final class BackgroundSync {
 
     private func invoices(_ store: BookStore) async -> String? {
         let portal = InvoicePortal()
+        if LoginGate.blocked(InvoicePortal.site) { return T("電子發票：上次登入沒有成功，請開啟「電子發票」確認帳密") }
         if portal.needsStart { return T("電子發票：請先手動同步一次") }
         hide(portal.makeWebView())
         for _ in 0..<160 {
             if Task.isCancelled { return nil }
             await portal.tick()
             if portal.finished {
-                portal.autoImport(portal.invoices, into: store)
+                added += portal.autoImport(portal.invoices, into: store)
+                _ = store.takeError()
                 // What was not booked automatically waits in the list for the user.
                 PendingInbox.shared.change { $0.add(portal.invoices, book: store.book) }
+                if portal.incomplete { return T("部分月份沒有查到回應，下次會再查") }
                 InvoicePortal.markSynced()
                 return nil
             }
@@ -108,27 +133,42 @@ extension BackgroundSync {
             if Task.isCancelled { return nil }
             await portal.tick()
             if !portal.rows.isEmpty {
-                book(portal.rows, card: card, store: store)
-                return nil
+                let before = added + PendingInbox.shared.items.count
+                if let problem = book(portal.rows, card: card, store: store) { return problem }
+                // With nothing new on this page there is nothing to tell about the next.
+                if added + PendingInbox.shared.items.count == before { return nil }
+                return await portal.hasMorePages() ? T("\(card.name)：還有下一頁，請開啟查詢") : nil
             }
-            if portal.answered || portal.picture != nil { break }
+            // Only the site saying there is nothing is a finished run.
+            if portal.empty { return nil }
+            if portal.picture != nil || portal.answered { break }
             await pause()
         }
         return T("\(card.name)：需要您開啟查詢")
     }
 
-    private func book(_ found: [BankRow], card: TransitCard, store: BookStore) {
+    private func book(_ found: [BankRow], card: TransitCard, store: BookStore) -> String? {
         let defaults = UserDefaults.standard
         guard let accountId = defaults.string(forKey: card.accountKey),
-              let account = store.activeAccounts.first(where: { $0.id == accountId }) else { return }
-        let rows = TransitCard.bookable(found, accountId: accountId,
-                                        topUpFrom: defaults.string(forKey: card.topUpKey) ?? "")
+              let account = store.book.accounts.first(where: {
+                  $0.id == accountId && $0.archived != true && $0.deleted != true
+              }) else { return T("\(card.name)：請開啟查詢重新選擇帳戶") }
+        let rows = TransitCard.bookable(found, accountId: accountId, topUpFrom: defaults.string(forKey: card.topUpKey) ?? "")
+        // Thrown away lines are still matched against, only not booked.
+        let gone = Set(rows.map(\.id)).subtracting(PendingInbox.shared.items.wanted(rows, accountId: accountId).map(\.id))
         if Automation.write {
-            _ = store.run { _ = try $0.importBankRows(rows, ledgerId: account.ledgerId, accountId: accountId,
-                                                      learn: Automation.learn) }
+            let doubtful = store.book.doubtful(rows).union(store.book.doubtfulTopUps(rows, accountId: accountId))
+            var count = 0
+            guard store.run({ count = try $0.importBankRows(rows, ledgerId: account.ledgerId, accountId: accountId,
+                                                            learn: Automation.learn, skip: doubtful.union(gone)) }) else {
+                return card.name + "：" + (store.takeError() ?? T("儲存失敗"))
+            }
+            added += count
+            PendingInbox.shared.change { $0.add(rows.filter { doubtful.contains($0.id) }, accountId: accountId, book: store.book) }
         } else {
             PendingInbox.shared.change { $0.add(rows, accountId: accountId, book: store.book) }
         }
+        return nil
     }
 }
 

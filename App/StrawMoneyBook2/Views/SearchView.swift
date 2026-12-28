@@ -93,6 +93,7 @@ struct SearchView: View {
                     }
                 }
             }
+            .onChange(of: results.map(\.id)) { selected.formIntersection($0) }
             .confirmationDialog(T("刪除 \(selected.count) 筆交易？"), isPresented: $confirming, titleVisibility: .visible) {
                 Button(T("刪除"), role: .destructive) { finish(store.deleteTransactions(selected)) }
             }

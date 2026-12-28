@@ -223,17 +223,22 @@ enum ClaimPDF {
         }
         y += 58 + 68 + gap
 
-        if !c.note.isEmpty {
-            let h = 12 + 16 + 6 + height(c.note, width - 28, attributes(13, ink)) + 12
+        // The summary has one page; a very long note or list is cut there, the totals stay complete.
+        let short = c.note.split(separator: "\n", omittingEmptySubsequences: false).prefix(6).joined(separator: "\n").prefix(240)
+        let note = short.count < c.note.count ? short + "…" : c.note
+        if !note.isEmpty {
+            let h = 12 + 16 + 6 + height(note, width - 28, attributes(13, ink)) + 12
             box(CGRect(x: margin, y: y, width: width, height: h), radius: 18, fill: .white, border: line)
             draw(T("備註"), margin + 14, y + 12, width - 28, attributes(11, muted))
-            draw(c.note, margin + 14, y + 34, width - 28, attributes(13, ink))
+            draw(note, margin + 14, y + 34, width - 28, attributes(13, ink))
             y += h + gap
         }
 
         if c.hasPaid || !c.payments.isEmpty {
             let rowHeight: CGFloat = 32
-            let h = 12 + 20 + 8 + rowHeight * CGFloat(max(1, c.payments.count) + 1) + 12
+            let listed = Array(c.payments.suffix(8))
+            let hidden = c.payments.count - listed.count
+            let h = 12 + 20 + 8 + rowHeight * CGFloat(max(1, listed.count) + (hidden > 0 ? 2 : 1)) + 12
             box(CGRect(x: margin, y: y, width: width, height: h), radius: 18, fill: .white, border: line)
             draw(T("入帳紀錄"), margin + 14, y + 12, width - 28, attributes(14, ink, bold: true))
             var top = y + 40
@@ -254,7 +259,11 @@ enum ClaimPDF {
             if c.payments.isEmpty {
                 draw(T("尚無入帳紀錄"), margin + 26, top + 9, inner, attributes(12, muted))
             }
-            for payment in c.payments { paymentRow([payment.0, payment.1, payment.2], head: false) }
+            if hidden > 0 {
+                draw(T("另有較早的 \(hidden) 筆入帳"), margin + 26, top + 9, inner, attributes(12, muted))
+                top += rowHeight
+            }
+            for payment in listed { paymentRow([payment.0, payment.1, payment.2], head: false) }
             y += h + gap
         }
         return y

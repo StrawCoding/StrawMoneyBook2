@@ -17,6 +17,17 @@ public struct PendingImports: Codable, Equatable {
 
     public func rows(accountId: String) -> [BankRow] { bank.filter { $0.accountId == accountId }.map(\.row) }
 
+    /// Without what the user has thrown away; used before booking by itself.
+    public func wanted(_ rows: [BankRow], accountId: String) -> [BankRow] {
+        let gone = Set(discarded ?? [])
+        return rows.filter { !gone.contains($0.id + "-" + accountId) }
+    }
+
+    public func wanted(_ invoices: [EInvoice]) -> [EInvoice] {
+        let gone = Set(discarded ?? [])
+        return invoices.filter { !gone.contains("einvoice-" + $0.number) }
+    }
+
     /// Fetching the same days again adds nothing; what the book already has is left out.
     public mutating func add(_ rows: [BankRow], accountId: String, book: LedgerBook) {
         var all = self.rows(accountId: accountId)
@@ -30,7 +41,10 @@ public struct PendingImports: Codable, Equatable {
 
     public mutating func add(_ found: [EInvoice], book: LedgerBook) {
         let have = Set(invoices.map(\.number))
-        invoices += found.filter { !have.contains($0.number) && !book.hasInvoice($0.number) }
+        let gone = Set(discarded ?? [])
+        invoices += found.filter {
+            !have.contains($0.number) && !book.hasInvoice($0.number) && !gone.contains("einvoice-" + $0.number)
+        }
     }
 
     /// Drops what has been booked since it was fetched.
@@ -41,7 +55,8 @@ public struct PendingImports: Codable, Equatable {
 
     public mutating func discard(bank ids: Set<String>, invoices numbers: Set<String>) {
         bank.removeAll { ids.contains($0.id) }
-        if !ids.isEmpty { discarded = Array(((discarded ?? []) + ids.sorted()).suffix(500)) }
+        let thrown = ids.sorted() + numbers.sorted().map { "einvoice-" + $0 }
+        if !thrown.isEmpty { discarded = Array(((discarded ?? []) + thrown).suffix(500)) }
         invoices.removeAll { numbers.contains($0.number) }
     }
 }

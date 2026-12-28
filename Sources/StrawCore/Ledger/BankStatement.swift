@@ -3,7 +3,7 @@ import Foundation
 /// One line of a bank statement read from a web page. Parsing follows SMB `HuaNanBankAutomation`.
 public struct BankRow: Codable, Equatable, Identifiable {
     /// Same line again (another scrape of the same days) → same id.
-    public let id: String
+    public var id: String
     public let dayKey: String
     /// Signed: money out < 0.
     public let amountMinor: MinorAmount
@@ -14,6 +14,8 @@ public struct BankRow: Codable, Equatable, Identifiable {
     public var isCardRecord: Bool? = nil
     /// For a stored-value card's top-up: the account the money came from.
     public var transferFrom: String? = nil
+    /// The stored value left after the line, when a card page shows it.
+    public var balance: String? = nil
 
     /// Rows of every table that has a date column and a 支出／存入 column.
     /// Each table is a list of rows, each row a list of cell texts, header first.
@@ -128,9 +130,15 @@ public struct BankRow: Codable, Equatable, Identifiable {
         let labels = ["日", "時間", "摘要", "說明", "備註", "支出", "存入", "提", "存款", "餘額", "金額", "交易", "帳號", "幣別",
                       "消費", "特店", "商店名稱", "入帳", "授權", "卡號", "國別", "場所", "地點", "類別", "業者"]
         func compact(_ cell: String) -> String { cell.filter { !$0.isWhitespace } }
+        // Only a whole column name stays readable; a shop name that merely contains one does not.
+        let tails = ["", "日", "日期", "時間", "金額", "摘要", "說明", "類別", "類型", "別", "種類", "項目", "名稱", "場所", "地點",
+                     "帳號", "餘額", "序號", "卡號", "註記", "幣別", "機構", "方式", "國別"]
+        let heads = labels + ["", "交易", "消費", "入帳", "授權", "扣款", "加值", "特約", "支出", "存入", "提款", "存款", "起帳", "記帳"]
+        let names = Set(heads.flatMap { head in tails.map { head + $0 } }).subtracting([""])
         func isLabel(_ cell: String) -> Bool {
-            let text = compact(cell)
-            return text.count <= 12 && !text.contains(where: \.isNumber) && labels.contains(where: text.contains)
+            var text = compact(cell)
+            if let open = text.firstIndex(where: { $0 == "(" || $0 == "（" }) { text = String(text[..<open]) }
+            return names.contains(text)
         }
         func mask(_ cell: String) -> String {
             let text = compact(cell)
@@ -226,14 +234,17 @@ extension LedgerBook {
             }
             // Entries already tied to a bank or card row are matched by id below, not by amount. A card
             // top-up does count for the account it took the money from.
-            let paidTopUp = tx.id.hasPrefix("card-") && tx.kind == .transfer && tx.accountId == accountId
-            if !tx.id.hasPrefix("bank-") && (!tx.id.hasPrefix("card-") || paidTopUp) {
+            // Card top-ups are matched by `topUpPairs`, which allows the bank to post days later.
+            if !tx.id.hasPrefix("bank-") && !tx.id.hasPrefix("card-") {
                 have["\(tx.dayKey)|\(signed)", default: 0] += 1
             }
         }
         let revoked = (importLog ?? []).filter(\.revoked).map(\.id)
         let doubled = cardDoubles(rows, accountId: accountId).doubled
+            .union(topUpPairs(rows, accountId: accountId).keys)
+        var listed: Set<String> = []
         return rows.filter { row in
+            if !listed.insert(row.id).inserted { return false }
             if doubled.contains(row.id) { return false }
             // Taken back by the user: stays out, whichever account it was in.
             if revoked.contains(where: { $0.hasPrefix(row.id + "-") }) { return false }
@@ -243,6 +254,91 @@ extension LedgerBook {
             have[key] = count - 1
             return false
         }
+    }
+
+    /// Words by which a bank line says it paid for a stored-value card.
+    private static let topUpWords = ["加值", "悠遊", "一卡通", "icash", "愛金卡"]
+    private static func namesTopUp(_ text: String) -> Bool { topUpWords.contains { text.lowercased().contains($0) } }
+
+    private static func gap(_ a: String, _ b: String) -> Int? {
+        guard let x = CivilDate(dayKey: a)?.dayNumber, let y = CivilDate(dayKey: b)?.dayNumber, abs(x - y) <= 3 else { return nil }
+        return abs(x - y)
+    }
+
+    /// Imported bank spending out of `account` that could be the source side of a top-up.
+    private func debits(account: String, amount: MinorAmount, dayKey: String) -> [(tx: Transaction, gap: Int)] {
+        transactions.compactMap { tx in
+            guard tx.kind == .expense, tx.accountId == account, tx.id.hasPrefix("bank-"), abs(tx.amountMinor) == abs(amount),
+                  let gap = Self.gap(tx.dayKey, dayKey) else { return nil }
+            return (tx, gap)
+        }
+    }
+
+    private func replaceable(_ tx: Transaction) -> Bool {
+        !isManaged(tx.id) && !transactions.contains { $0.refundSourceId == tx.id }
+    }
+
+    private var freeTopUps: [Transaction] {
+        let used = Set((importLog ?? []).compactMap(\.pairedWith))
+        return transactions.filter { $0.kind == .transfer && $0.id.hasPrefix("card-") && !used.contains($0.id) }
+    }
+
+    /// Bank debits that a card top-up transfer already stands for: bank row id → transfer id. Only
+    /// lines that name a stored-value card are paired by themselves, the nearest days first.
+    private func topUpPairs(_ rows: [BankRow], accountId: String) -> [String: String] {
+        let free = freeTopUps.filter { $0.accountId == accountId }
+        let gone = Set((importLog ?? []).filter(\.revoked).map(\.id))
+        let entries = Set(transactions.map(\.id))
+        // The second line of one card payment is not another debit.
+        let doubled = cardDoubles(rows, accountId: accountId).doubled
+        var candidates: [(gap: Int, row: String, transfer: String)] = []
+        for row in rows where row.amountMinor < 0 && row.id.hasPrefix("bank-") && Self.namesTopUp(row.summary) && !doubled.contains(row.id) {
+            let id = "\(row.id)-\(accountId)"
+            if entries.contains(id) || gone.contains(id) { continue }
+            for transfer in free where abs(transfer.amountMinor) == abs(row.amountMinor) {
+                if let gap = Self.gap(transfer.dayKey, row.dayKey) { candidates.append((gap, row.id, transfer.id)) }
+            }
+        }
+        var pairs: [String: String] = [:]
+        var taken: Set<String> = []
+        for item in candidates.sorted(by: { ($0.gap, $0.row, $0.transfer) < ($1.gap, $1.row, $1.transfer) })
+        where pairs[item.row] == nil && !taken.contains(item.transfer) {
+            pairs[item.row] = item.transfer
+            taken.insert(item.transfer)
+        }
+        return pairs
+    }
+
+    /// Lines that may be one side of a top-up without saying so: left for the user to decide.
+    public func doubtfulTopUps(_ rows: [BankRow], accountId: String) -> Set<String> {
+        Set(rows.filter { row in
+            if row.isTopUp, let source = row.transferFrom {
+                return debits(account: source, amount: row.amountMinor, dayKey: row.dayKey)
+                    .contains { !Self.namesTopUp($0.tx.note) || !replaceable($0.tx) }
+            }
+            return row.id.hasPrefix("bank-") && row.amountMinor < 0 && !Self.namesTopUp(row.summary)
+                && freeTopUps.contains {
+                    $0.accountId == accountId && abs($0.amountMinor) == abs(row.amountMinor)
+                        && Self.gap($0.dayKey, row.dayKey) != nil
+                }
+        }.map(\.id))
+    }
+
+    /// Replaces the imported bank expense that paid for `transfer`, when there is one.
+    mutating func pairDebit(of transfer: Transaction) {
+        guard let debit = debits(account: transfer.accountId, amount: transfer.amountMinor, dayKey: transfer.dayKey)
+            .filter({ Self.namesTopUp($0.tx.note) && replaceable($0.tx) }).min(by: { $0.gap < $1.gap })?.tx,
+            (try? deleteTransaction(id: debit.id)) != nil else { return }
+        keepPair(bankEntry: debit, transferId: transfer.id, batch: Self.batchStamp())
+    }
+
+    /// Keeps a paired debit out for good.
+    private mutating func keepPair(bankEntry: Transaction, transferId: String, batch: String) {
+        var list = importLog ?? []
+        list.removeAll { $0.id == bankEntry.id }
+        list.append(ImportRecord(id: bankEntry.id, ledgerId: bankEntry.ledgerId, batch: batch, entry: bankEntry,
+                                 revoked: true, pairedWith: transferId))
+        importLog = list
     }
 
     /// A debit card payment shows twice or three times: 簽帳扣 when the card is used, the card record on
@@ -329,8 +425,17 @@ extension LedgerBook {
         guard account.archived != true && account.deleted != true else { throw StrawCoreError("帳戶已封存或刪除，請重新對應帳戶") }
         guard account.currencyCode == Self.baseCurrency else { throw StrawCoreError("銀行明細只能匯入台幣帳戶") }
         redateCardEntries(rows, accountId: accountId)
+        for (rowId, transferId) in topUpPairs(rows, accountId: accountId) {
+            guard let row = rows.first(where: { $0.id == rowId }),
+                  !(importLog ?? []).contains(where: { $0.id == "\(rowId)-\(accountId)" }) else { continue }
+            keepPair(bankEntry: Transaction(id: "\(rowId)-\(accountId)", ledgerId: ledgerId, accountId: accountId,
+                                            categoryId: "", kind: .expense, amountMinor: row.amountMinor,
+                                            dayKey: row.dayKey, note: row.summary, time: row.time),
+                     transferId: transferId, batch: batch)
+        }
         let fresh = newBankRows(rows, accountId: accountId)
-        let before = transactions.count
+        var before = transactions.count
+        var paired: [(Transaction, String)] = []
         // Guessed once, before this batch adds its own entries to the book.
         let guessed = bankChoices(fresh, ledgerId: ledgerId, accountId: accountId, learn: learn)
         // Skipped here rather than before, so that duplicates are still matched against every row.
@@ -340,16 +445,30 @@ extension LedgerBook {
                                     categoryId: choice.categoryId, kind: row.amountMinor < 0 ? .expense : .income,
                                     amountMinor: row.amountMinor, dayKey: row.dayKey, note: row.summary, time: row.time)
             if choice.reimbursable && row.amountMinor < 0 { entry.isReimbursable = true }
-            if let source = row.transferFrom, row.isTopUp, source != accountId,
-               accounts.contains(where: { $0.id == source && $0.ledgerId == ledgerId && $0.deleted != true
-                   && $0.archived != true && $0.currencyCode == Self.baseCurrency }) {
+            var debit: String?
+            if row.isTopUp {
+                // A top-up is never income: without a usable source account it is left out.
+                guard let source = row.transferFrom, source != accountId,
+                      accounts.contains(where: { $0.id == source && $0.ledgerId == ledgerId && $0.deleted != true
+                          && $0.archived != true && $0.currencyCode == Self.baseCurrency }) else { continue }
+                debit = debits(account: source, amount: row.amountMinor, dayKey: row.dayKey)
+                    .filter { Self.namesTopUp($0.tx.note) && replaceable($0.tx) }
+                    .min { $0.gap < $1.gap }?.tx.id
                 entry = Transaction(id: entry.id, ledgerId: ledgerId, accountId: source, categoryId: "",
                                     kind: .transfer, amountMinor: row.amountMinor, dayKey: row.dayKey,
                                     note: row.summary, time: row.time, peerAccountId: accountId)
             }
+            // The bank side was booked first as spending: the transfer replaces it.
+            if let debit, let expense = transactions.first(where: { $0.id == debit }) {
+                try deleteTransaction(id: debit)
+                paired.append((expense, entry.id))
+                before -= 1
+            }
             append(entry)
         }
+        let added = transactions.count - before
         logImports(after: before, batch: batch)
-        return fresh.count
+        for pair in paired { keepPair(bankEntry: pair.0, transferId: pair.1, batch: batch) }
+        return added
     }
 }

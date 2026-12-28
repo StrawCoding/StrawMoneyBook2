@@ -22,6 +22,9 @@ struct EInvoiceView: View {
                 ConsentView { signed = true }
             } else if membership.isMember {
                 VStack(spacing: 0) {
+                    if portal.needsConfirm {
+                        Button(T("用已儲存的帳密登入")) { portal.confirmLogin() }.padding(8)
+                    }
                     if !hidden { Text(portal.status).font(.footnote).themeColor(\.muted).padding(8) }
                     ZStack {
                         PortalWebView(portal: portal).accessibilityHidden(hidden)
@@ -62,7 +65,7 @@ struct EInvoiceView: View {
         }
         .sheet(isPresented: $choosing, onDismiss: {
             guard portal.finished else { return }
-            if portal.invoices.allSatisfy({ bookStore.book.hasInvoice($0.number) }) { InvoicePortal.markSynced() }
+            if !portal.incomplete, portal.invoices.allSatisfy({ bookStore.book.hasInvoice($0.number) }) { InvoicePortal.markSynced() }
         }) {
             InvoiceImportForm(invoices: portal.invoices)
         }
@@ -71,14 +74,16 @@ struct EInvoiceView: View {
             portal.autoImport(portal.invoices, into: bookStore)
             // What was not booked automatically waits in the list for the user.
             PendingInbox.shared.change { $0.add(portal.invoices, book: bookStore.book) }
-            InvoicePortal.markSynced()
+            if portal.incomplete { portal.status = T("部分月份沒有查到回應，下次會再查") }
+            else { InvoicePortal.markSynced() }
         }
         .sheet(isPresented: $showingRules) { NavigationView { AutomationView() }.navigationViewStyle(.stack) }
         .themedPage()
         .onAppear {
-            BackgroundSync.shared.cancel()
+            BackgroundSync.shared.hold("einvoice")
             portal.restartIfChanged()
         }
+        .onDisappear { BackgroundSync.shared.release("einvoice") }
         .onChange(of: portal.invoices) { portal.autoImport($0, into: bookStore) }
         .task {
             await Consent.upload()
@@ -91,7 +96,14 @@ struct EInvoiceView: View {
 }
 
 /// Collects invoices from the platform's own query responses as the user browses.
-final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
+final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigationDelegate {
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard (error as NSError).code != NSURLErrorCancelled else { return }
+        status = T("無法連線：\(error.localizedDescription)")
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { reload() }
+
     static let login = URL(string: "https://www.einvoice.nat.gov.tw/accounts/login/mw")!
     @Published private(set) var invoices: [EInvoice] = []
 
@@ -169,6 +181,24 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     /// The query page was not recognised: the website is shown for the user to press 查詢.
     @Published private(set) var needsHelp = false
     private var stuck = 0
+    /// Query answers the page has received, and how many there were when the last one was asked.
+    private var answers = 0
+    private var answersAsked = 0
+    /// Some month was not answered: the next sync asks from the same day again.
+    private(set) var incomplete = false
+    @Published private(set) var needsConfirm = false
+
+    func confirmLogin() {
+        LoginGate.clear(Self.site)
+        (needsConfirm, codeTries, codeTried) = (false, 0, nil)
+    }
+
+    private func signedIn() {
+        needsConfirm = false
+        LoginGate.clear(Self.site)
+    }
+
+    static func forgetProgress() { UserDefaults.standard.removeObject(forKey: lastKey) }
 
     var seen = BankPortal.settings
 
@@ -183,6 +213,8 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         directTried = false
         (codeTries, codeTried) = (0, nil)
         (needsHelp, stuck) = (false, 0)
+        (answers, answersAsked, incomplete) = (0, 0, false)
+        needsConfirm = false
         status = T("正在連線…")
         view?.load(URLRequest(url: Self.login))
     }
@@ -190,7 +222,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     /// Fills the login, then opens the carrier query and runs it (SMB `NatGovEInvoiceAutomation`).
     @MainActor
     func tick() async {
-        guard let view, !view.isLoading, let host = view.url?.host,
+        guard let view, !view.isLoading, view.url?.scheme == "https", let host = view.url?.host,
               host == "einvoice.nat.gov.tw" || host.hasSuffix(".einvoice.nat.gov.tw") else { return }
         if await run("!!document.querySelector('#mobile_phone')") as? Bool == true {
             (queried, clicks, month, finished, directTried) = (false, 0, 0, false, false)
@@ -209,6 +241,8 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
             return
         }
         captcha = nil
+        // Proof of being in: the page asked for invoices. A blank or error page is not.
+        if !invoices.isEmpty { signedIn() } else if await run("!!window.__smbApi") as? Bool == true { signedIn() }
         guard Automation.sync, !finished, !needsStart else { return }
         // Once the page has asked for invoices itself, every month is asked for the same way.
         if !directTried, await run("!!window.__smbApi") as? Bool == true {
@@ -222,7 +256,8 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
             // The user queries by hand; once something has arrived, carry on as usual.
             if !invoices.isEmpty {
                 waited += 1
-                if waited >= 6 { finished = true }
+                // Only the dates on the page were asked for.
+                if waited >= 6 { (incomplete, finished) = (true, true) }
             }
             return
         }
@@ -231,6 +266,10 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
             // Give the platform's answer time to arrive before the next month.
             waited += 1
             guard waited >= 6 else { return }
+            if answers == answersAsked {
+                if waited < 20 { return }
+                incomplete = true
+            }
             month += 1
             if month >= ranges.count {
                 finished = true
@@ -238,7 +277,9 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
             }
             (queried, clicks) = (false, 0)
         }
+        answersAsked = answers
         let result = await run(Self.queryScript + "(" + jsLiteral([ranges[month], clicks < 3]) + ")") as? String
+        if result == "queried" || result == "pressed" || result == "clicked" { signedIn() }
         if result == "queried" {
             queried = true
             waited = 0
@@ -246,6 +287,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         } else if result == "pressed" {
             // Pressed 查詢 without knowing the date fields, so there is only the one query.
             (queried, waited, month) = (true, 0, ranges.count - 1)
+            incomplete = true
             status = T("已送出查詢")
         } else if result == "clicked" {
             clicks += 1
@@ -265,13 +307,22 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     @MainActor
     private func enterCode() async {
         guard codeTries < 3, Automation.sync, Automation.login, LoginVault.has(Self.site),
-              let image = captcha, let data = image.pngData(), data != codeTried else { return }
+              !needsConfirm, let image = captcha, let data = image.pngData(), data != codeTried else { return }
+        // Another try only when the site says the picture code was wrong, never the password.
+        let wrongCode = codeTries > 0
+            ? await run("/驗證碼.{0,8}(錯|不正確|不符|有誤)/.test(document.body.innerText)") as? Bool == true : false
+        if LoginGate.blocked(Self.site) && !wrongCode {
+            needsConfirm = true
+            status = T("上次登入沒有成功。請確認帳密後再送出。")
+            return
+        }
         codeTried = data
         codeTries += 1
         let code = await image.readCode()
         guard (4...8).contains(code.count) else { return }
         status = T("驗證完成，正在登入並同步…")
         AppLog.shared.write("發票自動輸入驗證碼（第 \(codeTries) 次）")
+        LoginGate.attempt(Self.site)
         submit(code)
     }
 
@@ -282,9 +333,10 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         status = T("查詢中…")
         let months = ranges().map { [$0.start.description, $0.end.description] }
         let result = await DirectRequest.call(view, DirectRequest.invoiceQuery, ["ranges": months])
-        let found = (result["pages"] as? [String])?.flatMap { EInvoice.parse(json: $0) }
+        let pages = result["pages"] as? [String]
+        let found = pages?.flatMap { EInvoice.parse(json: $0) }
         // Nothing at all although the page itself got some: the request was not understood.
-        guard let found, !(found.isEmpty && !invoices.isEmpty) else {
+        guard let found, !(found.isEmpty && (!invoices.isEmpty || pages?.isEmpty == false)) else {
             AppLog.shared.write("發票直接查詢失敗：\(result["why"] as? String ?? "無結果")")
             return false
         }
@@ -337,17 +389,23 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     }
 
     /// Once the user has imported by hand, later invoices go to the same account and category.
-    func autoImport(_ invoices: [EInvoice], into store: BookStore) {
+    @discardableResult
+    func autoImport(_ invoices: [EInvoice], into store: BookStore) -> Int {
         let defaults = UserDefaults.standard
         guard Automation.write, let accountId = defaults.string(forKey: "einvoice.account"),
               let categoryId = defaults.string(forKey: "einvoice.category"),
-              store.activeAccounts.contains(where: { $0.id == accountId }) else { return }
-        let fresh = invoices.filter { !store.book.hasInvoice($0.number) }
-        guard !fresh.isEmpty else { return }
+              store.activeAccounts.contains(where: { $0.id == accountId }) else { return 0 }
+        // What a bank or card seems to have booked waits for the user instead.
+        let doubtful = store.book.doubtful(invoices)
+        let fresh = PendingInbox.shared.items.wanted(invoices)
+            .filter { !store.book.hasInvoice($0.number) && !doubtful.contains($0.number) }
+        guard !fresh.isEmpty else { return 0 }
         let ledgerId = store.activeLedgerId
         if store.run({ _ = try $0.importInvoices(fresh, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId, learn: Automation.learn) }) {
             status = T("已自動匯入 \(fresh.count) 張發票")
+            return fresh.count
         }
+        return 0
     }
 
     @MainActor
@@ -394,7 +452,9 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         configuration.userContentController.add(WeakHandler(self), name: "invoices")
         configuration.userContentController.addUserScript(
             WKUserScript(source: DirectRequest.invoiceCapture, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        configuration.websiteDataStore = .nonPersistent()
         let view = WKWebView(frame: .zero, configuration: configuration)
+        view.navigationDelegate = self
         view.load(URLRequest(url: Self.login))
         self.view = view
         return view
@@ -405,6 +465,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         let host = message.frameInfo.securityOrigin.host
         guard host == "einvoice.nat.gov.tw" || host.hasSuffix(".einvoice.nat.gov.tw"),
               let text = message.body as? String else { return }
+        if text.contains("\"content\"") { answers += 1 }
         add(EInvoice.parse(json: text))
     }
 
@@ -477,7 +538,9 @@ struct InvoiceImportForm: View {
         .onAppear {
             guard !loaded else { return }
             loaded = true
-            picked = Set(invoices.map(\.number).filter { !store.book.hasInvoice($0) })
+            // What a bank or card seems to have booked starts unpicked.
+            let doubtful = store.book.doubtful(invoices)
+            picked = Set(invoices.map(\.number).filter { !store.book.hasInvoice($0) && !doubtful.contains($0) })
             let defaults = UserDefaults.standard
             accountId = defaults.string(forKey: "einvoice.account") ?? accountId
             categoryId = defaults.string(forKey: "einvoice.category") ?? categoryId

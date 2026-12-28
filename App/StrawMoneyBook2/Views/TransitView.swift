@@ -39,6 +39,9 @@ extension TransitCard {
 
     /// The picture code, its field, the query button and the new-picture control. iPASS uses
     /// reCAPTCHA, which is left to the user.
+    /// An unregistered card has no birthday or ID digits.
+    var optionalFields: Set<Int> { self == .icash ? [] : [1] }
+
     fileprivate var captcha: [String]? {
         switch self {
         case .easycard: return ["#imgcode", "#checkword", "#btnSearch", "#reloadCaptcha"]
@@ -74,6 +77,7 @@ struct TransitCardView: View {
     @State private var showPage = false
     @State private var preview: BankPortal.Preview?
     @State private var code = ""
+    @State private var signed = Consent.record != nil
 
     init(card: TransitCard) {
         self.card = card
@@ -87,6 +91,8 @@ struct TransitCardView: View {
                     Text(T("電子票證同步僅限會員使用"))
                     NavigationLink(T("會員權益")) { MembershipView() }
                 }
+            } else if !signed {
+                ConsentView { signed = true }
             } else {
                 VStack(spacing: 0) {
                     if portal.waitingTap && !showPage {
@@ -112,16 +118,17 @@ struct TransitCardView: View {
             } label: { Image(systemName: "ellipsis.circle") }
         }
         .sheet(isPresented: $settingCard, onDismiss: { portal.reload() }) {
-            LoginForm(site: card.rawValue, fields: card.fields)
+            LoginForm(site: card.rawValue, fields: card.fields, optional: card.optionalFields)
         }
         .sheet(item: $preview) { BankImportForm(preview: $0) }
         .themedPage()
-        .onAppear { BackgroundSync.shared.cancel() }
+        .onAppear { BackgroundSync.shared.hold("card") }
+        .onDisappear { BackgroundSync.shared.release("card") }
         // A new picture makes what was typed useless.
         .onChange(of: portal.picture?.pngData()) { _ in code = "" }
         .task {
             while !Task.isCancelled {
-                if membership.isMember { await portal.tick() }
+                if membership.isMember && signed { await portal.tick() }
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
             }
         }
@@ -188,6 +195,22 @@ final class TransitPortal: NSObject, ObservableObject, WKNavigationDelegate, WKU
     private var logged = false
     /// A few tries per visit; after that the code is the user's to type.
     private var tries = 0
+    /// Grows on every reload, so that what an earlier page still answers is dropped.
+    private var visit = 0
+    private var asked = false
+    private var missing = 0
+    /// The site itself says there is nothing to show.
+    private(set) var empty = false
+
+    /// A "next page" control that can be pressed. Easycard keeps all its pages in one document.
+    func hasMorePages() async -> Bool {
+        guard card != .easycard else { return false }
+        return await run("""
+        Array.from(document.querySelectorAll('a,button,input[type=button]')).some(function(e){
+          return /^(下一頁|下頁|Next|›|»)$/.test((e.innerText || e.value || '').trim()) && e.offsetParent
+            && !e.disabled && !/disabled/.test(e.className + (e.parentElement ? e.parentElement.className : '')); })
+        """) as? Bool == true
+    }
     private var tried = ""
     @Published private(set) var answered = false
     /// The picture code, when reading it did not work and the user has to type it.
@@ -208,6 +231,8 @@ final class TransitPortal: NSObject, ObservableObject, WKNavigationDelegate, WKU
     }()
 
     func reload() {
+        visit += 1
+        (asked, missing, empty) = (false, 0, false)
         (note, tries, tried, answered) = (nil, 0, "", false)
         (picture, waitingTap, rows) = (nil, false, [])
         view.load(URLRequest(url: card.queryURL))
@@ -223,11 +248,24 @@ final class TransitPortal: NSObject, ObservableObject, WKNavigationDelegate, WKU
         if let saved = LoginVault.load(card.rawValue), saved.count == 2 {
             _ = await run(Self.fillScript + "(" + jsLiteral(card.selectors) + "," + jsLiteral(saved) + ")")
         }
+        let current = visit
         let tables = await tables()
+        guard current == visit else { return }
         add(card.rows(tables: tables))
         // A result table, readable or not, ends the automatic asking.
         if tables.contains(where: { table in table.count > 1 && table.contains { $0.joined().contains("金額") } }) {
             answered = true
+        }
+        if asked, await run("/查無資料|查無交易|查無紀錄|查無相關|沒有交易/.test(document.body.innerText)") as? Bool == true {
+            (answered, empty) = (true, true)
+        }
+        if !answered && !asked && rows.isEmpty {
+            let present = await run("!!document.querySelector(" + jsLiteral(card.selectors[0]) + ")") as? Bool ?? false
+            missing = present ? 0 : missing + 1
+            if missing == 10 {
+                note = T("官網可能已改版，請在右上角顯示網頁自行查詢。")
+                AppLog.shared.write("\(card.rawValue) 找不到卡號欄位")
+            }
         }
         if answered || !rows.isEmpty {
             (picture, waitingTap) = (nil, false)
@@ -270,6 +308,7 @@ final class TransitPortal: NSObject, ObservableObject, WKNavigationDelegate, WKU
     func submit(_ code: String) {
         guard onSite, let q = card.captcha, let saved = LoginVault.load(card.rawValue), saved.count == 2 else { return }
         (picture, note) = (nil, nil)
+        asked = true
         view.evaluateJavaScript(Self.askScript + "(" + jsLiteral(card.selectors) + "," + jsLiteral(saved) + ","
             + jsLiteral(q) + "," + jsLiteral(code) + ")", completionHandler: nil)
     }
@@ -317,9 +356,8 @@ final class TransitPortal: NSObject, ObservableObject, WKNavigationDelegate, WKU
     }
 
     private func add(_ found: [BankRow]) {
-        let known = Set(rows.map(\.id))
-        let new = found.filter { !known.contains($0.id) }
-        if !new.isEmpty { rows = (rows + new).sorted { ($0.dayKey, $0.time ?? "") > ($1.dayKey, $1.time ?? "") } }
+        let merged = BankRow.merge(rows, found)
+        if merged.count != rows.count { rows = merged.sorted { ($0.dayKey, $0.time ?? "") > ($1.dayKey, $1.time ?? "") } }
     }
 
     private func tables() async -> [[[String]]] {
@@ -362,6 +400,8 @@ final class TransitPortal: NSObject, ObservableObject, WKNavigationDelegate, WKU
         note = T("無法連線：\(error.localizedDescription)")
         AppLog.shared.write("\(card.rawValue) 連線失敗：\(error.localizedDescription)")
     }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { reload() }
 
     /// The sites report a wrong code with an alert.
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,

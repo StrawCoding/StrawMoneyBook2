@@ -75,7 +75,9 @@ struct ImportLogView: View {
             if picked.contains(record.id) { picked.remove(record.id) } else { picked.insert(record.id) }
         }
         .swipeActions {
-            if record.revoked {
+            if record.pairedWith != nil {
+                EmptyView()
+            } else if record.revoked {
                 Button(T("重新匯入")) { _ = store.run { try $0.restoreImports(ids: [record.id]) } }
             } else {
                 Button(T("撤回"), role: .destructive) { revoke([record.id]) }

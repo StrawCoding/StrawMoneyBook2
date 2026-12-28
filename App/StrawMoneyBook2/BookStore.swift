@@ -369,6 +369,9 @@ final class BookStore: ObservableObject {
             try LedgerFile.save(restored, to: fileURL)
             book = restored
             activeLedgerId = restored.ledgers.first?.id ?? ""
+            cloud.forget(keeping: Set(restored.ledgers.map(\.id)))
+            BankPortal.forgetProgress()
+            InvoicePortal.forgetProgress()
             runDue()
             notice = T("備份還原成功")
             return true

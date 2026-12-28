@@ -261,6 +261,12 @@ extension LedgerBook {
     /// Removes a ledger and everything in it. The last ledger cannot be removed.
     public mutating func deleteLedger(id: String) throws {
         guard ledgers.count > 1 else { throw StrawCoreError("至少要保留一個帳本") }
+        // Its invoices may be imported again elsewhere.
+        let numbers = Set((transactions.filter { $0.ledgerId == id }.map(\.id)
+            + (importLog ?? []).filter { $0.ledgerId == id }.map(\.id))
+            .filter { $0.hasPrefix("einvoice-") }.map { String($0.dropFirst(9)) })
+        importedInvoices?.removeAll { numbers.contains($0) }
+        importLog?.removeAll { $0.ledgerId == id }
         ledgers.removeAll { $0.id == id }
         accounts.removeAll { $0.ledgerId == id }
         categories.removeAll { $0.ledgerId == id }
