@@ -1,4 +1,5 @@
 import SwiftUI
+import Vision
 import WebKit
 import StrawCore
 
@@ -37,6 +38,17 @@ extension TransitCard {
         }
     }
 
+    /// The picture code, its field, the query button and the new-picture control. iPASS uses
+    /// reCAPTCHA, which is left to the user.
+    fileprivate var captcha: [String]? {
+        switch self {
+        case .easycard: return ["#imgcode", "#checkword", "#btnSearch", "#reloadCaptcha"]
+        case .ipass: return nil
+        case .icash: return ["#CardHistoryCaptcha_CaptchaImage", "input[name=CaptchaCode]",
+                             "input[type=submit][value=\"開始查詢\"]", "#CardHistoryCaptcha_ReloadLink"]
+        }
+    }
+
     var accountKey: String { "transit.\(rawValue).account" }
     var topUpKey: String { "transit.\(rawValue).topup" }
 }
@@ -64,7 +76,7 @@ struct TransitCardView: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    Text(T("在下方網頁輸入驗證碼並按查詢，查到的紀錄可匯入。官網約三天前的交易才查得到。"))
+                    Text(T("驗證碼會自動辨識並查詢；沒成功時請在下方網頁自行輸入。官網約三天前的交易才查得到。"))
                         .font(.footnote).themeColor(\.muted).padding(8)
                     TransitWebView(portal: portal)
                     HStack {
@@ -112,6 +124,10 @@ private final class TransitPortal: NSObject, ObservableObject, WKNavigationDeleg
     @Published private(set) var rows: [BankRow] = []
     @Published private(set) var note: String?
     private var logged = false
+    /// A few tries per visit; after that the code is the user's to type.
+    private var tries = 0
+    private var tried = ""
+    private var answered = false
 
     init(card: TransitCard) { self.card = card }
 
@@ -126,7 +142,7 @@ private final class TransitPortal: NSObject, ObservableObject, WKNavigationDeleg
     }()
 
     func reload() {
-        note = nil
+        (note, tries, tried, answered) = (nil, 0, "", false)
         view.load(URLRequest(url: card.queryURL))
     }
 
@@ -142,6 +158,11 @@ private final class TransitPortal: NSObject, ObservableObject, WKNavigationDeleg
         }
         let tables = await tables()
         add(card.rows(tables: tables))
+        // A result table, readable or not, ends the automatic asking.
+        if tables.contains(where: { table in table.count > 1 && table.contains { $0.joined().contains("金額") } }) {
+            answered = true
+        }
+        if !answered && rows.isEmpty { await solve() }
         // A result that cannot be read is logged once, contents blanked.
         if rows.isEmpty, !logged, tables.contains(where: { table in table.count > 1
             && table.contains { $0.joined().contains("金額") } }) {
@@ -149,6 +170,51 @@ private final class TransitPortal: NSObject, ObservableObject, WKNavigationDeleg
             AppLog.shared.write("\(card.rawValue) 讀不到明細，表格結構：\(BankRow.layout(tables: tables))")
         }
     }
+
+    /// Reads the picture code on the phone and presses the query button.
+    private func solve() async {
+        guard tries < 3, let q = card.captcha, let saved = LoginVault.load(card.rawValue), saved.count == 2,
+              let source = await run("(function(){ var i = document.querySelector(" + jsLiteral(q[0])
+                  + "); return i && i.complete && i.naturalWidth ? i.src : ''; })();") as? String,
+              !source.isEmpty, source != tried,
+              let image = await view.captchaImage(q[0]) else { return }
+        tried = source
+        tries += 1
+        let code = await Self.read(image)
+        guard (4...8).contains(code.count) else {
+            _ = await run("var r = document.querySelector(" + jsLiteral(q[3]) + "); if (r) r.click();")
+            return
+        }
+        // The card is written again: a site may have left its encrypted form in the fields.
+        _ = await run(Self.askScript + "(" + jsLiteral(card.selectors) + "," + jsLiteral(saved) + ","
+            + jsLiteral(q) + "," + jsLiteral(code) + ")")
+        AppLog.shared.write("\(card.rawValue) 自動輸入驗證碼（第 \(tries) 次）")
+    }
+
+    private static func read(_ image: UIImage) async -> String {
+        // The pictures are small; enlarged they read better.
+        let size = CGSize(width: image.size.width * 4, height: image.size.height * 4)
+        let large = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let picture = large.cgImage else { return "" }
+        return await Task.detached { () -> String in
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            try? VNImageRequestHandler(cgImage: picture).perform([request])
+            let found = (request.results ?? []).sorted { $0.boundingBox.minX < $1.boundingBox.minX }
+            return found.compactMap { $0.topCandidates(1).first?.string }.joined()
+                .filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        }.value
+    }
+
+    private static let askScript = """
+    (function(q, v, c, code){
+      function set(s, value) { var el = document.querySelector(s); if (!el || !value) return;
+        el.value = value; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }
+      set(q[0], v[0]); set(q[1], v[1]); set(c[1], code);
+      var b = document.querySelector(c[2]); if (b) b.click();
+    })
+    """
 
     func scrapeByHand() {
         Task { @MainActor in

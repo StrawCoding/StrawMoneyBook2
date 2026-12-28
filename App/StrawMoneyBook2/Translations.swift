@@ -1055,7 +1055,7 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 身分證末 4 碼（記名卡）|Last 4 of ID number (registered cards)|身分証番号の下4桁（記名カード）
 卡片背面卡號 16 碼|16-digit number on the back|裏面の16桁の番号
 電子票證同步僅限會員使用|Card sync is for members only|電子マネー同期は会員限定です
-在下方網頁輸入驗證碼並按查詢，查到的紀錄可匯入。官網約三天前的交易才查得到。|Enter the code and search on the page below, then import what is found. The site shows purchases about three days late.|下のページで認証コードを入力して照会すると、取り込めます。利用は約3日後に表示されます。
+驗證碼會自動辨識並查詢；沒成功時請在下方網頁自行輸入。官網約三天前的交易才查得到。|The code is read and sent automatically; if that fails, type it on the page below. The site shows purchases about three days late.|認証コードは自動で読み取って照会します。失敗した場合は下のページで入力してください。利用は約3日後に表示されます。
 匯入查到的紀錄（{0}）|Import records found ({0})|見つかった履歴を取り込む（{0}）
 卡片資料設定|Card details|カード情報の設定
 加值扣款帳戶|Top-ups paid from|チャージ元の口座
