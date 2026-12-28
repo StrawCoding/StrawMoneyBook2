@@ -12,6 +12,8 @@ public struct BankRow: Codable, Equatable, Identifiable {
     public var time: String? = nil
     /// The later "card purchase" line of a debit card payment; dropped when its 簽帳扣 line is kept.
     public var isCardRecord: Bool? = nil
+    /// For a stored-value card's top-up: the account the money came from.
+    public var transferFrom: String? = nil
 
     /// Rows of every table that has a date column and a 支出／存入 column.
     /// Each table is a list of rows, each row a list of cell texts, header first.
@@ -124,7 +126,7 @@ public struct BankRow: Codable, Equatable, Identifiable {
     /// so the menu tables of the bank's pages do not crowd them out.
     public static func layout(tables: [[[String]]]) -> String {
         let labels = ["日", "時間", "摘要", "說明", "備註", "支出", "存入", "提", "存款", "餘額", "金額", "交易", "帳號", "幣別",
-                      "消費", "特店", "商店名稱", "入帳", "授權", "卡號", "國別"]
+                      "消費", "特店", "商店名稱", "入帳", "授權", "卡號", "國別", "場所", "地點", "類別", "業者"]
         func compact(_ cell: String) -> String { cell.filter { !$0.isWhitespace } }
         func isLabel(_ cell: String) -> Bool {
             let text = compact(cell)
@@ -171,7 +173,7 @@ public struct BankRow: Codable, Equatable, Identifiable {
     private static let outNames = ["支出", "提款", "提金", "提匯"]
     private static let inNames = ["存入", "存款金額", "存金"]
 
-    private static func column(_ header: [String], _ names: [String]) -> Int? {
+    static func column(_ header: [String], _ names: [String]) -> Int? {
         // Earlier names win: 交易日 before any other 日期.
         for name in names {
             if let index = header.firstIndex(where: { $0.filter { !$0.isWhitespace }.contains(name) }) { return index }
@@ -199,7 +201,7 @@ public struct BankRow: Codable, Equatable, Identifiable {
     }
 
     /// FNV-1a; only has to be stable between runs.
-    private static func hash(_ text: String) -> String {
+    static func hash(_ text: String) -> String {
         var value: UInt64 = 0xcbf29ce484222325
         for byte in text.utf8 { value = (value ^ UInt64(byte)) &* 0x100000001b3 }
         return String(value, radix: 16)
@@ -222,8 +224,12 @@ extension LedgerBook {
                 guard tx.accountId == accountId else { continue }
                 signed = tx.amountMinor
             }
-            // Entries already tied to a bank row are matched by id below, not by amount.
-            if !tx.id.hasPrefix("bank-") { have["\(tx.dayKey)|\(signed)", default: 0] += 1 }
+            // Entries already tied to a bank or card row are matched by id below, not by amount. A card
+            // top-up does count for the account it took the money from.
+            let paidTopUp = tx.id.hasPrefix("card-") && tx.kind == .transfer && tx.accountId == accountId
+            if !tx.id.hasPrefix("bank-") && (!tx.id.hasPrefix("card-") || paidTopUp) {
+                have["\(tx.dayKey)|\(signed)", default: 0] += 1
+            }
         }
         let revoked = (importLog ?? []).filter(\.revoked).map(\.id)
         let doubled = cardDoubles(rows, accountId: accountId).doubled
@@ -334,6 +340,13 @@ extension LedgerBook {
                                     categoryId: choice.categoryId, kind: row.amountMinor < 0 ? .expense : .income,
                                     amountMinor: row.amountMinor, dayKey: row.dayKey, note: row.summary, time: row.time)
             if choice.reimbursable && row.amountMinor < 0 { entry.isReimbursable = true }
+            if let source = row.transferFrom, row.isTopUp, source != accountId,
+               accounts.contains(where: { $0.id == source && $0.ledgerId == ledgerId && $0.deleted != true
+                   && $0.archived != true && $0.currencyCode == Self.baseCurrency }) {
+                entry = Transaction(id: entry.id, ledgerId: ledgerId, accountId: source, categoryId: "",
+                                    kind: .transfer, amountMinor: row.amountMinor, dayKey: row.dayKey,
+                                    note: row.summary, time: row.time, peerAccountId: accountId)
+            }
             append(entry)
         }
         logImports(after: before, batch: batch)

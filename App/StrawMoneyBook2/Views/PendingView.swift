@@ -157,6 +157,7 @@ struct PendingView: View {
                                                               prefix: "einvoice-")
         }.map(\.id) + items.invoices.filter {
             store.book.mayBeBooked(amountMinor: MinorAmount($0.amount) * 100, dayKey: $0.dayKey, prefix: "bank-")
+                || store.book.mayBeBooked(amountMinor: MinorAmount($0.amount) * 100, dayKey: $0.dayKey, prefix: "card-")
         }.map(\.number))
         maybe = doubtful
         picked = picked.intersection(ids).union(ids.subtracting(seen).subtracting(doubtful))

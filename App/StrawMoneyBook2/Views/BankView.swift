@@ -15,6 +15,11 @@ struct BankHubView: View {
                 }
                 .themeColor(\.muted)
             }
+            Section(T("電子票證")) {
+                ForEach(TransitCard.allCases) { card in
+                    NavigationLink { TransitCardView(card: card) } label: { FALabel(card.name, "fa-credit-card") }
+                }
+            }
             Section {
                 NavigationLink { PendingView() } label: { FALabel(T("待匯入清單"), "fa-receipt") }
                 NavigationLink { AutomationView() } label: { FALabel(T("自動登入與同步設定"), "fa-gear") }
@@ -199,7 +204,7 @@ private struct BankMappingForm: View {
     }
 }
 
-private struct BankImportForm: View {
+struct BankImportForm: View {
     let preview: BankPortal.Preview
 
     @EnvironmentObject private var store: BookStore
@@ -207,24 +212,47 @@ private struct BankImportForm: View {
     @State private var suggested: [String: ImportChoice] = [:]
     @State private var edited: [String: ImportChoice] = [:]
     @State private var skipped: Set<String> = []
+    /// The account a stored-value card's top-ups come from; "" leaves top-ups out.
+    @State private var topUpFrom = ""
+
+    /// What can be booked: a top-up needs the account it came from, and becomes a transfer.
+    private var rows: [BankRow] {
+        preview.rows.compactMap { row in
+            guard row.isTopUp else { return row }
+            guard !topUpFrom.isEmpty, topUpFrom != accountId else { return nil }
+            var row = row
+            row.transferFrom = topUpFrom
+            return row
+        }
+    }
 
     var body: some View {
         SheetForm(title: T("確認匯入明細"), save: {
             guard !accountId.isEmpty else { return T("請選擇帳戶") }
             let ledgerId = store.activeLedgerId
             let result = store.formResult(store.run {
-                _ = try $0.importBankRows(preview.rows, ledgerId: ledgerId, accountId: accountId, learn: Automation.learn,
+                _ = try $0.importBankRows(rows, ledgerId: ledgerId, accountId: accountId, learn: Automation.learn,
                                           choices: suggested.merging(edited) { $1 }, skip: skipped)
             })
             if result == nil, let bank = preview.bankAccount { BankPortal.synced(bank) }
+            if result == nil, let card = preview.card {
+                UserDefaults.standard.set(accountId, forKey: card.accountKey)
+                UserDefaults.standard.set(topUpFrom, forKey: card.topUpKey)
+            }
             return result
         }) {
             AccountPicker(title: T("帳戶"), selection: $accountId)
-            let fresh = Set(store.book.newBankRows(preview.rows, accountId: accountId).map(\.id))
+            if preview.rows.contains(where: \.isTopUp) {
+                Section {
+                    GroupedPicker(title: T("加值扣款帳戶"), selection: $topUpFrom,
+                                  groups: accountGroups(store.activeAccounts), emptyLabel: T("不匯入加值"))
+                }
+            }
+            let fresh = Set(store.book.newBankRows(rows, accountId: accountId).map(\.id))
             Section {
                 Text(T("將新增 \(fresh.subtracting(skipped).count) 筆"))
             }
-            ForEach(preview.rows) { row in
+            ForEach(rows) { row in
                 let new = fresh.contains(row.id)
                 Section {
                     Button {
@@ -238,7 +266,7 @@ private struct BankImportForm: View {
                         }
                     }
                     .disabled(!new)
-                    if new && !skipped.contains(row.id) {
+                    if new && !skipped.contains(row.id) && !row.isTopUp {
                         let income = row.amountMinor >= 0
                         ChoiceRows(categories: store.categories(kind: income ? .income : .expense), income: income,
                                    choice: binding(row.id))
@@ -249,6 +277,7 @@ private struct BankImportForm: View {
         }
         .onAppear {
             if accountId.isEmpty { accountId = preview.accountId }
+            if let card = preview.card { topUpFrom = UserDefaults.standard.string(forKey: card.topUpKey) ?? "" }
             suggest()
         }
         .onChange(of: accountId) { _ in suggest() }
@@ -358,6 +387,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let rows: [BankRow]
         let bankAccount: String?
         let accountId: String
+        var card: TransitCard? = nil
     }
 
     weak var store: BookStore?

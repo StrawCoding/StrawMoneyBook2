@@ -1046,6 +1046,20 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 自動登入設定|Sign-in settings|ログイン設定
 儲存失敗：請先在系統設定開啟螢幕鎖密碼|Could not save: set a screen passcode first|保存できません。先に画面ロックのパスコードを設定してください
 選擇銀行|Choose a bank|銀行を選択
+電子票證|Stored-value cards|電子マネー
+悠遊卡|EasyCard|悠遊カード
+一卡通|iPASS|iPASS
+卡片外觀卡號|Number printed on the card|カード記載の番号
+生日月日 4 碼（記名卡）|Birthday MMDD (registered cards)|誕生日4桁 MMDD（記名カード）
+卡片背面卡號|Number on the back of the card|カード裏面の番号
+身分證末 4 碼（記名卡）|Last 4 of ID number (registered cards)|身分証番号の下4桁（記名カード）
+卡片背面卡號 16 碼|16-digit number on the back|裏面の16桁の番号
+電子票證同步僅限會員使用|Card sync is for members only|電子マネー同期は会員限定です
+在下方網頁輸入驗證碼並按查詢，查到的紀錄可匯入。官網約三天前的交易才查得到。|Enter the code and search on the page below, then import what is found. The site shows purchases about three days late.|下のページで認証コードを入力して照会すると、取り込めます。利用は約3日後に表示されます。
+匯入查到的紀錄（{0}）|Import records found ({0})|見つかった履歴を取り込む（{0}）
+卡片資料設定|Card details|カード情報の設定
+加值扣款帳戶|Top-ups paid from|チャージ元の口座
+不匯入加值|Leave top-ups out|チャージは取り込まない
 華南銀行|Hua Nan Bank|華南銀行
 第一銀行|First Bank|第一銀行
 尚未支援|Not yet supported|未対応
