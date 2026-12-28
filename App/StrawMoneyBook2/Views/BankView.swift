@@ -275,23 +275,13 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     /// that columns line up. Form fields are not read.
     private static let tables = """
     (function(){
+      \(DirectRequest.grid)
       var out = [];
       function visit(win) {
         try {
           win.document.querySelectorAll('table').forEach(function(table) {
             if (window.__smbFresh && table.hasAttribute('data-smb-old')) return;
-            var grid = Array.from(table.rows).map(function(){ return []; });
-            Array.from(table.rows).forEach(function(row, y) {
-              var x = 0;
-              Array.from(row.cells).forEach(function(cell) {
-                while (grid[y][x] !== undefined) x++;
-                var text = (cell.innerText || '').trim();
-                for (var dy = 0; dy < (cell.rowSpan || 1) && y + dy < grid.length; dy++)
-                  for (var dx = 0; dx < (cell.colSpan || 1); dx++) grid[y + dy][x + dx] = text;
-                x += cell.colSpan || 1;
-              });
-            });
-            out.push(grid.map(function(r){ return Array.from(r, function(c){ return c || ''; }); }));
+            out.push(smbGrid(table));
           });
           for (var i = 0; i < win.frames.length; i++) visit(win.frames[i]);
         } catch (e) {}
@@ -305,7 +295,6 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let configuration = WKWebViewConfiguration()
         // Nothing of the banking session stays on the phone.
         configuration.websiteDataStore = .nonPersistent()
-        RequestRecorder.attach(to: configuration.userContentController, label: "華南", domain: "hncb.com.tw")
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -396,6 +385,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var verificationSubmitted = false
     private var asked = false
     private var queried: String?
+    /// Set once a background request has failed; the page is then submitted the ordinary way.
+    private var directOff = false
     private var waited = 0
     private var clicks = 0
     private var done: Set<String> = []
@@ -465,10 +456,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             if !cardDone { return await readCards() }
             finished = true
         }
-        let step = await run(Self.stepScript + "(" + jsLiteral([
-            "submit": next != nil, "account": next?.id ?? "",
+        let step = await send(Self.stepScript + "(cfg)", ["cfg": [
+            "submit": next != nil, "account": next?.id ?? "", "direct": !directOff,
             "start": range?.start ?? [], "end": range?.end ?? [], "click": syncing && !finished && clicks < 8,
-        ]) + ")") as? [String: Any] ?? [:]
+        ] as [String: Any]])
         switch step["state"] as? String {
         case "login":
             (done, added, clicks, finished, part, collected) = ([], 0, 0, false, 0, [])
@@ -504,6 +495,19 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             queried = next?.id
             waited = 0
             status = T("查詢中…")
+        case "answer":
+            guard let account = next?.id else { break }
+            let tables = step["tables"] as? [[[String]]] ?? []
+            let found = BankRow.huaNan(tables: tables)
+            let empty = step["empty"] as? Bool ?? false
+            guard !found.isEmpty || empty else {
+                directOff = true
+                AppLog.shared.write("華南直接查詢讀不到明細，表格結構：\(BankRow.layout(tables: tables))")
+                break
+            }
+            AppLog.shared.write("華南直接查詢 \(found.count) 筆")
+            (verifying, clicks) = (false, 0)
+            await take(found, failed: false, account: account)
         default:
             verifying = false
             idle += 1
@@ -560,8 +564,14 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         guard !rows.isEmpty || empty || waited > 12 else { return }
         queried = nil
         clicks = 0
+        // No result after the handler ran here: try the page as it is next time.
+        if rows.isEmpty && !empty { directOff = true }
+        await take(rows, failed: rows.isEmpty && !empty, account: account)
+    }
+
+    /// One period of one account has been read; books the account after its last period.
+    private func take(_ rows: [BankRow], failed: Bool, account: String) async {
         collected += rows
-        let failed = rows.isEmpty && !empty
         // Statements post about a week late, so a little before the last sync is asked for too.
         let since = Self.saved("\(Self.lastKey).\(account)").map { $0.addingTimeInterval(-10 * 86400) }
         let from = Taipei.day(picked ?? since ?? Self.saved(Self.firstKey) ?? start).description
@@ -629,17 +639,25 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             // A period without purchases may come back as a plain "no data" page.
             if !answered, cardTries > 2 { answered = await run(Self.nothingFound) as? Bool ?? false }
             if answered {
-                cardRows += BankRow.huaNan(tables: tables).filter { $0.summary.hasPrefix("刷卡") }
-                (cardSubmitted, cardTries, cardOpens) = (false, 0, 0)
-                cardRange += 1
-                if cardRange > 3 { finishCards(complete: true) }
+                takeCards(tables)
                 return
             }
         } else {
             // Opened once; once more only if nothing has shown up after a while.
             let open = cardOpens == 0 || (cardOpens == 1 && cardTries > 10)
-            switch await run(Self.cardScript + "(\(cardRange), \(open))") as? String {
+            let step = await send(Self.cardScript + "(range, open, direct)",
+                                  ["range": cardRange, "open": open, "direct": !directOff])
+            switch step["state"] as? String {
             case "submitted": (cardSubmitted, cardTries) = (true, 0)
+            case "answer":
+                let tables = step["tables"] as? [[[String]]] ?? []
+                if BankRow.hasCardStatement(tables: tables) || step["empty"] as? Bool == true {
+                    takeCards(tables)
+                } else {
+                    directOff = true
+                    AppLog.shared.write("華南直接查詢讀不到刷卡紀錄，表格結構：\(BankRow.layout(tables: tables))")
+                }
+                return
             case "opened": cardOpens += 1
             case "login": finishCards(complete: false)
             default: break
@@ -651,6 +669,14 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             AppLog.shared.write("華南刷卡紀錄讀取失敗（期別 \(cardRange)，已送出 \(cardSubmitted)），頁面：\(page)，表格結構：\(BankRow.layout(tables: tables))")
             finishCards(complete: false)
         }
+    }
+
+    /// One period of the statement has been read.
+    private func takeCards(_ tables: [[[String]]]) {
+        cardRows += BankRow.huaNan(tables: tables).filter { $0.summary.hasPrefix("刷卡") }
+        (cardSubmitted, cardTries, cardOpens) = (false, 0, 0)
+        cardRange += 1
+        if cardRange > 3 { finishCards(complete: true) }
     }
 
     private func finishCards(complete: Bool) {
@@ -679,6 +705,15 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         // Without a real sample of the page, this is what a fix is made from. No contents.
         if rows.isEmpty && !fresh { AppLog.shared.write("華南擷取 0 筆，表格結構：\(BankRow.layout(tables: tables))") }
         return rows
+    }
+
+    private func send(_ call: String, _ arguments: [String: Any]) async -> [String: Any] {
+        let result = await DirectRequest.call(view, DirectRequest.bank + "\nreturn await " + call + ";", arguments)
+        if let why = result["why"] as? String {
+            directOff = true
+            AppLog.shared.write("華南直接查詢改用一般送出：\(why)")
+        }
+        return result
     }
 
     private func run(_ script: String) async -> Any? {
@@ -726,10 +761,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     /// Asks for one period of the debit card statement. When the page is not there yet and `open` is
     /// set, goes to it; a page already showing is never loaded again.
     private static let cardScript = """
-    (function(range, open){
+    (async function(range, open, direct){
       var docs = [];
       (function visit(win) { try { docs.push([win.document, win]); for (var i = 0; i < win.frames.length; i++) visit(win.frames[i]); } catch (e) {} })(window);
-      if (docs.some(function(d){ return d[0].querySelector('#USERIDTEXT, input[name="USERIDTEXT"]'); })) return 'login';
+      if (docs.some(function(d){ return d[0].querySelector('#USERIDTEXT, input[name="USERIDTEXT"]'); })) return {state: 'login'};
       for (var i = 0; i < docs.length; i++) {
         var doc = docs[i][0], win = docs[i][1];
         var type = doc.querySelector('select[name="TYPE"]'), period = doc.querySelector('select[name="RANGE"]');
@@ -738,24 +773,28 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         period.value = String(range); period.dispatchEvent(new Event('change', {bubbles: true}));
         docs.forEach(function(d){ d[0].querySelectorAll('table, body').forEach(function(t){ t.setAttribute('data-smb-old', '1'); }); });
         var link = doc.querySelector('a[href*="submitForm"], a[onclick*="submitForm"]');
-        try {
-          if (typeof win.submitForm === 'function') win.submitForm();
-          else if (link) link.click();
-          else period.form.submit();
-        } catch (e) {
-          if (!link) return 'broken';
-          link.click();
-        }
-        return 'submitted';
+        var trigger = function(){
+          try {
+            if (typeof win.submitForm === 'function') win.submitForm();
+            else if (link && direct) smbPress(win, link);
+            else if (link) link.click();
+            else period.form.submit();
+          } catch (e) {
+            if (link) link.click();
+          }
+        };
+        if (direct) return await smbSend(docs, trigger);
+        trigger();
+        return {state: 'submitted'};
       }
-      if (docs.some(function(d){ return String(d[1].location.href).indexOf('CrdDetailInq') >= 0; })) return 'present';
-      if (!open) return 'waiting';
+      if (docs.some(function(d){ return String(d[1].location.href).indexOf('CrdDetailInq') >= 0; })) return {state: 'present'};
+      if (!open) return {state: 'waiting'};
       var menu = null;
       docs.forEach(function(d){ menu = menu || d[0].querySelector('a[href*="CrdDetailInq"]'); });
       if (menu) menu.click();
       else if (window.frames['main']) window.frames['main'].location.href = '/netbank/servlet/TrxDispatcher?trx=com.lb.wibc.trx.CrdDetailInq&state=prompt';
-      else return 'waiting';
-      return 'opened';
+      else return {state: 'waiting'};
+      return {state: 'opened'};
     })
     """
 
@@ -777,7 +816,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     /// Ported from SMB `HuaNanBankAutomation`: find the inquiry form, or click towards it.
     private static let stepScript = """
-    (function(cfg){
+    (async function(cfg){
       var docs = [];
       (function visit(win) { try { docs.push([win.document, win]); for (var i = 0; i < win.frames.length; i++) visit(win.frames[i]); } catch (e) {} })(window);
       if (docs.some(function(d){ return d[0].querySelector('#USERIDTEXT, input[name="USERIDTEXT"]'); })) return {state: 'login'};
@@ -800,10 +839,13 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
           && pick('E_Year', cfg.end[0]) && pick('E_Month', cfg.end[1]) && pick('E_Date', cfg.end[2]);
         if (!ok) return {state: 'form', accounts: accounts};
         docs.forEach(function(d){ d[0].querySelectorAll('table, body').forEach(function(t){ t.setAttribute('data-smb-old', '1'); }); });
-        if (typeof win.doSubmit === 'function') { win.doSubmit(); return {state: 'submitted'}; }
         var link = doc.querySelector('a[href*="doSubmit"]');
-        if (link) { link.click(); return {state: 'submitted'}; }
-        return {state: 'form', accounts: accounts};
+        var handler = typeof win.doSubmit === 'function';
+        if (!handler && !link) return {state: 'form', accounts: accounts};
+        var trigger = function(){ if (handler) win.doSubmit(); else if (cfg.direct) smbPress(win, link); else link.click(); };
+        if (cfg.direct) return await smbSend(docs, trigger);
+        trigger();
+        return {state: 'submitted'};
       }
       if (!cfg.click) return {state: 'idle'};
       var wanted = ['a[href*="InqMain"]', 'a[href*="InqAcctParent"], a[onclick*="InqAcctParent"]'];

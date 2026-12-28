@@ -161,13 +161,13 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
     }
     private var filled = false
     private var queried = false
+    private var directTried = false
     private var waited = 0
     private var month = 0
     private var clicks = 0
     /// The query page was not recognised: the website is shown for the user to press 查詢.
     @Published private(set) var needsHelp = false
     private var stuck = 0
-    private var loggedShapes: Set<String> = []
 
     var seen = BankPortal.settings
 
@@ -179,6 +179,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
 
     func reload() {
         (filled, queried, finished, clicks, month, captcha) = (false, false, false, 0, 0, nil)
+        directTried = false
         (needsHelp, stuck) = (false, 0)
         status = T("正在連線…")
         view?.load(URLRequest(url: Self.login))
@@ -190,7 +191,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         guard let view, !view.isLoading, let host = view.url?.host,
               host == "einvoice.nat.gov.tw" || host.hasSuffix(".einvoice.nat.gov.tw") else { return }
         if await run("!!document.querySelector('#mobile_phone')") as? Bool == true {
-            (queried, clicks, month, finished) = (false, 0, 0, false)
+            (queried, clicks, month, finished, directTried) = (false, 0, 0, false, false)
             (needsHelp, stuck) = (false, 0)
             if !filled, Automation.login, LoginVault.has(Self.site) {
                 filled = true
@@ -206,6 +207,14 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         }
         captcha = nil
         guard Automation.sync, !finished, !needsStart else { return }
+        // Once the page has asked for invoices itself, every month is asked for the same way.
+        if !directTried, await run("!!window.__smbApi") as? Bool == true {
+            directTried = true
+            if await queryDirect() {
+                (needsHelp, finished) = (false, true)
+                return
+            }
+        }
         if needsHelp {
             // The user queries by hand; once something has arrived, carry on as usual.
             if !invoices.isEmpty {
@@ -214,7 +223,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
             }
             return
         }
-        let ranges = ranges()
+        let ranges = ranges().map { [Self.roc($0.start), Self.roc($0.end)] }
         if queried {
             // Give the platform's answer time to arrive before the next month.
             waited += 1
@@ -249,6 +258,34 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         }
     }
 
+    /// All months and all pages of each, without pressing anything. false: carry on by clicking.
+    @MainActor
+    private func queryDirect() async -> Bool {
+        guard let view else { return false }
+        status = T("查詢中…")
+        let months = ranges().map { [$0.start.description, $0.end.description] }
+        let result = await DirectRequest.call(view, DirectRequest.invoiceQuery, ["ranges": months])
+        let found = (result["pages"] as? [String])?.flatMap { EInvoice.parse(json: $0) }
+        // Nothing at all although the page itself got some: the request was not understood.
+        guard let found, !(found.isEmpty && !invoices.isEmpty) else {
+            AppLog.shared.write("發票直接查詢失敗：\(result["why"] as? String ?? "無結果")")
+            return false
+        }
+        add(found)
+        AppLog.shared.write("發票直接查詢 \(months.count) 個月，\(found.count) 張")
+        return true
+    }
+
+    private func add(_ found: [EInvoice]) {
+        var known = Set(invoices.map(\.number))
+        let new = found.filter { known.insert($0.number).inserted }
+        if !new.isEmpty { invoices = (invoices + new).sorted { $0.dayKey > $1.dayKey } }
+    }
+
+    private static func roc(_ day: CivilDate) -> String {
+        String(format: "%03d/%02d/%02d", day.year - 1911, day.month, day.day)
+    }
+
     /// Field names and the labels of buttons about querying; other text is blanked.
     private static let shapeScript = """
     (function(){
@@ -275,13 +312,11 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         """ + jsLiteral(code) + ");")
     }
 
-    /// First and last ROC day of each month to query. Without a date set by the user it starts two
-    /// days before the last sync, because shops may upload late.
-    private func ranges() -> [[String]] {
+    /// The months to query. Without a date set by the user it starts two days before the last
+    /// sync, because shops may upload late.
+    private func ranges() -> [DayRange] {
         let since = picked ?? Self.lastRun.map { $0.addingTimeInterval(-2 * 86400) } ?? Self.firstChosen ?? start
-        func roc(_ day: CivilDate) -> String { String(format: "%03d/%02d/%02d", day.year - 1911, day.month, day.day) }
         return SyncRange.months(from: Taipei.day(max(since, Self.earliest)), to: Taipei.day(Date()))
-            .map { [roc($0.start), roc($0.end)] }
     }
 
     /// Once the user has imported by hand, later invoices go to the same account and category.
@@ -340,7 +375,8 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         configuration.userContentController.addUserScript(
             WKUserScript(source: Self.hook, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         configuration.userContentController.add(WeakHandler(self), name: "invoices")
-        RequestRecorder.attach(to: configuration.userContentController, label: "發票", domain: "einvoice.nat.gov.tw")
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: DirectRequest.invoiceCapture, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.load(URLRequest(url: Self.login))
         self.view = view
@@ -352,29 +388,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler {
         let host = message.frameInfo.securityOrigin.host
         guard host == "einvoice.nat.gov.tw" || host.hasSuffix(".einvoice.nat.gov.tw"),
               let text = message.body as? String else { return }
-        let known = Set(invoices.map(\.number))
-        let parsed = EInvoice.parse(json: text)
-        if parsed.isEmpty { logShape(of: text, path: message.frameInfo.request.url?.path ?? "") }
-        let new = parsed.filter { !known.contains($0.number) }
-        if !new.isEmpty { invoices = (invoices + new).sorted { $0.dayKey > $1.dayKey } }
-    }
-
-    /// Which fields an unread reply has (names only), in case the invoice list is named differently.
-    private func logShape(of json: String, path: String) {
-        guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8), options: .fragmentsAllowed) else { return }
-        var keys: Set<String> = []
-        func walk(_ value: Any, _ depth: Int) {
-            guard depth < 4 else { return }
-            if let list = value as? [Any] { list.first.map { walk($0, depth + 1) } }
-            for (key, inner) in value as? [String: Any] ?? [:] {
-                keys.insert(key)
-                walk(inner, depth + 1)
-            }
-        }
-        walk(root, 0)
-        let shape = keys.sorted().prefix(40).joined(separator: ",")
-        guard loggedShapes.count < 8, loggedShapes.insert(shape).inserted else { return }
-        AppLog.shared.write("發票回應欄位（\(path)）：\(shape)")
+        add(EInvoice.parse(json: text))
     }
 
     /// The content controller keeps its handler alive, so it only gets a weak link back.
