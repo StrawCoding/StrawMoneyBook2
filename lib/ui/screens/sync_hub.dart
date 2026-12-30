@@ -52,7 +52,11 @@ class _SyncHubScreenState extends State<SyncHubScreen> {
           children: [
             SmbSection(
               children: [
-                ValueRow(T('待匯入清單'), '${sync.pending.items.count}', onTap: () => _open(const PendingScreen())),
+                EntryRow(
+              title: T('待匯入清單'),
+              amount: '${sync.pending.items.count}',
+              chevron: true,
+              onTap: () => _open(const PendingScreen())),
                 row(T('匯入紀錄'), const ImportLogScreen()),
               ],
             ),

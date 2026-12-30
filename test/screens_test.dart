@@ -1,0 +1,169 @@
+/// Renders every main screen with sample data; layout overflows and build errors fail the test.
+/// With SMB_SHOTS=<folder> each screen is also saved as a picture.
+library;
+
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:strawmoneybook2/app/services.dart';
+import 'package:strawmoneybook2/app/store.dart';
+import 'package:strawmoneybook2/ui/app.dart';
+import 'package:strawmoneybook2/ui/screens/accounts.dart';
+import 'package:strawmoneybook2/ui/screens/analysis.dart';
+import 'package:strawmoneybook2/ui/screens/audit.dart';
+import 'package:strawmoneybook2/ui/screens/budget.dart';
+import 'package:strawmoneybook2/ui/screens/calendar.dart';
+import 'package:strawmoneybook2/ui/screens/cards.dart';
+import 'package:strawmoneybook2/ui/screens/categories.dart';
+import 'package:strawmoneybook2/ui/screens/claims.dart';
+import 'package:strawmoneybook2/ui/screens/data.dart';
+import 'package:strawmoneybook2/ui/screens/entry.dart';
+import 'package:strawmoneybook2/ui/screens/features.dart';
+import 'package:strawmoneybook2/ui/screens/jars.dart';
+import 'package:strawmoneybook2/ui/screens/ledgers.dart';
+import 'package:strawmoneybook2/ui/screens/loans.dart';
+import 'package:strawmoneybook2/ui/screens/membership.dart';
+import 'package:strawmoneybook2/ui/screens/rules.dart';
+import 'package:strawmoneybook2/ui/screens/search.dart';
+import 'package:strawmoneybook2/ui/screens/securities.dart';
+import 'package:strawmoneybook2/ui/screens/settings.dart';
+import 'package:strawmoneybook2/ui/screens/subscriptions.dart';
+import 'package:strawmoneybook2/ui/screens/sync_forms.dart';
+import 'package:strawmoneybook2/ui/screens/sync_hub.dart';
+import 'package:strawmoneybook2/ui/screens/pending.dart';
+import 'package:strawmoneybook2/ui/screens/text_entry.dart';
+import 'package:strawmoneybook2/ui/screens/theme_screen.dart';
+
+final _shots = Platform.environment['SMB_SHOTS'];
+
+Future<void> _fonts() async {
+  const cjk = '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc';
+  if (_shots == null || !File(cjk).existsSync()) return;
+  Future<void> load(String family, List<String> paths) async {
+    final loader = FontLoader(family);
+    for (final path in paths) {
+      loader.addFont(Future.value(ByteData.sublistView(File(path).readAsBytesSync())));
+    }
+    await loader.load();
+  }
+
+  for (final family in [
+    'FlutterTest',
+    'Roboto',
+    'CupertinoSystemText',
+    'CupertinoSystemDisplay',
+    '.AppleSystemUIFont',
+  ]) {
+    await load(family, [cjk]);
+  }
+  final root = Platform.environment['FLUTTER_ROOT'];
+  if (root != null) {
+    await load('MaterialIcons', ['$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf']);
+  }
+  final manifest = File('pubspec.yaml').readAsStringSync();
+  for (final m in RegExp(r'family: (\S+)\s+fonts:\s+- asset: (\S+)').allMatches(manifest)) {
+    await load(m[1]!, [m[2]!]);
+  }
+}
+
+void main() {
+  testWidgets('every screen builds with data', (tester) async {
+    await tester.runAsync(_fonts);
+    final directory = Directory.systemTemp.createTempSync('smb');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({'auto.learn.asked': true, 'language': 'zh'});
+    final services = Services(Settings(await SharedPreferences.getInstance()), '${directory.path}/StrawMoneyBook2');
+    // A full book written by the SwiftUI app.
+    Directory('${directory.path}/StrawMoneyBook2').createSync();
+    File('test/fixtures/swift/swift-book.json').copySync('${directory.path}/StrawMoneyBook2/ledger.json');
+    final store = BookStore('${directory.path}/StrawMoneyBook2', isMember: () => services.membership.isMember);
+    expect(store.loadFailure, isNull);
+    expect(store.needsSetup, isFalse);
+
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final boundary = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundary,
+        child: SmbApp(services: services, store: store),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+
+    final problems = <String>[];
+    Future<void> check(String name) async {
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var e = tester.takeException(); e != null; e = tester.takeException()) {
+        problems.add('$name: ${'$e'.split('\n').take(3).join(' ')}');
+      }
+      final folder = _shots;
+      if (folder == null) return;
+      await tester.runAsync(() async {
+        final render = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        final image = await render.toImage(pixelRatio: 1);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        File('$folder/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
+      });
+    }
+
+    await check('00-home');
+    var index = 1;
+    for (final tab in ['分析', '資產', '功能']) {
+      await tester.tap(find.text(tab).last);
+      await check('0${index++}-tab');
+    }
+
+    final screens = <String, Widget>{
+      'entry': const EntryScreen(),
+      'accounts-manage': const AccountManagementScreen(),
+      if (store.activeAccounts.isNotEmpty) 'account': AccountScreen(store.activeAccounts.first.id),
+      'cards': const CardsScreen(),
+      'budget': const BudgetScreen(),
+      'categories': const CategoriesScreen(),
+      'ledgers': const LedgersScreen(),
+      'subscriptions': const SubscriptionsScreen(),
+      'jars': const JarsScreen(),
+      'loans': const LoansScreen(),
+      'claims': const ClaimsScreen(),
+      'securities': const SecuritiesScreen(),
+      'text-entry': const TextEntryScreen(),
+      'calendar': const CalendarScreen(),
+      'search': const SearchScreen(),
+      'analysis': const AnalysisScreen(),
+      'features': const FeaturesScreen(),
+      'settings': const SettingsScreen(),
+      'rates': const RatesScreen(),
+      'addons': const AddonsScreen(),
+      'rules': const RulesScreen(),
+      'theme': const ThemeScreen(),
+      'membership': const MembershipScreen(),
+      'data': const DataScreen(),
+      'audit': const AuditScreen(),
+      'sync': const SyncHubScreen(),
+      'pending': const PendingScreen(),
+      'import-log': const ImportLogScreen(),
+      'automation': const AutomationScreen(),
+      'bank-locked': const BankScreen(),
+    };
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+    for (final entry in screens.entries) {
+      navigator.push(MaterialPageRoute<void>(builder: (_) => entry.value));
+      await check(entry.key);
+      navigator.pop();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    // Let the pending follow-up work run out before the test ends.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 10));
+    expect(problems, isEmpty, reason: problems.join('\n'));
+  });
+}
