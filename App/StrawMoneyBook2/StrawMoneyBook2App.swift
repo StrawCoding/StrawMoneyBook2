@@ -51,6 +51,11 @@ struct StrawMoneyBook2App: App {
                     tabs
                 }
             }
+            // Here rather than on the tabs: the link may arrive while the app is locked.
+            .onOpenURL { url in
+                guard url.scheme == "strawmb2", url.host == "audit" else { return }
+                AuditInbox.shared.link = AuditInbox.Link(text: url.absoluteString)
+            }
             .alert(store.notice ?? "", isPresented: Binding(
                 get: { store.notice != nil },
                 set: { if !$0 { store.notice = nil } }

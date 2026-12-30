@@ -5,6 +5,7 @@ import StrawCore
 struct RootTabs: View {
     @State private var tab = 0
     @State private var adding = false
+    @ObservedObject private var audit = AuditInbox.shared
 
     var body: some View {
         TabView(selection: $tab) {
@@ -32,6 +33,7 @@ struct RootTabs: View {
             adding = true
         }
         .sheet(isPresented: $adding) { EntryView() }
+        .background(EmptyView().sheet(item: $audit.link) { AuditReviewView(link: $0.text) })
     }
 }
 
@@ -82,6 +84,7 @@ struct FeaturesView: View {
                 Section(T("進階功能")) {
                     NavigationLink { SyncHubView() } label: { FALabel(T("同步與匯入"), "fa-building-columns") }
                     NavigationLink { CloudSyncView() } label: { FALabel(T("帳本同步與共享"), "fa-users") }
+                    NavigationLink { AIAuditView() } label: { FALabel(T("AI 查帳"), "fa-wand-magic-sparkles") }
                     NavigationLink { DataView() } label: { FALabel(T("備份與匯入"), "fa-cloud-arrow-up") }
                 }
             }

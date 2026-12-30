@@ -1271,4 +1271,38 @@ WebDAV／SFTP 伺服器|WebDAV / SFTP server|WebDAV／SFTP サーバー
 讀取簽帳卡刷卡紀錄…|Reading debit card purchases…|デビットカードの利用明細を読み込み中…
 簽帳卡刷卡紀錄沒有讀完，下次同步會再試|Card purchases were not fully read; the next sync tries again|カード明細を読み切れませんでした。次回の同期で再試行します
 刷卡紀錄沒有新明細|No new card purchases|新しいカード利用はありません
+AI 查帳|AI audit|AI 帳簿チェック
+月帳|Month|月
+還沒有可以查的帳目|Nothing to check yet|チェックできる記録はまだありません
+產生查帳檔並分享|Create and share the audit file|チェック用ファイルを作成して共有
+1. 分享給 AI|1. Share with an AI|1. AI に共有
+檔案包含該月帳目、帳戶與分類名稱、銀行紀錄。長串號碼會遮掉，但備註與金額會原樣交給你選的 AI 服務。|The file holds that month's entries, account and category names and bank records. Long numbers are masked, but notes and amounts go to the AI service you choose as they are.|ファイルにはその月の記録、口座名とカテゴリ名、銀行の明細が含まれます。長い番号は伏せますが、メモと金額は選んだ AI サービスにそのまま渡ります。
+貼上 AI 回覆的連結|Paste the AI's link|AI の返信リンクを貼り付け
+剪貼簿沒有文字|The clipboard has no text|クリップボードにテキストがありません
+2. 匯入修正|2. Import the fixes|2. 修正を取り込む
+可以直接點 AI 給的連結；點不動就複製連結或整段回覆，回到這裡貼上。套用前會先讓你確認。|Tap the link the AI gives you. If it cannot be tapped, copy the link or the whole reply and paste it here. You confirm before anything is applied.|AI のリンクをタップしてください。タップできない場合はリンクか返信全体をコピーして、ここに貼り付けます。反映前に確認できます。
+復原上次 AI 查帳|Undo the last AI audit|前回の AI チェックを元に戻す
+回到套用查帳前？之後新增或修改的資料會一併消失。|Go back to before the audit was applied? Anything added or changed since is lost.|チェック反映前に戻しますか？その後の追加や変更も失われます。
+刪除和疑似重複的項目預設不勾，確認後再自己勾選。|Deletions and possible duplicates are not ticked. Tick them yourself after checking.|削除と重複の疑いがある項目はチェックされていません。確認してから選んでください。
+確認查帳修正|Review fixes|修正の確認
+套用（{0}）|Apply ({0})|反映（{0}）
+找不到查帳結果，請複製 AI 給的整個連結或整段回覆。|No audit result found. Copy the whole link or the whole reply from the AI.|結果が見つかりません。AI のリンクか返信全体をコピーしてください。
+找不到這次查帳的紀錄。請在產生查帳檔的這支手機上匯入，或重新產生查帳檔。|This audit is not known here. Import on the phone that created the file, or create the file again.|このチェックの記録がありません。ファイルを作成した端末で取り込むか、作り直してください。
+修改|Edit|変更
+帳本裡有同日同金額的帳目|There is already an entry with the same day and amount|同じ日・同じ金額の記録があります
+無法套用：{0}|Cannot apply: {0}|反映できません：{0}
+已套用 AI 查帳修正|AI audit fixes applied|AI の修正を反映しました
+已復原到套用查帳前|Restored to before the audit|チェック反映前に戻しました
+查帳編號不符|The audit number does not match|チェック番号が一致しません
+回覆裡沒有要修改的項目|The reply asks for no changes|返信に変更項目がありません
+修改項目太多|Too many changes|変更項目が多すぎます
+看不懂的修改方式|Unknown kind of change|不明な変更方法です
+查帳檔裡沒有這個代碼|The audit file has no such code|ファイルにないコードです
+同一筆帳目重複指定|The same entry is named twice|同じ記録が二重に指定されています
+匯出後這筆帳目已經變動|This entry has changed since the export|書き出し後にこの記録は変更されています
+退款紀錄不能修改|A refund cannot be edited|返金の記録は変更できません
+內容沒有不同|Nothing is different|変更点がありません
+帳本裡已經有這筆|The book already has this entry|この記録はすでにあります
+看不懂的收支類型|Unknown entry type|不明な収支の種類です
+金額需為正數|The amount must be positive|金額は正の数にしてください
 """#

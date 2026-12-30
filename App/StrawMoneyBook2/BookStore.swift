@@ -430,6 +430,29 @@ final class BookStore: ObservableObject {
         return try book.repairCSV(text, ledgerId: ledgerId)
     }
 
+    /// Writes the ticked AI audit changes, keeping the book from before for undo.
+    func applyAudit(_ plan: AuditPlan, picked: Set<Int>) -> Bool {
+        let old = book
+        guard mutate({ try $0.applyAudit(plan, picked: picked) }) else { return false }
+        do { try LedgerFile.save(old, to: beforeAuditURL) } catch {
+            AppLog.shared.write("查帳前備份無法儲存：\(error.localizedDescription)")
+            try? FileManager.default.removeItem(at: beforeAuditURL)
+        }
+        if book.ledgers.contains(where: { $0.id == plan.session.ledgerId }) { activeLedgerId = plan.session.ledgerId }
+        return true
+    }
+
+    private var beforeAuditURL: URL { fileURL.deletingLastPathComponent().appendingPathComponent("before-audit.json") }
+
+    var canUndoAudit: Bool { FileManager.default.fileExists(atPath: beforeAuditURL.path) }
+
+    func undoAudit() -> Bool {
+        guard let data = try? Data(contentsOf: beforeAuditURL), restore(data) else { return false }
+        try? FileManager.default.removeItem(at: beforeAuditURL)
+        notice = T("已復原到套用查帳前")
+        return true
+    }
+
     func takeError() -> String {
         defer { clearError() }
         return lastError ?? T("操作失敗")
