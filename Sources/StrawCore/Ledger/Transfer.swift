@@ -158,7 +158,7 @@ extension LedgerBook {
                 let primary = value(row, "一級分類"), secondary = value(row, "二級分類")
                 let name = secondary.isEmpty ? (primary.isEmpty ? "其他" : primary) : secondary
                 let kind: CategoryKind = type == "收入" ? .income : .expense
-                if let found = categories.first(where: { $0.ledgerId == ledgerId && $0.name == name && $0.kind == kind }) {
+                if let found = categories.first(where: { $0.ledgerId == ledgerId && $0.name == name && $0.kind == kind && $0.deleted != true }) {
                     categoryId = found.id
                 } else {
                     let added = try addCategory(ledgerId: ledgerId, name: name, kind: kind)

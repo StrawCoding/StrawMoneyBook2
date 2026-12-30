@@ -86,6 +86,8 @@ public struct LedgerCategory: Codable, Equatable, Identifiable {
     public var defaultReimbursable: Bool? = nil
     public var defaultInBudget: Bool? = nil
     public var defaultInAnalysis: Bool? = nil
+    /// Deleted by the user but still named by old entries.
+    public var deleted: Bool? = nil
 }
 
 public struct Transaction: Codable, Equatable, Identifiable {
@@ -321,6 +323,7 @@ public struct LedgerBook: Codable, Equatable {
                                                    transaction: profile.kind == .income ? .income : .expense)
             }
             category.archived = categories[index].archived
+            category.deleted = categories[index].deleted
             categories[index] = category
         } else {
             categories.append(category)

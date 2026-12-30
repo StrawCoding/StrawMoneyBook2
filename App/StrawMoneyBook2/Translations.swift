@@ -852,8 +852,28 @@ iCloud、Google Drive、WebDAV、SFTP 上的備份和已同步到 iCloud 的帳�
 額度池詳情|Pool details|共有枠の詳細
 群組順序與名稱（點一下改名，按「編輯」拖曳排序）|Group order and names (tap to rename, Edit to drag)|グループの順番と名前（タップで変更、「編集」で並べ替え）
 刪除帳戶|Delete account|口座を削除
+刪除帳戶，保留資料|Delete account, keep data|口座を削除（データは残す）
+刪除帳戶和資料|Delete account and data|口座とデータを削除
+刪除「{0}」？目前餘額 {1}。可刪除的紀錄 {2} 筆；和其他帳戶的轉帳會保留。保留的資料之後可在「資料管理與備份 → 進階管理」刪除。刪除後無法復原。|Delete {0}? Balance {1}. Records that can be removed: {2}; transfers with other accounts stay. Kept data can be removed later in Data and backup → Advanced management. This cannot be undone.|「{0}」を削除しますか？残高 {1}。削除できる記録は {2} 件、他の口座との振替は残ります。残したデータは後で「データ管理とバックアップ → 詳細管理」で削除できます。元に戻せません。
+刪除分類|Delete category|カテゴリを削除
+刪除分類，保留資料|Delete category, keep data|カテゴリを削除（データは残す）
+刪除分類和資料|Delete category and data|カテゴリとデータを削除
+刪除「{0}」？可刪除的紀錄 {1} 筆，刪除資料會改變帳戶餘額。保留的資料之後可在「資料管理與備份 → 進階管理」刪除。刪除後無法復原。|Delete {0}? Records that can be removed: {1}; removing them changes account balances. Kept data can be removed later in Data and backup → Advanced management. This cannot be undone.|「{0}」を削除しますか？削除できる記録は {1} 件で、削除すると口座残高が変わります。残したデータは後で「データ管理とバックアップ → 詳細管理」で削除できます。元に戻せません。
+有訂閱使用這個分類，請先修改或刪除訂閱|A subscription uses this category. Change or delete it first.|このカテゴリを使うサブスクがあります。先に変更または削除してください
+請先刪除帳戶|Delete the account first|先に口座を削除してください
+請先刪除分類|Delete the category first|先にカテゴリを削除してください
+進階管理|Advanced management|詳細管理
+補刪已刪除帳戶或分類留下的資料。|Remove data left by deleted accounts or categories.|削除した口座やカテゴリに残ったデータを削除します。
+沒有已刪除帳戶或分類留下的資料|No data left by deleted accounts or categories|削除した口座やカテゴリのデータはありません
+已刪除的帳戶|Deleted accounts|削除した口座
+已刪除的分類|Deleted categories|削除したカテゴリ
+刪除「{0}」的 {1} 筆紀錄？無法復原。|Delete {1} records of {0}? This cannot be undone.|「{0}」の記録 {1} 件を削除しますか？元に戻せません。
+刪除資料|Delete data|データを削除
+另有 {0} 筆會保留|{0} more records stay|ほかに {0} 件は残ります
+刪除 {0} 筆紀錄|Delete {0} records|{0} 件の記録を削除
+和其他帳戶之間的轉帳、跨帳戶退款，以及借貸、請款、證券產生的紀錄會保留。|Transfers and refunds shared with other accounts, and records made by loans, claims or securities, stay.|他の口座との振替や返金、貸借・請求・証券の記録は残ります。
+已結帳的信用卡交易，以及借貸、請款、證券產生的紀錄會保留。|Billed card entries, and records made by loans, claims or securities, stay.|締め済みのカード取引と、貸借・請求・証券の記録は残ります。
 刪除「{0}」？|Delete {0}?|「{0}」を削除しますか？
-刪除「{0}」？它有交易紀錄：帳戶會從清單和資產中移除（目前餘額 {1}），歷史交易保留。無法復原。|Delete {0}? It has history: the account leaves lists and assets (balance {1}); past entries stay. This cannot be undone.|「{0}」を削除しますか？取引履歴があります。口座は一覧と資産から外れ（残高 {1}）、過去の取引は残ります。元に戻せません。
 存錢罐請到存錢筒頁面刪除|Delete savings jars from the Savings jars page|貯金箱は貯金箱の画面で削除してください
 有訂閱使用這個帳戶，請先修改或刪除訂閱|A subscription uses this account. Change or delete it first.|この口座を使うサブスクがあります。先に変更か削除してください
 有自動存錢從這個帳戶扣款，請先修改|An auto-save takes money from this account. Change it first.|この口座から自動積立しています。先に変更してください

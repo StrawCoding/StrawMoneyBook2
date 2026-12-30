@@ -62,6 +62,7 @@ struct CategoryForm: View {
     @State private var pickingPhoto = false
     @State private var pickingFile = false
     @State private var newGroup = false
+    @State private var deleting = false
 
     private static let addGroup = "\u{1}new"
 
@@ -116,6 +117,17 @@ struct CategoryForm: View {
                         Button(category.isArchived ? T("恢復分類") : T("封存分類"), role: category.isArchived ? nil : .destructive) {
                             if store.setArchived(!category.isArchived, categoryId: category.id) { dismiss() }
                         }
+                        Button(T("刪除分類"), role: .destructive) { deleting = true }
+                            .confirmationDialog(deleteMessage(category), isPresented: $deleting, titleVisibility: .visible) {
+                                if store.book.categoryHasRecords(category.id) {
+                                    Button(T("刪除分類，保留資料"), role: .destructive) { delete(category, removingData: false) }
+                                    if !store.book.removableEntries(categoryId: category.id, today: store.today).isEmpty {
+                                        Button(T("刪除分類和資料"), role: .destructive) { delete(category, removingData: true) }
+                                    }
+                                } else {
+                                    Button(T("刪除分類"), role: .destructive) { delete(category, removingData: false) }
+                                }
+                            }
                     }
                 }
                 if let formError { Text(formError).themeColor(\.danger) }
@@ -152,6 +164,22 @@ struct CategoryForm: View {
 
     private func use(_ image: UIImage) {
         if let icon = CategoryIcon.encode(image) { profile.icon = icon }
+    }
+
+    private func deleteMessage(_ category: LedgerCategory) -> String {
+        if !store.book.categoryHasRecords(category.id) { return T("刪除「\(category.name)」？") }
+        let count = store.book.removableEntries(categoryId: category.id, today: store.today).count
+        return T("刪除「\(category.name)」？可刪除的紀錄 \(count) 筆，刪除資料會改變帳戶餘額。保留的資料之後可在「資料管理與備份 → 進階管理」刪除。刪除後無法復原。")
+    }
+
+    private func delete(_ category: LedgerCategory, removingData: Bool) {
+        let today = store.today
+        let ok = store.run { try $0.deleteCategory(id: category.id, removingData: removingData, today: today) }
+        if let error = store.formResult(ok) {
+            formError = error
+        } else {
+            dismiss()
+        }
     }
 
     private func save() {

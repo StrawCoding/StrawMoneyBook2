@@ -479,7 +479,7 @@ final class BookStore: ObservableObject {
         book.categories(ledgerId: activeLedgerId, kind: kind).filter { !$0.isArchived }
     }
     func archivedCategories(kind: CategoryKind) -> [LedgerCategory] {
-        book.categories(ledgerId: activeLedgerId, kind: kind).filter { $0.isArchived }
+        book.categories(ledgerId: activeLedgerId, kind: kind).filter { $0.isArchived && $0.deleted != true }
     }
     func search(_ keyword: String, from: CivilDate?, to: CivilDate?) -> [StrawCore.Transaction] {
         book.search(ledgerId: activeLedgerId, keyword: keyword, from: from, to: to)

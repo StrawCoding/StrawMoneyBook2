@@ -302,10 +302,13 @@ struct DeleteAccountDialog: ViewModifier {
         content
             .confirmationDialog(message, isPresented: Binding(get: { account != nil }, set: { if !$0 { account = nil } }),
                                 titleVisibility: .visible) {
-                Button(T("刪除帳戶"), role: .destructive) {
-                    guard let id = account?.id else { return }
-                    if let error = store.formResult(store.run { try $0.deleteAccount(id: id) }) { failure = error }
-                    else { done() }
+                if let account, store.book.accountHasHistory(account.id) {
+                    Button(T("刪除帳戶，保留資料"), role: .destructive) { delete(removingData: false) }
+                    if !store.book.removableEntries(accountId: account.id).isEmpty {
+                        Button(T("刪除帳戶和資料"), role: .destructive) { delete(removingData: true) }
+                    }
+                } else {
+                    Button(T("刪除帳戶"), role: .destructive) { delete(removingData: false) }
                 }
             }
             .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
@@ -313,9 +316,19 @@ struct DeleteAccountDialog: ViewModifier {
             }
     }
 
+    private func delete(removingData: Bool) {
+        guard let id = account?.id else { return }
+        if let error = store.formResult(store.run { try $0.deleteAccount(id: id, removingData: removingData) }) {
+            failure = error
+        } else {
+            done()
+        }
+    }
+
     private var message: String {
         guard let account else { return "" }
         if !store.book.accountHasHistory(account.id) { return T("刪除「\(account.name)」？") }
-        return T("刪除「\(account.name)」？它有交易紀錄：帳戶會從清單和資產中移除（目前餘額 \(store.money(store.balance(of: account), accountId: account.id))），歷史交易保留。無法復原。")
+        let count = store.book.removableEntries(accountId: account.id).count
+        return T("刪除「\(account.name)」？目前餘額 \(store.money(store.balance(of: account), accountId: account.id))。可刪除的紀錄 \(count) 筆；和其他帳戶的轉帳會保留。保留的資料之後可在「資料管理與備份 → 進階管理」刪除。刪除後無法復原。")
     }
 }

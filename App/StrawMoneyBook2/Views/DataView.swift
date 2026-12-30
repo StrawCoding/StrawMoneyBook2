@@ -84,6 +84,11 @@ struct DataView: View {
                 Text(T("只補回缺少的資料和空白欄位，不覆蓋、不重複。刪除過但備份裡還有的資料（包含訂閱和自動轉帳）也會補回。寫入前會先列出內容讓你確認。"))
             }
             Section {
+                NavigationLink(T("進階管理")) { DeletedDataView() }
+            } footer: {
+                Text(T("補刪已刪除帳戶或分類留下的資料。"))
+            }
+            Section {
                 Button(T("刪除所有本機資料"), role: .destructive) { confirmingErase = true }
                     .confirmationDialog(T("這支手機上的帳本、設定和儲存的密碼會全部刪除。"), isPresented: $confirmingErase,
                                         titleVisibility: .visible) {

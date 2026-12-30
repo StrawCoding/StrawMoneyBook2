@@ -41,7 +41,7 @@ extension LedgerBook {
                 report.accounts += 1
             } else {
                 let kind: CategoryKind = value(row, "kind") == "income" ? .income : .expense
-                if copy.categories.contains(where: { $0.ledgerId == ledgerId && $0.name == name && $0.kind == kind }) {
+                if copy.categories.contains(where: { $0.ledgerId == ledgerId && $0.name == name && $0.kind == kind && $0.deleted != true }) {
                     report.skipped += 1; continue
                 }
                 let id = try copy.addCategory(ledgerId: ledgerId, name: name, kind: kind).id

@@ -63,7 +63,7 @@ extension LedgerBook {
 
     /// Finds a category by name, creating it when missing.
     mutating func ensureCategory(ledgerId: String, name: String, kind: CategoryKind, icon: String) -> String {
-        if let found = categories.first(where: { $0.ledgerId == ledgerId && $0.name == name && $0.kind == kind }) {
+        if let found = categories.first(where: { $0.ledgerId == ledgerId && $0.name == name && $0.kind == kind && $0.deleted != true }) {
             return found.id
         }
         let category = LedgerCategory(id: UUID().uuidString, ledgerId: ledgerId, name: name, kind: kind, icon: icon,

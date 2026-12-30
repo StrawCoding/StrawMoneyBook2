@@ -148,7 +148,9 @@ extension LedgerBook {
         guard source != target, hasBudget(ledgerId: ledgerId, periodKey: source),
               !hasBudget(ledgerId: ledgerId, periodKey: target) else { return 0 }
         budgetSaveRules?.removeAll { $0.ledgerId == ledgerId && $0.periodKey == target }
+        let deleted = Set(categories.filter { $0.deleted == true }.map(\.id))
         let copies = budgetItems(ledgerId: ledgerId, periodKey: source)
+            .filter { !deleted.contains($0.categoryId) }
             .map { BudgetItem(ledgerId: ledgerId, periodKey: target, categoryId: $0.categoryId,
                               amountMinor: $0.amountMinor, isDaily: $0.isDaily,
                               ruleUnit: $0.ruleUnit, ruleValues: $0.ruleValues) }
@@ -171,7 +173,10 @@ extension LedgerBook {
         var taken = Set(budgetItems(ledgerId: ledgerId, periodKey: target).map(\.categoryId)
             + budgetPools(ledgerId: ledgerId, periodKey: target).flatMap(\.categoryIds))
         var pools: [BudgetPool] = []
-        for pool in budgetPools(ledgerId: ledgerId, periodKey: source) where taken.isDisjoint(with: pool.categoryIds) {
+        for var pool in budgetPools(ledgerId: ledgerId, periodKey: source) where taken.isDisjoint(with: pool.categoryIds) {
+            pool.categoryIds.removeAll { deleted.contains($0) }
+            pool.children?.removeAll { deleted.contains($0.categoryId) }
+            if pool.categoryIds.isEmpty { continue }
             taken.formUnion(pool.categoryIds)
             pools.append(BudgetPool(ledgerId: ledgerId, periodKey: target, name: pool.name, amountMinor: pool.amountMinor,
                                     isDaily: pool.isDaily, categoryIds: pool.categoryIds))
