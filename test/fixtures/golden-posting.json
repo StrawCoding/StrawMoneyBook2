@@ -1,0 +1,563 @@
+[
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "expense",
+  "amountMinor": 0,
+  "expected": {
+   "ok": 0
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "expense",
+  "amountMinor": 1,
+  "expected": {
+   "ok": -1
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "expense",
+  "amountMinor": 100,
+  "expected": {
+   "ok": -100
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "expense",
+  "amountMinor": -100,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "expense",
+  "amountMinor": 1.5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "expense",
+  "amountMinor": -2.5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "income",
+  "amountMinor": 0,
+  "expected": {
+   "ok": 0
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "income",
+  "amountMinor": 1,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "income",
+  "amountMinor": 100,
+  "expected": {
+   "ok": 100
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "income",
+  "amountMinor": -100,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "income",
+  "amountMinor": 1.5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "income",
+  "amountMinor": -2.5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "adjustment",
+  "amountMinor": 0,
+  "expected": {
+   "error": "adjustment amountMinor 不能為 0"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "adjustment",
+  "amountMinor": 1,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "adjustment",
+  "amountMinor": 100,
+  "expected": {
+   "ok": 100
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "adjustment",
+  "amountMinor": -100,
+  "expected": {
+   "ok": -100
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "adjustment",
+  "amountMinor": 1.5,
+  "expected": {
+   "ok": 2
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "adjustment",
+  "amountMinor": -2.5,
+  "expected": {
+   "ok": -2
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "EXPENSE",
+  "amountMinor": 0,
+  "expected": {
+   "ok": 0
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "EXPENSE",
+  "amountMinor": 1,
+  "expected": {
+   "ok": -1
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "EXPENSE",
+  "amountMinor": 100,
+  "expected": {
+   "ok": -100
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "EXPENSE",
+  "amountMinor": -100,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "EXPENSE",
+  "amountMinor": 1.5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "EXPENSE",
+  "amountMinor": -2.5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": " income ",
+  "amountMinor": 0,
+  "expected": {
+   "ok": 0
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": " income ",
+  "amountMinor": 1,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": " income ",
+  "amountMinor": 100,
+  "expected": {
+   "ok": 100
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": " income ",
+  "amountMinor": -100,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": " income ",
+  "amountMinor": 1.5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": " income ",
+  "amountMinor": -2.5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "transfer",
+  "amountMinor": 0,
+  "expected": {
+   "error": "不支援的收支類型: transfer"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "transfer",
+  "amountMinor": 1,
+  "expected": {
+   "error": "不支援的收支類型: transfer"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "transfer",
+  "amountMinor": 100,
+  "expected": {
+   "error": "不支援的收支類型: transfer"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "transfer",
+  "amountMinor": -100,
+  "expected": {
+   "error": "不支援的收支類型: transfer"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "transfer",
+  "amountMinor": 1.5,
+  "expected": {
+   "error": "不支援的收支類型: transfer"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "transfer",
+  "amountMinor": -2.5,
+  "expected": {
+   "error": "不支援的收支類型: transfer"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "",
+  "amountMinor": 0,
+  "expected": {
+   "error": "不支援的收支類型: (empty)"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "",
+  "amountMinor": 1,
+  "expected": {
+   "error": "不支援的收支類型: (empty)"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "",
+  "amountMinor": 100,
+  "expected": {
+   "error": "不支援的收支類型: (empty)"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "",
+  "amountMinor": -100,
+  "expected": {
+   "error": "不支援的收支類型: (empty)"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "",
+  "amountMinor": 1.5,
+  "expected": {
+   "error": "不支援的收支類型: (empty)"
+  }
+ },
+ {
+  "fn": "toSignedIncomeExpenseMinor",
+  "type": "",
+  "amountMinor": -2.5,
+  "expected": {
+   "error": "不支援的收支類型: (empty)"
+  }
+ },
+ {
+  "fn": "toSignedManualUpdateMinor",
+  "type": "expense",
+  "amountMinor": 0,
+  "expected": {
+   "ok": 0
+  }
+ },
+ {
+  "fn": "toSignedManualUpdateMinor",
+  "type": "expense",
+  "amountMinor": 5,
+  "expected": {
+   "ok": -5
+  }
+ },
+ {
+  "fn": "toSignedManualUpdateMinor",
+  "type": "expense",
+  "amountMinor": -5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedManualUpdateMinor",
+  "type": "income",
+  "amountMinor": 0,
+  "expected": {
+   "ok": 0
+  }
+ },
+ {
+  "fn": "toSignedManualUpdateMinor",
+  "type": "income",
+  "amountMinor": 5,
+  "expected": {
+   "ok": 5
+  }
+ },
+ {
+  "fn": "toSignedManualUpdateMinor",
+  "type": "income",
+  "amountMinor": -5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedManualUpdateMinor",
+  "type": "adjustment",
+  "amountMinor": 0,
+  "expected": {
+   "error": "不支援的更新類型: adjustment"
+  }
+ },
+ {
+  "fn": "toSignedManualUpdateMinor",
+  "type": "adjustment",
+  "amountMinor": 5,
+  "expected": {
+   "error": "不支援的更新類型: adjustment"
+  }
+ },
+ {
+  "fn": "toSignedManualUpdateMinor",
+  "type": "adjustment",
+  "amountMinor": -5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toSignedManualUpdateMinor",
+  "type": "transfer",
+  "amountMinor": 0,
+  "expected": {
+   "error": "不支援的更新類型: transfer"
+  }
+ },
+ {
+  "fn": "toSignedManualUpdateMinor",
+  "type": "transfer",
+  "amountMinor": 5,
+  "expected": {
+   "error": "不支援的更新類型: transfer"
+  }
+ },
+ {
+  "fn": "toSignedManualUpdateMinor",
+  "type": "transfer",
+  "amountMinor": -5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "toTransferLegAmounts",
+  "input": {
+   "amountMinor": 100
+  },
+  "expected": {
+   "ok": {
+    "amountMinor": 100,
+    "sourceExtraMinor": 0,
+    "outAmountMinor": -100,
+    "toAmountMinor": 100
+   }
+  }
+ },
+ {
+  "fn": "toTransferLegAmounts",
+  "input": {
+   "amountMinor": -100
+  },
+  "expected": {
+   "ok": {
+    "amountMinor": 100,
+    "sourceExtraMinor": 0,
+    "outAmountMinor": -100,
+    "toAmountMinor": 100
+   }
+  }
+ },
+ {
+  "fn": "toTransferLegAmounts",
+  "input": {
+   "amountMinor": 100,
+   "sourceExtraMinor": 5
+  },
+  "expected": {
+   "ok": {
+    "amountMinor": 100,
+    "sourceExtraMinor": 5,
+    "outAmountMinor": -105,
+    "toAmountMinor": 100
+   }
+  }
+ },
+ {
+  "fn": "toTransferLegAmounts",
+  "input": {
+   "amountMinor": 100,
+   "toAmountMinor": 3100
+  },
+  "expected": {
+   "ok": {
+    "amountMinor": 100,
+    "sourceExtraMinor": 0,
+    "outAmountMinor": -100,
+    "toAmountMinor": 3100
+   }
+  }
+ },
+ {
+  "fn": "toTransferLegAmounts",
+  "input": {
+   "amountMinor": 100,
+   "toAmountMinor": 0
+  },
+  "expected": {
+   "ok": {
+    "amountMinor": 100,
+    "sourceExtraMinor": 0,
+    "outAmountMinor": -100,
+    "toAmountMinor": 100
+   }
+  }
+ },
+ {
+  "fn": "toTransferLegAmounts",
+  "input": {
+   "amountMinor": 0
+  },
+  "expected": {
+   "error": "轉出金額（含附加項目）需大於 0"
+  }
+ },
+ {
+  "fn": "toTransferLegAmounts",
+  "input": {
+   "amountMinor": 0,
+   "sourceExtraMinor": 10
+  },
+  "expected": {
+   "ok": {
+    "amountMinor": 0,
+    "sourceExtraMinor": 10,
+    "outAmountMinor": -10,
+    "toAmountMinor": 0
+   }
+  }
+ },
+ {
+  "fn": "toTransferLegAmounts",
+  "input": {
+   "amountMinor": 100,
+   "sourceExtraMinor": -100
+  },
+  "expected": {
+   "error": "轉出金額（含附加項目）需大於 0"
+  }
+ },
+ {
+  "fn": "toTransferLegAmounts",
+  "input": {
+   "amountMinor": 1.5,
+   "sourceExtraMinor": 2.4
+  },
+  "expected": {
+   "ok": {
+    "amountMinor": 2,
+    "sourceExtraMinor": 2,
+    "outAmountMinor": -4,
+    "toAmountMinor": 2
+   }
+  }
+ },
+ {
+  "fn": "toTransferLegAmounts",
+  "input": {},
+  "expected": {
+   "error": "amountMinor 必須為有效數字"
+  }
+ }
+]

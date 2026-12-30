@@ -1,0 +1,723 @@
+[
+ {
+  "fn": "normalizeMinor",
+  "input": 0,
+  "expected": {
+   "ok": 0
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": 0,
+  "expected": {
+   "ok": 0
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": 0,
+  "expected": {
+   "ok": 0
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": 0,
+  "expected": {
+   "ok": 0
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": 0,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": 0,
+  "expected": {
+   "error": "adjustment amountMinor 不能為 0"
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": 1,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": 1,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": 1,
+  "expected": {
+   "ok": -1
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": 1,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": 1,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": 1,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": -1,
+  "expected": {
+   "ok": -1
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": -1,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": -1,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": -1,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": -1,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": -1,
+  "expected": {
+   "ok": -1
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": 2,
+  "expected": {
+   "ok": 2
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": 2,
+  "expected": {
+   "ok": 2
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": 2,
+  "expected": {
+   "ok": -2
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": 2,
+  "expected": {
+   "ok": 2
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": 2,
+  "expected": {
+   "ok": 2
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": 2,
+  "expected": {
+   "ok": 2
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": -2,
+  "expected": {
+   "ok": -2
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": -2,
+  "expected": {
+   "ok": 2
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": -2,
+  "expected": {
+   "ok": 2
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": -2,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": -2,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": -2,
+  "expected": {
+   "ok": -2
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": 100,
+  "expected": {
+   "ok": 100
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": 100,
+  "expected": {
+   "ok": 100
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": 100,
+  "expected": {
+   "ok": -100
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": 100,
+  "expected": {
+   "ok": 100
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": 100,
+  "expected": {
+   "ok": 100
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": 100,
+  "expected": {
+   "ok": 100
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": -100,
+  "expected": {
+   "ok": -100
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": -100,
+  "expected": {
+   "ok": 100
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": -100,
+  "expected": {
+   "ok": 100
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": -100,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": -100,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": -100,
+  "expected": {
+   "ok": -100
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": 1.4,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": 1.4,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": 1.4,
+  "expected": {
+   "ok": -1
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": 1.4,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": 1.4,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": 1.4,
+  "expected": {
+   "ok": 1.4
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": 1.5,
+  "expected": {
+   "ok": 2
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": 1.5,
+  "expected": {
+   "ok": 2
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": 1.5,
+  "expected": {
+   "ok": -2
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": 1.5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": 1.5,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": 1.5,
+  "expected": {
+   "ok": 1.5
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": 2.5,
+  "expected": {
+   "ok": 3
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": 2.5,
+  "expected": {
+   "ok": 3
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": 2.5,
+  "expected": {
+   "ok": -3
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": 2.5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": 2.5,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": 2.5,
+  "expected": {
+   "ok": 2.5
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": -1.5,
+  "expected": {
+   "ok": -1
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": -1.5,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": -1.5,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": -1.5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": -1.5,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": -1.5,
+  "expected": {
+   "ok": -1.5
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": -2.5,
+  "expected": {
+   "ok": -2
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": -2.5,
+  "expected": {
+   "ok": 2
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": -2.5,
+  "expected": {
+   "ok": 2
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": -2.5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": -2.5,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": -2.5,
+  "expected": {
+   "ok": -2.5
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": 0.5,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": 0.5,
+  "expected": {
+   "ok": 1
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": 0.5,
+  "expected": {
+   "ok": -1
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": 0.5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": 0.5,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": 0.5,
+  "expected": {
+   "ok": 0.5
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": -0.5,
+  "expected": {
+   "ok": 0
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": -0.5,
+  "expected": {
+   "ok": 0
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": -0.5,
+  "expected": {
+   "ok": 0
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": -0.5,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": -0.5,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": -0.5,
+  "expected": {
+   "ok": -0.5
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": 12345.678,
+  "expected": {
+   "ok": 12346
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": 12345.678,
+  "expected": {
+   "ok": 12346
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": 12345.678,
+  "expected": {
+   "ok": -12346
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": 12345.678,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": 12345.678,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": 12345.678,
+  "expected": {
+   "ok": 12345.678
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": -12345.678,
+  "expected": {
+   "ok": -12346
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": -12345.678,
+  "expected": {
+   "ok": 12346
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": -12345.678,
+  "expected": {
+   "ok": 12346
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": -12345.678,
+  "expected": {
+   "error": "amountMinor 必須為大於或等於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": -12345.678,
+  "expected": {
+   "error": "amountMinor 必須為大於 0 的數字"
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": -12345.678,
+  "expected": {
+   "ok": -12345.678
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": 1000000000,
+  "expected": {
+   "ok": 1000000000
+  }
+ },
+ {
+  "fn": "absoluteMinor",
+  "input": 1000000000,
+  "expected": {
+   "ok": 1000000000
+  }
+ },
+ {
+  "fn": "negateMinor",
+  "input": 1000000000,
+  "expected": {
+   "ok": -1000000000
+  }
+ },
+ {
+  "fn": "assertNonNegativeMinor",
+  "input": 1000000000,
+  "expected": {
+   "ok": 1000000000
+  }
+ },
+ {
+  "fn": "assertPositiveMinor",
+  "input": 1000000000,
+  "expected": {
+   "ok": 1000000000
+  }
+ },
+ {
+  "fn": "assertNonZeroMinor",
+  "input": 1000000000,
+  "expected": {
+   "ok": 1000000000
+  }
+ },
+ {
+  "fn": "normalizeMinor",
+  "input": "abc",
+  "expected": {
+   "error": "amountMinor 必須為有效數字"
+  }
+ }
+]
