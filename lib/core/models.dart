@@ -9,8 +9,7 @@ typedef Json = Map<String, dynamic>;
 int? _int(Object? v) => (v as num?)?.toInt();
 double? _double(Object? v) => (v as num?)?.toDouble();
 List<String>? _strings(Object? v) => (v as List?)?.cast<String>().toList();
-Map<String, int>? _intMap(Object? v) =>
-    (v as Map?)?.map((k, x) => MapEntry(k as String, (x as num).toInt()));
+Map<String, int>? _intMap(Object? v) => (v as Map?)?.map((k, x) => MapEntry(k as String, (x as num).toInt()));
 List<T>? _list<T>(Object? v, T Function(Json) f) => (v as List?)?.map((e) => f(e as Json)).toList();
 
 /// Drops null values, as Swift's `encodeIfPresent` does.
@@ -45,13 +44,13 @@ class Ledger {
   List<String>? accountGroupOrder;
 
   factory Ledger.fromJson(Json j) => Ledger(
-      id: j['id'], name: j['name'], payDay: _int(j['payDay']), accountGroupOrder: _strings(j['accountGroupOrder']));
-  Json toJson() => _compact({
-        'id': id,
-        'name': name,
-        'payDay': payDay,
-        'accountGroupOrder': accountGroupOrder?.toList(),
-      });
+    id: j['id'],
+    name: j['name'],
+    payDay: _int(j['payDay']),
+    accountGroupOrder: _strings(j['accountGroupOrder']),
+  );
+  Json toJson() =>
+      _compact({'id': id, 'name': name, 'payDay': payDay, 'accountGroupOrder': accountGroupOrder?.toList()});
 }
 
 class Account {
@@ -94,39 +93,39 @@ class Account {
   String get currencyCode => currency ?? 'TWD';
 
   factory Account.fromJson(Json j) => Account(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        name: j['name'],
-        openingMinor: _int(j['openingMinor'])!,
-        kind: j['kind'] == null ? null : AccountKind.values.byName(j['kind']),
-        group: j['group'],
-        includeInAssets: j['includeInAssets'],
-        includeInGroupStatistics: j['includeInGroupStatistics'],
-        creditLimitMinor: _int(j['creditLimitMinor']),
-        closeDay: _int(j['closeDay']),
-        dueDay: _int(j['dueDay']),
-        archived: j['archived'],
-        deleted: j['deleted'],
-        currency: j['currency'],
-        icon: j['icon'],
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    name: j['name'],
+    openingMinor: _int(j['openingMinor'])!,
+    kind: j['kind'] == null ? null : AccountKind.values.byName(j['kind']),
+    group: j['group'],
+    includeInAssets: j['includeInAssets'],
+    includeInGroupStatistics: j['includeInGroupStatistics'],
+    creditLimitMinor: _int(j['creditLimitMinor']),
+    closeDay: _int(j['closeDay']),
+    dueDay: _int(j['dueDay']),
+    archived: j['archived'],
+    deleted: j['deleted'],
+    currency: j['currency'],
+    icon: j['icon'],
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'name': name,
-        'openingMinor': openingMinor,
-        'kind': kind?.name,
-        'group': group,
-        'includeInAssets': includeInAssets,
-        'includeInGroupStatistics': includeInGroupStatistics,
-        'creditLimitMinor': creditLimitMinor,
-        'closeDay': closeDay,
-        'dueDay': dueDay,
-        'archived': archived,
-        'deleted': deleted,
-        'currency': currency,
-        'icon': icon,
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'name': name,
+    'openingMinor': openingMinor,
+    'kind': kind?.name,
+    'group': group,
+    'includeInAssets': includeInAssets,
+    'includeInGroupStatistics': includeInGroupStatistics,
+    'creditLimitMinor': creditLimitMinor,
+    'closeDay': closeDay,
+    'dueDay': dueDay,
+    'archived': archived,
+    'deleted': deleted,
+    'currency': currency,
+    'icon': icon,
+  });
 }
 
 class LedgerCategory {
@@ -151,31 +150,31 @@ class LedgerCategory {
   bool get isArchived => archived ?? false;
 
   factory LedgerCategory.fromJson(Json j) => LedgerCategory(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        name: j['name'],
-        kind: CategoryKind.values.byName(j['kind']),
-        icon: j['icon'],
-        group: j['group'],
-        archived: j['archived'],
-        defaultReimbursable: j['defaultReimbursable'],
-        defaultInBudget: j['defaultInBudget'],
-        defaultInAnalysis: j['defaultInAnalysis'],
-        deleted: j['deleted'],
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    name: j['name'],
+    kind: CategoryKind.values.byName(j['kind']),
+    icon: j['icon'],
+    group: j['group'],
+    archived: j['archived'],
+    defaultReimbursable: j['defaultReimbursable'],
+    defaultInBudget: j['defaultInBudget'],
+    defaultInAnalysis: j['defaultInAnalysis'],
+    deleted: j['deleted'],
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'name': name,
-        'kind': kind.name,
-        'icon': icon,
-        'group': group,
-        'archived': archived,
-        'defaultReimbursable': defaultReimbursable,
-        'defaultInBudget': defaultInBudget,
-        'defaultInAnalysis': defaultInAnalysis,
-        'deleted': deleted,
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'name': name,
+    'kind': kind.name,
+    'icon': icon,
+    'group': group,
+    'archived': archived,
+    'defaultReimbursable': defaultReimbursable,
+    'defaultInBudget': defaultInBudget,
+    'defaultInAnalysis': defaultInAnalysis,
+    'deleted': deleted,
+  });
 }
 
 class Transaction {
@@ -234,43 +233,43 @@ class Transaction {
   Transaction copy() => Transaction.fromJson(toJson());
 
   factory Transaction.fromJson(Json j) => Transaction(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        accountId: j['accountId'],
-        categoryId: j['categoryId'],
-        kind: TransactionKind.values.byName(j['kind']),
-        amountMinor: _int(j['amountMinor'])!,
-        dayKey: j['dayKey'],
-        note: j['note'],
-        time: j['time'],
-        peerAccountId: j['peerAccountId'],
-        includeInBudget: j['includeInBudget'],
-        includeInAnalysis: j['includeInAnalysis'],
-        isReimbursable: j['isReimbursable'],
-        rate: _double(j['rate']),
-        peerAmountMinor: _int(j['peerAmountMinor']),
-        refundOf: j['refundOf'],
-        statementClose: j['statementClose'],
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    accountId: j['accountId'],
+    categoryId: j['categoryId'],
+    kind: TransactionKind.values.byName(j['kind']),
+    amountMinor: _int(j['amountMinor'])!,
+    dayKey: j['dayKey'],
+    note: j['note'],
+    time: j['time'],
+    peerAccountId: j['peerAccountId'],
+    includeInBudget: j['includeInBudget'],
+    includeInAnalysis: j['includeInAnalysis'],
+    isReimbursable: j['isReimbursable'],
+    rate: _double(j['rate']),
+    peerAmountMinor: _int(j['peerAmountMinor']),
+    refundOf: j['refundOf'],
+    statementClose: j['statementClose'],
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'accountId': accountId,
-        'categoryId': categoryId,
-        'kind': kind.name,
-        'amountMinor': amountMinor,
-        'dayKey': dayKey,
-        'note': note,
-        'time': time,
-        'peerAccountId': peerAccountId,
-        'includeInBudget': includeInBudget,
-        'includeInAnalysis': includeInAnalysis,
-        'isReimbursable': isReimbursable,
-        'rate': rate,
-        'peerAmountMinor': peerAmountMinor,
-        'refundOf': refundOf,
-        'statementClose': statementClose,
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'accountId': accountId,
+    'categoryId': categoryId,
+    'kind': kind.name,
+    'amountMinor': amountMinor,
+    'dayKey': dayKey,
+    'note': note,
+    'time': time,
+    'peerAccountId': peerAccountId,
+    'includeInBudget': includeInBudget,
+    'includeInAnalysis': includeInAnalysis,
+    'isReimbursable': isReimbursable,
+    'rate': rate,
+    'peerAmountMinor': peerAmountMinor,
+    'refundOf': refundOf,
+    'statementClose': statementClose,
+  });
 }
 
 /// One category budget inside one period.
@@ -297,25 +296,25 @@ class BudgetItem {
   List<int> ruleValues;
 
   factory BudgetItem.fromJson(Json j) => BudgetItem(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        periodKey: j['periodKey'],
-        categoryId: j['categoryId'],
-        amountMinor: _int(j['amountMinor'])!,
-        isDaily: j['isDaily'],
-        ruleUnit: _unit(j['ruleUnit']),
-        ruleValues: (j['ruleValues'] as List).map((e) => (e as num).toInt()).toList(),
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    periodKey: j['periodKey'],
+    categoryId: j['categoryId'],
+    amountMinor: _int(j['amountMinor'])!,
+    isDaily: j['isDaily'],
+    ruleUnit: _unit(j['ruleUnit']),
+    ruleValues: (j['ruleValues'] as List).map((e) => (e as num).toInt()).toList(),
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'periodKey': periodKey,
-        'categoryId': categoryId,
-        'amountMinor': amountMinor,
-        'isDaily': isDaily,
-        'ruleUnit': ruleUnit?.name,
-        'ruleValues': ruleValues.toList(),
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'periodKey': periodKey,
+    'categoryId': categoryId,
+    'amountMinor': amountMinor,
+    'isDaily': isDaily,
+    'ruleUnit': ruleUnit?.name,
+    'ruleValues': ruleValues.toList(),
+  });
 }
 
 /// A repeat rule shared by subscriptions and savings-jar auto save.
@@ -338,21 +337,21 @@ class Recurrence {
   String? doneThrough;
 
   factory Recurrence.fromJson(Json j) => Recurrence(
-        startDay: j['startDay'],
-        intervalValue: _int(j['intervalValue'])!,
-        unit: j['unit'],
-        chargeDay: _int(j['chargeDay']),
-        paused: j['paused'],
-        doneThrough: j['doneThrough'],
-      );
+    startDay: j['startDay'],
+    intervalValue: _int(j['intervalValue'])!,
+    unit: j['unit'],
+    chargeDay: _int(j['chargeDay']),
+    paused: j['paused'],
+    doneThrough: j['doneThrough'],
+  );
   Json toJson() => _compact({
-        'startDay': startDay,
-        'intervalValue': intervalValue,
-        'unit': unit,
-        'chargeDay': chargeDay,
-        'paused': paused,
-        'doneThrough': doneThrough,
-      });
+    'startDay': startDay,
+    'intervalValue': intervalValue,
+    'unit': unit,
+    'chargeDay': chargeDay,
+    'paused': paused,
+    'doneThrough': doneThrough,
+  });
 }
 
 class Subscription {
@@ -373,25 +372,25 @@ class Subscription {
   Recurrence rule;
 
   factory Subscription.fromJson(Json j) => Subscription(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        name: j['name'],
-        amountMinor: _int(j['amountMinor'])!,
-        accountId: j['accountId'],
-        categoryId: j['categoryId'],
-        note: j['note'],
-        rule: Recurrence.fromJson(j['rule']),
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    name: j['name'],
+    amountMinor: _int(j['amountMinor'])!,
+    accountId: j['accountId'],
+    categoryId: j['categoryId'],
+    note: j['note'],
+    rule: Recurrence.fromJson(j['rule']),
+  );
   Json toJson() => {
-        'id': id,
-        'ledgerId': ledgerId,
-        'name': name,
-        'amountMinor': amountMinor,
-        'accountId': accountId,
-        'categoryId': categoryId,
-        'note': note,
-        'rule': rule.toJson(),
-      };
+    'id': id,
+    'ledgerId': ledgerId,
+    'name': name,
+    'amountMinor': amountMinor,
+    'accountId': accountId,
+    'categoryId': categoryId,
+    'note': note,
+    'rule': rule.toJson(),
+  };
 }
 
 /// An account with a goal and optional automatic deposits; `id` is the account.
@@ -411,21 +410,21 @@ class SavingsJar {
   Recurrence? autoRule;
 
   factory SavingsJar.fromJson(Json j) => SavingsJar(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        targetMinor: _int(j['targetMinor']),
-        autoSourceAccountId: j['autoSourceAccountId'],
-        autoAmountMinor: _int(j['autoAmountMinor']),
-        autoRule: j['autoRule'] == null ? null : Recurrence.fromJson(j['autoRule']),
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    targetMinor: _int(j['targetMinor']),
+    autoSourceAccountId: j['autoSourceAccountId'],
+    autoAmountMinor: _int(j['autoAmountMinor']),
+    autoRule: j['autoRule'] == null ? null : Recurrence.fromJson(j['autoRule']),
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'targetMinor': targetMinor,
-        'autoSourceAccountId': autoSourceAccountId,
-        'autoAmountMinor': autoAmountMinor,
-        'autoRule': autoRule?.toJson(),
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'targetMinor': targetMinor,
+    'autoSourceAccountId': autoSourceAccountId,
+    'autoAmountMinor': autoAmountMinor,
+    'autoRule': autoRule?.toJson(),
+  });
 }
 
 class LoanPayment {
@@ -442,19 +441,19 @@ class LoanPayment {
   int get amountMinor => satAdd(principalMinor, interestMinor);
 
   factory LoanPayment.fromJson(Json j) => LoanPayment(
-        id: j['id'],
-        dayKey: j['dayKey'],
-        accountId: j['accountId'],
-        principalMinor: _int(j['principalMinor'])!,
-        interestMinor: _int(j['interestMinor'])!,
-      );
+    id: j['id'],
+    dayKey: j['dayKey'],
+    accountId: j['accountId'],
+    principalMinor: _int(j['principalMinor'])!,
+    interestMinor: _int(j['interestMinor'])!,
+  );
   Json toJson() => {
-        'id': id,
-        'dayKey': dayKey,
-        'accountId': accountId,
-        'principalMinor': principalMinor,
-        'interestMinor': interestMinor,
-      };
+    'id': id,
+    'dayKey': dayKey,
+    'accountId': accountId,
+    'principalMinor': principalMinor,
+    'interestMinor': interestMinor,
+  };
 }
 
 enum LoanStatus { active, partial, settled }
@@ -489,45 +488,44 @@ class Loan {
   int get paidPrincipalMinor => payments.fold(0, (a, p) => satAdd(a, p.principalMinor));
   int get paidInterestMinor => payments.fold(0, (a, p) => satAdd(a, p.interestMinor));
   int get principalRemainingMinor => _max0(principalMinor - paidPrincipalMinor);
-  int get remainingMinor => closed == true || voided == true
-      ? 0
-      : satAdd(principalRemainingMinor, _max0(presetInterest - paidInterestMinor));
+  int get remainingMinor =>
+      closed == true || voided == true ? 0 : satAdd(principalRemainingMinor, _max0(presetInterest - paidInterestMinor));
   LoanStatus get status => remainingMinor == 0
       ? LoanStatus.settled
       : payments.isEmpty
-          ? LoanStatus.active
-          : LoanStatus.partial;
+      ? LoanStatus.active
+      : LoanStatus.partial;
 
   factory Loan.fromJson(Json j) => Loan(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        counterparty: j['counterparty'],
-        isLend: j['isLend'],
-        principalMinor: _int(j['principalMinor'])!,
-        dayKey: j['dayKey'],
-        accountId: j['accountId'],
-        note: j['note'],
-        payments: _list(j['payments'], LoanPayment.fromJson),
-        presetInterestMinor: _int(j['presetInterestMinor']),
-        dueDay: j['dueDay'],
-        closed: j['closed'],
-        voided: j['voided'],
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    counterparty: j['counterparty'],
+    isLend: j['isLend'],
+    principalMinor: _int(j['principalMinor'])!,
+    dayKey: j['dayKey'],
+    accountId: j['accountId'],
+    note: j['note'],
+    payments: _list(j['payments'], LoanPayment.fromJson),
+    presetInterestMinor: _int(j['presetInterestMinor']),
+    dueDay: j['dueDay'],
+    closed: j['closed'],
+    voided: j['voided'],
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'counterparty': counterparty,
-        'isLend': isLend,
-        'principalMinor': principalMinor,
-        'dayKey': dayKey,
-        'accountId': accountId,
-        'note': note,
-        'payments': payments.map((e) => e.toJson()).toList(),
-        'presetInterestMinor': presetInterestMinor,
-        'dueDay': dueDay,
-        'closed': closed,
-        'voided': voided,
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'counterparty': counterparty,
+    'isLend': isLend,
+    'principalMinor': principalMinor,
+    'dayKey': dayKey,
+    'accountId': accountId,
+    'note': note,
+    'payments': payments.map((e) => e.toJson()).toList(),
+    'presetInterestMinor': presetInterestMinor,
+    'dueDay': dueDay,
+    'closed': closed,
+    'voided': voided,
+  });
 }
 
 int _max0(int v) => v < 0 ? 0 : v;
@@ -552,25 +550,25 @@ class ClaimLine {
   String? categoryId, dayKey;
 
   factory ClaimLine.fromJson(Json j) => ClaimLine(
-        id: j['id'],
-        title: j['title'],
-        amountMinor: _int(j['amountMinor'])!,
-        loanId: j['loanId'],
-        isAdvance: j['isAdvance'],
-        isIncome: j['isIncome'],
-        categoryId: j['categoryId'],
-        dayKey: j['dayKey'],
-      );
+    id: j['id'],
+    title: j['title'],
+    amountMinor: _int(j['amountMinor'])!,
+    loanId: j['loanId'],
+    isAdvance: j['isAdvance'],
+    isIncome: j['isIncome'],
+    categoryId: j['categoryId'],
+    dayKey: j['dayKey'],
+  );
   Json toJson() => _compact({
-        'id': id,
-        'title': title,
-        'amountMinor': amountMinor,
-        'loanId': loanId,
-        'isAdvance': isAdvance,
-        'isIncome': isIncome,
-        'categoryId': categoryId,
-        'dayKey': dayKey,
-      });
+    'id': id,
+    'title': title,
+    'amountMinor': amountMinor,
+    'loanId': loanId,
+    'isAdvance': isAdvance,
+    'isIncome': isIncome,
+    'categoryId': categoryId,
+    'dayKey': dayKey,
+  });
 }
 
 /// Money received ahead of a claim.
@@ -595,25 +593,25 @@ class Advance {
   int get availableMinor => _max0(amountMinor - usedMinor - (returnMinor ?? 0));
 
   factory Advance.fromJson(Json j) => Advance(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        accountId: j['accountId'],
-        amountMinor: _int(j['amountMinor'])!,
-        usedMinor: _int(j['usedMinor'])!,
-        dayKey: j['dayKey'],
-        note: j['note'],
-        returnMinor: _int(j['returnMinor']),
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    accountId: j['accountId'],
+    amountMinor: _int(j['amountMinor'])!,
+    usedMinor: _int(j['usedMinor'])!,
+    dayKey: j['dayKey'],
+    note: j['note'],
+    returnMinor: _int(j['returnMinor']),
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'accountId': accountId,
-        'amountMinor': amountMinor,
-        'usedMinor': usedMinor,
-        'dayKey': dayKey,
-        'note': note,
-        'returnMinor': returnMinor,
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'accountId': accountId,
+    'amountMinor': amountMinor,
+    'usedMinor': usedMinor,
+    'dayKey': dayKey,
+    'note': note,
+    'returnMinor': returnMinor,
+  });
 }
 
 class ClaimPayment {
@@ -638,23 +636,23 @@ class ClaimPayment {
   List<String>? createdAdvances;
 
   factory ClaimPayment.fromJson(Json j) => ClaimPayment(
-        id: j['id'],
-        dayKey: j['dayKey'],
-        accountId: j['accountId'],
-        amountMinor: _int(j['amountMinor'])!,
-        advances: _intMap(j['advances']),
-        loanPayments: (j['loanPayments'] as Map?)?.cast<String, String>().map(MapEntry.new),
-        createdAdvances: _strings(j['createdAdvances']),
-      );
+    id: j['id'],
+    dayKey: j['dayKey'],
+    accountId: j['accountId'],
+    amountMinor: _int(j['amountMinor'])!,
+    advances: _intMap(j['advances']),
+    loanPayments: (j['loanPayments'] as Map?)?.cast<String, String>().map(MapEntry.new),
+    createdAdvances: _strings(j['createdAdvances']),
+  );
   Json toJson() => _compact({
-        'id': id,
-        'dayKey': dayKey,
-        'accountId': accountId,
-        'amountMinor': amountMinor,
-        'advances': advances == null ? null : {...advances!},
-        'loanPayments': loanPayments == null ? null : {...loanPayments!},
-        'createdAdvances': createdAdvances?.toList(),
-      });
+    'id': id,
+    'dayKey': dayKey,
+    'accountId': accountId,
+    'amountMinor': amountMinor,
+    'advances': advances == null ? null : {...advances!},
+    'loanPayments': loanPayments == null ? null : {...loanPayments!},
+    'createdAdvances': createdAdvances?.toList(),
+  });
 }
 
 /// 請款單.
@@ -690,39 +688,39 @@ class ClaimSheet {
   List<String>? order;
 
   factory ClaimSheet.fromJson(Json j) => ClaimSheet(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        title: j['title'],
-        createdDay: j['createdDay'],
-        transactionIds: _strings(j['transactionIds'])!,
-        paidDay: j['paidDay'],
-        paidAccountId: j['paidAccountId'],
-        status: j['status'],
-        payments: _list(j['payments'], ClaimPayment.fromJson),
-        lines: _list(j['lines'], ClaimLine.fromJson),
-        counterparty: j['counterparty'],
-        note: j['note'],
-        updatedDay: j['updatedDay'],
-        amounts: _intMap(j['amounts']),
-        order: _strings(j['order']),
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    title: j['title'],
+    createdDay: j['createdDay'],
+    transactionIds: _strings(j['transactionIds'])!,
+    paidDay: j['paidDay'],
+    paidAccountId: j['paidAccountId'],
+    status: j['status'],
+    payments: _list(j['payments'], ClaimPayment.fromJson),
+    lines: _list(j['lines'], ClaimLine.fromJson),
+    counterparty: j['counterparty'],
+    note: j['note'],
+    updatedDay: j['updatedDay'],
+    amounts: _intMap(j['amounts']),
+    order: _strings(j['order']),
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'title': title,
-        'createdDay': createdDay,
-        'transactionIds': transactionIds.toList(),
-        'paidDay': paidDay,
-        'paidAccountId': paidAccountId,
-        'status': status,
-        'payments': payments?.map((e) => e.toJson()).toList(),
-        'lines': lines?.map((e) => e.toJson()).toList(),
-        'counterparty': counterparty,
-        'note': note,
-        'updatedDay': updatedDay,
-        'amounts': amounts == null ? null : {...amounts!},
-        'order': order?.toList(),
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'title': title,
+    'createdDay': createdDay,
+    'transactionIds': transactionIds.toList(),
+    'paidDay': paidDay,
+    'paidAccountId': paidAccountId,
+    'status': status,
+    'payments': payments?.map((e) => e.toJson()).toList(),
+    'lines': lines?.map((e) => e.toJson()).toList(),
+    'counterparty': counterparty,
+    'note': note,
+    'updatedDay': updatedDay,
+    'amounts': amounts == null ? null : {...amounts!},
+    'order': order?.toList(),
+  });
 }
 
 /// What happened to one reimbursable expense; `id` is the expense's id.
@@ -744,23 +742,23 @@ class Reimbursement {
   bool get settled => settledDay != null;
 
   factory Reimbursement.fromJson(Json j) => Reimbursement(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        targetMinor: _int(j['targetMinor']),
-        settledDay: j['settledDay'],
-        accountId: j['accountId'],
-        cashMinor: _int(j['cashMinor']),
-        advances: _intMap(j['advances']),
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    targetMinor: _int(j['targetMinor']),
+    settledDay: j['settledDay'],
+    accountId: j['accountId'],
+    cashMinor: _int(j['cashMinor']),
+    advances: _intMap(j['advances']),
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'targetMinor': targetMinor,
-        'settledDay': settledDay,
-        'accountId': accountId,
-        'cashMinor': cashMinor,
-        'advances': advances == null ? null : {...advances!},
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'targetMinor': targetMinor,
+    'settledDay': settledDay,
+    'accountId': accountId,
+    'cashMinor': cashMinor,
+    'advances': advances == null ? null : {...advances!},
+  });
 }
 
 enum TradeStatus { scheduled, confirmed, cancelled }
@@ -793,8 +791,7 @@ class SecurityTrade {
   int? principalMinor, proceedsMinor;
   String? settleDay, statusRaw, sourceBuyId;
 
-  TradeStatus get status =>
-      TradeStatus.values.where((s) => s.name == statusRaw).firstOrNull ?? TradeStatus.confirmed;
+  TradeStatus get status => TradeStatus.values.where((s) => s.name == statusRaw).firstOrNull ?? TradeStatus.confirmed;
   bool get fundsOnly => isFunds ?? false;
   int get buyPrincipalMinor {
     final p = principalMinor;
@@ -804,35 +801,35 @@ class SecurityTrade {
   }
 
   factory SecurityTrade.fromJson(Json j) => SecurityTrade(
-        id: j['id'],
-        dayKey: j['dayKey'],
-        isBuy: j['isBuy'],
-        quantity: _double(j['quantity'])!,
-        priceMajor: _double(j['priceMajor'])!,
-        feeMinor: _int(j['feeMinor'])!,
-        accountId: j['accountId'],
-        isFunds: j['isFunds'],
-        principalMinor: _int(j['principalMinor']),
-        proceedsMinor: _int(j['proceedsMinor']),
-        settleDay: j['settleDay'],
-        statusRaw: j['statusRaw'],
-        sourceBuyId: j['sourceBuyId'],
-      );
+    id: j['id'],
+    dayKey: j['dayKey'],
+    isBuy: j['isBuy'],
+    quantity: _double(j['quantity'])!,
+    priceMajor: _double(j['priceMajor'])!,
+    feeMinor: _int(j['feeMinor'])!,
+    accountId: j['accountId'],
+    isFunds: j['isFunds'],
+    principalMinor: _int(j['principalMinor']),
+    proceedsMinor: _int(j['proceedsMinor']),
+    settleDay: j['settleDay'],
+    statusRaw: j['statusRaw'],
+    sourceBuyId: j['sourceBuyId'],
+  );
   Json toJson() => _compact({
-        'id': id,
-        'dayKey': dayKey,
-        'isBuy': isBuy,
-        'quantity': quantity,
-        'priceMajor': priceMajor,
-        'feeMinor': feeMinor,
-        'accountId': accountId,
-        'isFunds': isFunds,
-        'principalMinor': principalMinor,
-        'proceedsMinor': proceedsMinor,
-        'settleDay': settleDay,
-        'statusRaw': statusRaw,
-        'sourceBuyId': sourceBuyId,
-      });
+    'id': id,
+    'dayKey': dayKey,
+    'isBuy': isBuy,
+    'quantity': quantity,
+    'priceMajor': priceMajor,
+    'feeMinor': feeMinor,
+    'accountId': accountId,
+    'isFunds': isFunds,
+    'principalMinor': principalMinor,
+    'proceedsMinor': proceedsMinor,
+    'settleDay': settleDay,
+    'statusRaw': statusRaw,
+    'sourceBuyId': sourceBuyId,
+  });
 }
 
 class Holding {
@@ -861,29 +858,29 @@ class Holding {
   bool get countsInAssets => includeInAssets ?? true;
 
   factory Holding.fromJson(Json j) => Holding(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        symbol: j['symbol'],
-        name: j['name'],
-        priceMajor: _double(j['priceMajor']),
-        priceDay: j['priceDay'],
-        trades: _list(j['trades'], SecurityTrade.fromJson),
-        assetClass: j['assetClass'],
-        includeInAssets: j['includeInAssets'],
-        settlementAccountId: j['settlementAccountId'],
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    symbol: j['symbol'],
+    name: j['name'],
+    priceMajor: _double(j['priceMajor']),
+    priceDay: j['priceDay'],
+    trades: _list(j['trades'], SecurityTrade.fromJson),
+    assetClass: j['assetClass'],
+    includeInAssets: j['includeInAssets'],
+    settlementAccountId: j['settlementAccountId'],
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'symbol': symbol,
-        'name': name,
-        'priceMajor': priceMajor,
-        'priceDay': priceDay,
-        'trades': trades.map((e) => e.toJson()).toList(),
-        'assetClass': assetClass,
-        'includeInAssets': includeInAssets,
-        'settlementAccountId': settlementAccountId,
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'symbol': symbol,
+    'name': name,
+    'priceMajor': priceMajor,
+    'priceDay': priceDay,
+    'trades': trades.map((e) => e.toJson()).toList(),
+    'assetClass': assetClass,
+    'includeInAssets': includeInAssets,
+    'settlementAccountId': settlementAccountId,
+  });
 }
 
 /// A category's own budget inside a pool.
@@ -902,29 +899,30 @@ class PoolChild {
   List<int> ruleValues;
 
   BudgetItem item(BudgetPool pool) => BudgetItem(
-      id: '${pool.id}/$categoryId',
-      ledgerId: pool.ledgerId,
-      periodKey: pool.periodKey,
-      categoryId: categoryId,
-      amountMinor: amountMinor,
-      isDaily: isDaily,
-      ruleUnit: ruleUnit,
-      ruleValues: ruleValues.toList());
+    id: '${pool.id}/$categoryId',
+    ledgerId: pool.ledgerId,
+    periodKey: pool.periodKey,
+    categoryId: categoryId,
+    amountMinor: amountMinor,
+    isDaily: isDaily,
+    ruleUnit: ruleUnit,
+    ruleValues: ruleValues.toList(),
+  );
 
   factory PoolChild.fromJson(Json j) => PoolChild(
-        categoryId: j['categoryId'],
-        amountMinor: _int(j['amountMinor'])!,
-        isDaily: j['isDaily'],
-        ruleUnit: _unit(j['ruleUnit']),
-        ruleValues: (j['ruleValues'] as List).map((e) => (e as num).toInt()).toList(),
-      );
+    categoryId: j['categoryId'],
+    amountMinor: _int(j['amountMinor'])!,
+    isDaily: j['isDaily'],
+    ruleUnit: _unit(j['ruleUnit']),
+    ruleValues: (j['ruleValues'] as List).map((e) => (e as num).toInt()).toList(),
+  );
   Json toJson() => _compact({
-        'categoryId': categoryId,
-        'amountMinor': amountMinor,
-        'isDaily': isDaily,
-        'ruleUnit': ruleUnit?.name,
-        'ruleValues': ruleValues.toList(),
-      });
+    'categoryId': categoryId,
+    'amountMinor': amountMinor,
+    'isDaily': isDaily,
+    'ruleUnit': ruleUnit?.name,
+    'ruleValues': ruleValues.toList(),
+  });
 }
 
 /// Several categories sharing one amount.
@@ -953,27 +951,27 @@ class BudgetPool {
   List<PoolChild>? children;
 
   factory BudgetPool.fromJson(Json j) => BudgetPool(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        periodKey: j['periodKey'],
-        name: j['name'],
-        amountMinor: _int(j['amountMinor'])!,
-        isDaily: j['isDaily'],
-        categoryIds: _strings(j['categoryIds'])!,
-        rolls: j['rolls'],
-        children: _list(j['children'], PoolChild.fromJson),
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    periodKey: j['periodKey'],
+    name: j['name'],
+    amountMinor: _int(j['amountMinor'])!,
+    isDaily: j['isDaily'],
+    categoryIds: _strings(j['categoryIds'])!,
+    rolls: j['rolls'],
+    children: _list(j['children'], PoolChild.fromJson),
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'periodKey': periodKey,
-        'name': name,
-        'amountMinor': amountMinor,
-        'isDaily': isDaily,
-        'categoryIds': categoryIds.toList(),
-        'rolls': rolls,
-        'children': children?.map((e) => e.toJson()).toList(),
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'periodKey': periodKey,
+    'name': name,
+    'amountMinor': amountMinor,
+    'isDaily': isDaily,
+    'categoryIds': categoryIds.toList(),
+    'rolls': rolls,
+    'children': children?.map((e) => e.toJson()).toList(),
+  });
 }
 
 class AddonTemplate {
@@ -986,11 +984,12 @@ class AddonTemplate {
   bool? isMinus;
 
   factory AddonTemplate.fromJson(Json j) => AddonTemplate(
-      id: j['id'],
-      ledgerId: j['ledgerId'],
-      name: j['name'],
-      amountMinor: _int(j['amountMinor'])!,
-      isMinus: j['isMinus']);
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    name: j['name'],
+    amountMinor: _int(j['amountMinor'])!,
+    isMinus: j['isMinus'],
+  );
   Json toJson() =>
       _compact({'id': id, 'ledgerId': ledgerId, 'name': name, 'amountMinor': amountMinor, 'isMinus': isMinus});
 }
@@ -1010,8 +1009,8 @@ class BudgetSaveRule {
     List<String>? done,
     this.fromDay,
     this.moved,
-  })  : id = id ?? '${scope.name}:${scope == SaveScope.total ? '$ledgerId:$periodKey' : refId}',
-        done = done ?? [];
+  }) : id = id ?? '${scope.name}:${scope == SaveScope.total ? '$ledgerId:$periodKey' : refId}',
+       done = done ?? [];
   final String id, ledgerId, periodKey;
   final SaveScope scope;
 
@@ -1025,29 +1024,29 @@ class BudgetSaveRule {
   Map<String, int>? moved;
 
   factory BudgetSaveRule.fromJson(Json j) => BudgetSaveRule(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        periodKey: j['periodKey'],
-        scope: SaveScope.values.byName(j['scope']),
-        refId: j['refId'],
-        sourceAccountId: j['sourceAccountId'],
-        targetAccountId: j['targetAccountId'],
-        done: _strings(j['done']),
-        fromDay: j['fromDay'],
-        moved: _intMap(j['moved']),
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    periodKey: j['periodKey'],
+    scope: SaveScope.values.byName(j['scope']),
+    refId: j['refId'],
+    sourceAccountId: j['sourceAccountId'],
+    targetAccountId: j['targetAccountId'],
+    done: _strings(j['done']),
+    fromDay: j['fromDay'],
+    moved: _intMap(j['moved']),
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'periodKey': periodKey,
-        'scope': scope.name,
-        'refId': refId,
-        'sourceAccountId': sourceAccountId,
-        'targetAccountId': targetAccountId,
-        'done': done.toList(),
-        'fromDay': fromDay,
-        'moved': moved == null ? null : {...moved!},
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'periodKey': periodKey,
+    'scope': scope.name,
+    'refId': refId,
+    'sourceAccountId': sourceAccountId,
+    'targetAccountId': targetAccountId,
+    'done': done.toList(),
+    'fromDay': fromDay,
+    'moved': moved == null ? null : {...moved!},
+  });
 }
 
 class RuleAddon {
@@ -1089,31 +1088,31 @@ class AutoRule {
   List<RuleAddon>? addons;
 
   factory AutoRule.fromJson(Json j) => AutoRule(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        keyword: j['keyword'],
-        categoryId: j['categoryId'],
-        accountId: j['accountId'],
-        type: j['type'] == null ? null : TransactionKind.values.byName(j['type']),
-        peerAccountId: j['peerAccountId'],
-        amountMinor: _int(j['amountMinor']),
-        note: j['note'],
-        reimbursable: j['reimbursable'],
-        addons: _list(j['addons'], RuleAddon.fromJson),
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    keyword: j['keyword'],
+    categoryId: j['categoryId'],
+    accountId: j['accountId'],
+    type: j['type'] == null ? null : TransactionKind.values.byName(j['type']),
+    peerAccountId: j['peerAccountId'],
+    amountMinor: _int(j['amountMinor']),
+    note: j['note'],
+    reimbursable: j['reimbursable'],
+    addons: _list(j['addons'], RuleAddon.fromJson),
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'keyword': keyword,
-        'categoryId': categoryId,
-        'accountId': accountId,
-        'type': type?.name,
-        'peerAccountId': peerAccountId,
-        'amountMinor': amountMinor,
-        'note': note,
-        'reimbursable': reimbursable,
-        'addons': addons?.map((e) => e.toJson()).toList(),
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'keyword': keyword,
+    'categoryId': categoryId,
+    'accountId': accountId,
+    'type': type?.name,
+    'peerAccountId': peerAccountId,
+    'amountMinor': amountMinor,
+    'note': note,
+    'reimbursable': reimbursable,
+    'addons': addons?.map((e) => e.toJson()).toList(),
+  });
 }
 
 /// Picks the category of an imported bank entry or invoice.
@@ -1141,27 +1140,27 @@ class ImportRule {
   String categoryId;
 
   factory ImportRule.fromJson(Json j) => ImportRule(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        keyword: j['keyword'],
-        minMinor: _int(j['minMinor']),
-        maxMinor: _int(j['maxMinor']),
-        fromTime: j['fromTime'],
-        toTime: j['toTime'],
-        weekdays: (j['weekdays'] as List?)?.map((e) => (e as num).toInt()).toList(),
-        categoryId: j['categoryId'],
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    keyword: j['keyword'],
+    minMinor: _int(j['minMinor']),
+    maxMinor: _int(j['maxMinor']),
+    fromTime: j['fromTime'],
+    toTime: j['toTime'],
+    weekdays: (j['weekdays'] as List?)?.map((e) => (e as num).toInt()).toList(),
+    categoryId: j['categoryId'],
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'keyword': keyword,
-        'minMinor': minMinor,
-        'maxMinor': maxMinor,
-        'fromTime': fromTime,
-        'toTime': toTime,
-        'weekdays': weekdays?.toList(),
-        'categoryId': categoryId,
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'keyword': keyword,
+    'minMinor': minMinor,
+    'maxMinor': maxMinor,
+    'fromTime': fromTime,
+    'toTime': toTime,
+    'weekdays': weekdays?.toList(),
+    'categoryId': categoryId,
+  });
 }
 
 /// One entry booked by bank or invoice sync, so that it can be taken back.
@@ -1182,21 +1181,21 @@ class ImportRecord {
   String? pairedWith;
 
   factory ImportRecord.fromJson(Json j) => ImportRecord(
-        id: j['id'],
-        ledgerId: j['ledgerId'],
-        batch: j['batch'],
-        entry: Transaction.fromJson(j['entry']),
-        revoked: j['revoked'],
-        pairedWith: j['pairedWith'],
-      );
+    id: j['id'],
+    ledgerId: j['ledgerId'],
+    batch: j['batch'],
+    entry: Transaction.fromJson(j['entry']),
+    revoked: j['revoked'],
+    pairedWith: j['pairedWith'],
+  );
   Json toJson() => _compact({
-        'id': id,
-        'ledgerId': ledgerId,
-        'batch': batch,
-        'entry': entry.toJson(),
-        'revoked': revoked,
-        'pairedWith': pairedWith,
-      });
+    'id': id,
+    'ledgerId': ledgerId,
+    'batch': batch,
+    'entry': entry.toJson(),
+    'revoked': revoked,
+    'pairedWith': pairedWith,
+  });
 }
 
 /// One line of a bank or stored-value card statement.
@@ -1225,25 +1224,25 @@ class BankRow {
   bool get isTopUp => id.startsWith('card-') && amountMinor > 0 && summary.contains('加值');
 
   factory BankRow.fromJson(Json j) => BankRow(
-        id: j['id'],
-        dayKey: j['dayKey'],
-        amountMinor: _int(j['amountMinor'])!,
-        summary: j['summary'],
-        time: j['time'],
-        isCardRecord: j['isCardRecord'],
-        transferFrom: j['transferFrom'],
-        balance: j['balance'],
-      );
+    id: j['id'],
+    dayKey: j['dayKey'],
+    amountMinor: _int(j['amountMinor'])!,
+    summary: j['summary'],
+    time: j['time'],
+    isCardRecord: j['isCardRecord'],
+    transferFrom: j['transferFrom'],
+    balance: j['balance'],
+  );
   Json toJson() => _compact({
-        'id': id,
-        'dayKey': dayKey,
-        'amountMinor': amountMinor,
-        'summary': summary,
-        'time': time,
-        'isCardRecord': isCardRecord,
-        'transferFrom': transferFrom,
-        'balance': balance,
-      });
+    'id': id,
+    'dayKey': dayKey,
+    'amountMinor': amountMinor,
+    'summary': summary,
+    'time': time,
+    'isCardRecord': isCardRecord,
+    'transferFrom': transferFrom,
+    'balance': balance,
+  });
 }
 
 /// A carrier invoice from the government e-invoice platform.

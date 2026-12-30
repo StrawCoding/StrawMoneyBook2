@@ -18,12 +18,13 @@ extension Loans on LedgerBook {
   }
 
   void _postOpening(Loan loan) => _upsertAdjust(
-      'loan-${loan.id}',
-      loan.ledgerId,
-      loan.accountId,
-      LoanPolicy.openPrincipal(loan.isLend, loan.principalMinor),
-      loan.dayKey,
-      '${loan.isLend ? '借出' : '借入'} ${loan.counterparty}');
+    'loan-${loan.id}',
+    loan.ledgerId,
+    loan.accountId,
+    LoanPolicy.openPrincipal(loan.isLend, loan.principalMinor),
+    loan.dayKey,
+    '${loan.isLend ? '借出' : '借入'} ${loan.counterparty}',
+  );
 
   void addLoan({
     String? id,
@@ -42,16 +43,17 @@ extension Loans on LedgerBook {
     if (presetInterestMinor < 0 || presetInterestMinor > LedgerBook.maxAmountMinor) throw CoreError('金額超過上限');
     _requireLoanAccount(accountId);
     final loan = Loan(
-        id: id ?? newId(),
-        ledgerId: ledgerId,
-        counterparty: name,
-        isLend: isLend,
-        principalMinor: principalMinor,
-        dayKey: dayKey,
-        accountId: accountId,
-        note: note,
-        presetInterestMinor: presetInterestMinor > 0 ? presetInterestMinor : null,
-        dueDay: dueDay);
+      id: id ?? newId(),
+      ledgerId: ledgerId,
+      counterparty: name,
+      isLend: isLend,
+      principalMinor: principalMinor,
+      dayKey: dayKey,
+      accountId: accountId,
+      note: note,
+      presetInterestMinor: presetInterestMinor > 0 ? presetInterestMinor : null,
+      dueDay: dueDay,
+    );
     _postOpening(loan);
     loans.add(loan);
   }
@@ -62,7 +64,8 @@ extension Loans on LedgerBook {
     if (interest <= 0) return;
     final kind = loan.isLend ? CategoryKind.income : CategoryKind.expense;
     final category = _ensureCategory(loan.ledgerId, '借貸利息', kind, 'fa-percent');
-    transactions.add(Transaction(
+    transactions.add(
+      Transaction(
         id: 'int-$id',
         ledgerId: loan.ledgerId,
         accountId: accountId,
@@ -72,7 +75,9 @@ extension Loans on LedgerBook {
         dayKey: dayKey,
         note: '借貸利息：${loan.counterparty}',
         includeInBudget: false,
-        includeInAnalysis: false));
+        includeInAnalysis: false,
+      ),
+    );
   }
 
   /// Principal is paid first; anything above it counts as interest.
@@ -87,29 +92,43 @@ extension Loans on LedgerBook {
     _requireLoanAccount(accountId);
     final principal = min(amountMinor, loan.principalRemainingMinor);
     final interest = amountMinor - principal;
-    _upsertAdjust('pay-$paymentId', loan.ledgerId, accountId,
-        LoanPolicy.repaymentPrincipal(loan.isLend, principal), dayKey,
-        '${loan.isLend ? '收回' : '歸還'} ${loan.counterparty}');
+    _upsertAdjust(
+      'pay-$paymentId',
+      loan.ledgerId,
+      accountId,
+      LoanPolicy.repaymentPrincipal(loan.isLend, principal),
+      dayKey,
+      '${loan.isLend ? '收回' : '歸還'} ${loan.counterparty}',
+    );
     _addInterest(loan, paymentId, accountId, interest, dayKey);
-    loan.payments.add(LoanPayment(
-        id: paymentId, dayKey: dayKey, accountId: accountId, principalMinor: principal, interestMinor: interest));
+    loan.payments.add(
+      LoanPayment(
+        id: paymentId,
+        dayKey: dayKey,
+        accountId: accountId,
+        principalMinor: principal,
+        interestMinor: interest,
+      ),
+    );
   }
 
-  static String _nameKey(String name) =>
-      name.toLowerCase().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).join(' ');
+  static String _nameKey(String name) => name.toLowerCase().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).join(' ');
 
   static bool sameName(String a, String b) => _nameKey(a) == _nameKey(b);
 
   /// One amount spread over a counterparty's open loans, earliest first.
   void repayLoans(String ledgerId, String counterparty, bool isLend, int amountMinor, String dayKey, String accountId) {
-    final open = loans
-        .where((l) =>
-            l.ledgerId == ledgerId &&
-            sameName(l.counterparty, counterparty) &&
-            l.isLend == isLend &&
-            l.status != LoanStatus.settled)
-        .toList()
-      ..sort((a, b) => a.dayKey.compareTo(b.dayKey));
+    final open =
+        loans
+            .where(
+              (l) =>
+                  l.ledgerId == ledgerId &&
+                  sameName(l.counterparty, counterparty) &&
+                  l.isLend == isLend &&
+                  l.status != LoanStatus.settled,
+            )
+            .toList()
+          ..sort((a, b) => a.dayKey.compareTo(b.dayKey));
     _checkAmount(amountMinor);
     if (open.isEmpty) throw CoreError('找不到可批量處理的借貸');
     if (amountMinor > open.fold<int>(0, (a, l) => satAdd(a, l.remainingMinor))) throw CoreError('批量金額不可大於對象剩餘總額');
@@ -164,9 +183,14 @@ extension Loans on LedgerBook {
       if (principal == p.principalMinor) continue;
       p.principalMinor = principal;
       p.interestMinor = interest;
-      _upsertAdjust('pay-${p.id}', loan.ledgerId, p.accountId,
-          LoanPolicy.repaymentPrincipal(loan.isLend, principal), p.dayKey,
-          '${loan.isLend ? '收回' : '歸還'} ${loan.counterparty}');
+      _upsertAdjust(
+        'pay-${p.id}',
+        loan.ledgerId,
+        p.accountId,
+        LoanPolicy.repaymentPrincipal(loan.isLend, principal),
+        p.dayKey,
+        '${loan.isLend ? '收回' : '歸還'} ${loan.counterparty}',
+      );
       _removeTransaction('int-${p.id}');
       _addInterest(loan, p.id, p.accountId, interest, p.dayKey);
     }

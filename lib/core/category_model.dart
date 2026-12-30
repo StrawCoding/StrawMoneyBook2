@@ -66,14 +66,14 @@ class CategoryModel {
     _samples.forEach((category, n) {
       var score = log(n / all);
       found.forEach((feature, weight) {
-        score += weight *
-            log(((_counts[category]?[feature] ?? 0) + 0.3) / ((_totals[category] ?? 0) + 0.3 * size));
+        score += weight * log(((_counts[category]?[feature] ?? 0) + 0.3) / ((_totals[category] ?? 0) + 0.3 * size));
       });
       scores[category] = score;
     });
     // Highest score; ties go to the smallest id.
-    final best = scores.entries
-        .reduce((a, b) => b.value > a.value || (b.value == a.value && b.key.compareTo(a.key) < 0) ? b : a);
+    final best = scores.entries.reduce(
+      (a, b) => b.value > a.value || (b.value == a.value && b.key.compareTo(a.key) < 0) ? b : a,
+    );
     if ((_samples[best.key] ?? 0) < 2 || !words.any((w) => _counts[best.key]?[w] != null)) return null;
     final temperature = max(1.0, sqrt(found.values.fold(0.0, (a, b) => a + b)));
     final sum = scores.values.fold(0.0, (a, s) => a + exp((s - best.value) / temperature));
@@ -125,36 +125,41 @@ abstract final class SeedModel {
       'food',
       CategoryKind.expense,
       ['飲食', '餐飲', '伙食', '午餐', '食物'],
-      '麥當勞 肯德基 摩斯漢堡 漢堡王 必勝客 達美樂 星巴克 路易莎 咖啡 早餐 早午餐 便當 自助餐 小吃 麵店 牛肉麵 火鍋 燒肉 壽司 爭鮮 拉麵 水餃 鍋貼 八方雲集 五十嵐 清心福全 可不可 迷客夏 手搖 飲料 餐廳 食堂 美食 麵包 foodpanda ubereats'
+      '麥當勞 肯德基 摩斯漢堡 漢堡王 必勝客 達美樂 星巴克 路易莎 咖啡 早餐 早午餐 便當 自助餐 小吃 麵店 牛肉麵 火鍋 燒肉 壽司 爭鮮 拉麵 水餃 鍋貼 八方雲集 五十嵐 清心福全 可不可 迷客夏 手搖 飲料 餐廳 食堂 美食 麵包 foodpanda ubereats',
     ),
     (
       'transit',
       CategoryKind.expense,
       ['交通', '交通費', '車資'],
-      '台鐵 臺鐵 高鐵 捷運 公車 客運 悠遊卡加值 一卡通 加油 中油 台塑石油 停車 停車場 計程車 車隊 車票 youbike uber gogoro 換電 通行費'
+      '台鐵 臺鐵 高鐵 捷運 公車 客運 悠遊卡加值 一卡通 加油 中油 台塑石油 停車 停車場 計程車 車隊 車票 youbike uber gogoro 換電 通行費',
     ),
     ('daily', CategoryKind.expense, ['生活用品', '日用品', '購物'], '全聯 家樂福 大潤發 愛買 美廉社 寶雅 屈臣氏 康是美 大創 超市 量販 五金 百貨行 好市多'),
     ('shopping', CategoryKind.expense, ['購物', '生活用品'], '蝦皮 露天 momo購物 博客來購物 百貨公司 新光三越 遠東百貨 服飾 鞋店 uniqlo net服飾 淘寶 酷澎'),
     ('electronics', CategoryKind.expense, ['電子工具', '3C', '電子產品', '購物'], '燦坤 全國電子 順發 光華商場 電腦 手機配件 耳機 apple store'),
-    ('fun', CategoryKind.expense, ['娛樂', '休閒'], '威秀影城 秀泰影城 國賓影城 電影 ktv 好樂迪 錢櫃 steam 遊戲 netflix spotify youtube premium nintendo playstation'),
+    (
+      'fun',
+      CategoryKind.expense,
+      ['娛樂', '休閒'],
+      '威秀影城 秀泰影城 國賓影城 電影 ktv 好樂迪 錢櫃 steam 遊戲 netflix spotify youtube premium nintendo playstation',
+    ),
     ('medical', CategoryKind.expense, ['醫療', '醫藥', '保健'], '醫院 診所 牙醫 眼科 藥局 藥房 掛號費 健保'),
     ('books', CategoryKind.expense, ['書本', '文具', '教育', '學習'], '金石堂 誠品書店 墊腳石 書局 書店 文具 影印 參考書 補習班'),
     ('salary', CategoryKind.income, ['薪資', '薪水'], '薪資 薪水 薪資轉帳 工資 打工'),
   ];
 
-  static final _models = {
-    for (final kind in CategoryKind.values) kind: _train(kind),
-  };
+  static final _models = {for (final kind in CategoryKind.values) kind: _train(kind)};
 
   static CategoryModel _train(CategoryKind kind) {
     final examples = <(String, ModelEntry)>[
       for (final (name, k, _, words) in _concepts)
         if (k == kind)
-          for (final word in words.split(' ')) (name, ModelEntry(text: word))
+          for (final word in words.split(' ')) (name, ModelEntry(text: word)),
     ];
     // A classifier needs something to choose against.
     if (examples.map((e) => e.$1).toSet().length == 1) {
-      examples.addAll([for (final t in ['轉帳 提款', '手續費 利息']) ('none', ModelEntry(text: t))]);
+      examples.addAll([
+        for (final t in ['轉帳 提款', '手續費 利息']) ('none', ModelEntry(text: t)),
+      ]);
     }
     return CategoryModel(examples);
   }
@@ -169,8 +174,7 @@ abstract final class SeedModel {
     final name = known.any((c) => c.$1 == guess) ? guess : known.first.$1;
     final concept = _concepts.firstWhere((c) => c.$1 == name && c.$2 == kind);
     for (final wanted in concept.$3) {
-      final found =
-          categories.where((c) => c.kind == kind && c.archived != true && c.name == wanted).firstOrNull;
+      final found = categories.where((c) => c.kind == kind && c.archived != true && c.name == wanted).firstOrNull;
       if (found != null) return found.id;
     }
     return null;

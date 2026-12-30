@@ -56,8 +56,7 @@ extension Accounts on LedgerBook {
     if (a == null) return [];
     final ordered = <(int, Transaction)>[
       for (var i = 0; i < transactions.length; i++)
-        if (transactions[i].accountId == accountId || transactions[i].peerAccountId == accountId)
-          (i, transactions[i])
+        if (transactions[i].accountId == accountId || transactions[i].peerAccountId == accountId) (i, transactions[i]),
     ]..sort(LedgerBook._order);
     var running = a.openingMinor;
     final rows = <AccountHistoryRow>[];
@@ -132,7 +131,8 @@ extension Accounts on LedgerBook {
     return [for (final e in indexed) e.$2];
   }
 
-  void setAccountGroupOrder(String ledgerId, List<String> names) => ledger(ledgerId)?.accountGroupOrder = names.toList();
+  void setAccountGroupOrder(String ledgerId, List<String> names) =>
+      ledger(ledgerId)?.accountGroupOrder = names.toList();
 
   void renameAccountGroup(String ledgerId, String from, String to) {
     final name = LedgerBook.cleanName(to);
@@ -157,9 +157,7 @@ extension Accounts on LedgerBook {
     }
     final ids = {for (final c in moved) c.id};
     var next = 0;
-    categories = [
-      for (final c in categories) ids.contains(c.id) && c.ledgerId == ledgerId ? moved[next++] : c
-    ];
+    categories = [for (final c in categories) ids.contains(c.id) && c.ledgerId == ledgerId ? moved[next++] : c];
   }
 
   /// Renames a group of one kind; an existing name merges the two.
@@ -193,19 +191,21 @@ extension Accounts on LedgerBook {
     if (jars.any((j) => j.id == target)) throw CoreError('退款帳戶不可為存錢罐');
     if (from != to) throw CoreError('退款帳戶幣別必須與原交易帳戶一致');
     if (CivilDate.tryParse(dayKey) == null) throw CoreError('日期格式錯誤：$dayKey');
-    transactions.add(Transaction(
-      id: 'refund-$sourceId',
-      ledgerId: source.ledgerId,
-      accountId: target,
-      kind: TransactionKind.adjust,
-      amountMinor: source.amountMinor < 0 ? value : -value,
-      dayKey: dayKey,
-      note: '退款${source.note.isEmpty ? '' : '：${source.note}'}',
-      includeInBudget: false,
-      includeInAnalysis: false,
-      rate: source.rate,
-      refundOf: sourceId,
-    ));
+    transactions.add(
+      Transaction(
+        id: 'refund-$sourceId',
+        ledgerId: source.ledgerId,
+        accountId: target,
+        kind: TransactionKind.adjust,
+        amountMinor: source.amountMinor < 0 ? value : -value,
+        dayKey: dayKey,
+        note: '退款${source.note.isEmpty ? '' : '：${source.note}'}',
+        includeInBudget: false,
+        includeInAnalysis: false,
+        rate: source.rate,
+        refundOf: sourceId,
+      ),
+    );
   }
 
   /// The same expense in another ledger, once per source entry. False when already copied.
@@ -232,11 +232,12 @@ extension Accounts on LedgerBook {
       amountMajor: amount / 100,
       dayKey: date,
       extras: TransactionExtras(
-          note: note.isEmpty
-              ? date
-              : note.startsWith(date)
-                  ? note
-                  : '$date $note'),
+        note: note.isEmpty
+            ? date
+            : note.startsWith(date)
+            ? note
+            : '$date $note',
+      ),
     );
     return true;
   }
@@ -253,8 +254,14 @@ extension Accounts on LedgerBook {
   }
 
   /// Changes flags and notes of several entries. Returns how many were skipped as managed elsewhere.
-  int batchEdit(Set<String> ids,
-      {bool? reimbursable, bool? inBudget, bool? inAnalysis, NoteEditKind? note, String text = ''}) {
+  int batchEdit(
+    Set<String> ids, {
+    bool? reimbursable,
+    bool? inBudget,
+    bool? inAnalysis,
+    NoteEditKind? note,
+    String text = '',
+  }) {
     var changed = 0;
     for (final tx in transactions) {
       if (!ids.contains(tx.id) || isManaged(tx.id) || tx.refundSourceId != null) continue;
@@ -299,9 +306,9 @@ extension Accounts on LedgerBook {
 
   /// What deleting the account's data removes. Anything that would change another balance stays.
   List<String> removableAccountEntries(String id) => [
-        for (final tx in transactions)
-          if (_uses(tx, id) && (tx.refundSourceId != null || !isManaged(tx.id)) && _removableFor(tx, id)) tx.id
-      ];
+    for (final tx in transactions)
+      if (_uses(tx, id) && (tx.refundSourceId != null || !isManaged(tx.id)) && _removableFor(tx, id)) tx.id,
+  ];
 
   bool _removableFor(Transaction tx, String id) {
     if (tx.kind == TransactionKind.transfer) {
@@ -317,21 +324,21 @@ extension Accounts on LedgerBook {
 
   /// What deleting the category's data removes. Closed card statements stay as billed.
   List<String> removableCategoryEntries(String id, CivilDate today) => [
-        for (final tx in transactions)
-          if (tx.categoryId == id &&
-              !isManaged(tx.id) &&
-              (accounts.any((a) => a.id == tx.accountId && a.deleted == true) || !isInClosedStatement(tx.id, today)))
-            tx.id
-      ];
+    for (final tx in transactions)
+      if (tx.categoryId == id &&
+          !isManaged(tx.id) &&
+          (accounts.any((a) => a.id == tx.accountId && a.deleted == true) || !isInClosedStatement(tx.id, today)))
+        tx.id,
+  ];
 
   bool categoryHasRecords(String id) =>
       transactions.any((t) => t.categoryId == id) ||
       claims.any((c) => (c.lines ?? const []).any((l) => l.categoryId == id));
 
   void deleteAccountWithData(String id) => atomic((b) {
-        b.deleteAccount(id);
-        b.removeAccountData(id);
-      });
+    b.deleteAccount(id);
+    b.removeAccountData(id);
+  });
 
   void removeAccountData(String id) {
     if (accounts.any((a) => a.id == id && a.deleted != true)) throw CoreError('請先刪除帳戶');
@@ -390,12 +397,12 @@ extension Accounts on LedgerBook {
   void _dropEmptyDeleted() {
     final goneAccounts = {
       for (final a in accounts)
-        if (a.deleted == true && !accountHasHistory(a.id)) a.id
+        if (a.deleted == true && !accountHasHistory(a.id)) a.id,
     };
     accounts.removeWhere((a) => goneAccounts.contains(a.id));
     final goneCategories = {
       for (final c in categories)
-        if (c.deleted == true && !categoryHasRecords(c.id)) c.id
+        if (c.deleted == true && !categoryHasRecords(c.id)) c.id,
     };
     categories.removeWhere((c) => goneCategories.contains(c.id));
   }
@@ -414,11 +421,12 @@ extension Accounts on LedgerBook {
       r.categoryId = '';
     }
     autoRules.removeWhere(
-        (r) => r.ledgerId == ledgerId && r.categoryId.isEmpty && r.accountId == null && r.peerAccountId == null);
+      (r) => r.ledgerId == ledgerId && r.categoryId.isEmpty && r.accountId == null && r.peerAccountId == null,
+    );
 
     final removed = {
       for (final i in budgetItems)
-        if (i.categoryId == id && affected(i.periodKey)) i.id
+        if (i.categoryId == id && affected(i.periodKey)) i.id,
     };
     budgetItems.removeWhere((i) => removed.contains(i.id));
     for (final p in budgetPools.where((p) => affected(p.periodKey))) {
@@ -427,12 +435,13 @@ extension Accounts on LedgerBook {
     }
     final emptied = {
       for (final p in budgetPools)
-        if (p.ledgerId == ledgerId && p.categoryIds.isEmpty) p.id
+        if (p.ledgerId == ledgerId && p.categoryIds.isEmpty) p.id,
     };
     budgetPools.removeWhere((p) => emptied.contains(p.id));
     removed.addAll(emptied);
     budgetSaveRules.removeWhere(
-        (r) => removed.contains(r.refId) || (r.refId.endsWith('/$id') && affected(r.periodKey)));
+      (r) => removed.contains(r.refId) || (r.refId.endsWith('/$id') && affected(r.periodKey)),
+    );
   }
 
   // ---- foreign currency
@@ -449,7 +458,7 @@ extension Accounts on LedgerBook {
     rates[code] = rate;
     final ids = {
       for (final a in accounts)
-        if (a.currencyCode == code) a.id
+        if (a.currencyCode == code) a.id,
     };
     for (final t in transactions) {
       if (ids.contains(t.accountId)) t.rate ??= rate;
@@ -463,7 +472,7 @@ extension Accounts on LedgerBook {
     return {
       for (final code in codes)
         if (code != LedgerBook.baseCurrency && (unitsPerUsd[code] ?? 0) > 0 && unitsPerUsd[code]!.isFinite)
-          code: twd / unitsPerUsd[code]!
+          code: twd / unitsPerUsd[code]!,
     };
   }
 

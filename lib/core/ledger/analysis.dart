@@ -15,11 +15,11 @@ abstract final class HomeFeed {
 
   /// [anchor] is any day inside the wanted period.
   static DayRange range(HomeFilterMode mode, CivilDate anchor, int? payDay) => switch (mode) {
-        HomeFilterMode.all => _everything,
-        HomeFilterMode.year => DayRange(CivilDate(anchor.year, 1, 1), CivilDate(anchor.year, 12, 31)),
-        HomeFilterMode.day => DayRange(anchor, anchor),
-        HomeFilterMode.month => PayCycle.containing(anchor, payDay).range,
-      };
+    HomeFilterMode.all => _everything,
+    HomeFilterMode.year => DayRange(CivilDate(anchor.year, 1, 1), CivilDate(anchor.year, 12, 31)),
+    HomeFilterMode.day => DayRange(anchor, anchor),
+    HomeFilterMode.month => PayCycle.containing(anchor, payDay).range,
+  };
 
   /// Anchor for the previous (-1) or next (+1) period.
   static CivilDate step(HomeFilterMode mode, CivilDate anchor, int? payDay, int direction) {
@@ -61,7 +61,7 @@ abstract final class HomeFeed {
     final net = {for (final t in book.netTransactions) t.id: t};
     return [
       for (final MapEntry(key: day, value: items) in byDay.entries)
-        _group(day, items, LedgerBook.totals(items.map((t) => net[t.id] ?? t), countingAll: countingAll))
+        _group(day, items, LedgerBook.totals(items.map((t) => net[t.id] ?? t), countingAll: countingAll)),
     ];
   }
 
@@ -112,7 +112,7 @@ extension Analysis on LedgerBook {
         if (refunded[t.id] case final back?)
           (t.copy()..amountMinor = (t.amountMinor < 0 ? -1 : 1) * max(0, satAbs(t.amountMinor) - back))
         else
-          t
+          t,
     ];
   }
 
@@ -137,16 +137,15 @@ extension Analysis on LedgerBook {
         categoryNames[t.categoryId] ?? '',
         accountNames[t.accountId] ?? '',
         accountNames[t.peerAccountId] ?? '',
-        amount
+        amount,
       ].any((f) => f.toLowerCase().contains(needle));
     }).toList();
   }
 
-  Iterable<Transaction> _analysed(String ledgerId, CategoryKind kind, DayRange range) => netTransactions.where((t) =>
-      t.ledgerId == ledgerId &&
-      t.kind.name == kind.name &&
-      t.includeInAnalysis != false &&
-      range.contains(t.dayKey));
+  Iterable<Transaction> _analysed(String ledgerId, CategoryKind kind, DayRange range) => netTransactions.where(
+    (t) =>
+        t.ledgerId == ledgerId && t.kind.name == kind.name && t.includeInAnalysis != false && range.contains(t.dayKey),
+  );
 
   /// Analysis by category, largest first; surcharges are listed on their own.
   Breakdown breakdown(String ledgerId, CategoryKind kind, DayRange range) {
@@ -163,7 +162,7 @@ extension Analysis on LedgerBook {
       if (magnitude <= 0) continue;
       final plus = [
         for (final p in AddonNote.items(t.note))
-          if (p.minor > 0) (label: p.label, minor: (p.minor * (t.rate ?? 1)).round())
+          if (p.minor > 0) (label: p.label, minor: (p.minor * (t.rate ?? 1)).round()),
       ];
       final extra = plus.fold(0, (a, p) => satAdd(a, p.minor));
       var left = magnitude;
@@ -193,13 +192,12 @@ extension Analysis on LedgerBook {
   }
 
   Breakdown _shares(Map<String, (int, int)> sums, int total) {
-    final shares = [
-      for (final e in sums.entries)
-        CategoryShare(e.key, e.value.$1, e.value.$2, total > 0 ? e.value.$1 / total : 0)
-    ]..sort((a, b) {
-        final c = b.amountMinor.compareTo(a.amountMinor);
-        return c != 0 ? c : a.categoryId.compareTo(b.categoryId);
-      });
+    final shares =
+        [for (final e in sums.entries) CategoryShare(e.key, e.value.$1, e.value.$2, total > 0 ? e.value.$1 / total : 0)]
+          ..sort((a, b) {
+            final c = b.amountMinor.compareTo(a.amountMinor);
+            return c != 0 ? c : a.categoryId.compareTo(b.categoryId);
+          });
     return Breakdown(total, shares);
   }
 }

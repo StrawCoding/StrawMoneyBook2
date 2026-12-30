@@ -4,8 +4,7 @@ enum ClaimItemSource { manual, reimbursement, loan, advance }
 
 /// One row of a claim sheet as the detail page and PDF show it.
 class ClaimItem {
-  ClaimItem(this.id, this.title, this.source, this.isIncome, this.categoryId, this.dayKey, this.amountMinor,
-      this.note);
+  ClaimItem(this.id, this.title, this.source, this.isIncome, this.categoryId, this.dayKey, this.amountMinor, this.note);
   final String id, title, note;
   final ClaimItemSource source;
   final bool isIncome;
@@ -27,14 +26,17 @@ extension Claims on LedgerBook {
     if (CivilDate.tryParse(dayKey) == null) throw CoreError('日期格式錯誤：$dayKey');
     _removeTransaction(id);
     if (signed == 0) return;
-    transactions.add(Transaction(
+    transactions.add(
+      Transaction(
         id: id,
         ledgerId: ledgerId,
         accountId: accountId,
         kind: TransactionKind.adjust,
         amountMinor: signed,
         dayKey: dayKey,
-        note: note));
+        note: note,
+      ),
+    );
   }
 
   void _checkAmount(int amount) {
@@ -56,14 +58,17 @@ extension Claims on LedgerBook {
     final advanceId = id ?? newId();
     _checkAmount(amountMinor);
     _upsertAdjust('adv-$advanceId', ledgerId, accountId, amountMinor, day, note.isEmpty ? '代收' : '代收 $note');
-    advances.add(Advance(
+    advances.add(
+      Advance(
         id: advanceId,
         ledgerId: ledgerId,
         accountId: accountId,
         amountMinor: amountMinor,
         dayKey: day,
         note: note,
-        returnMinor: returnMinor != null && returnMinor > 0 ? returnMinor : null));
+        returnMinor: returnMinor != null && returnMinor > 0 ? returnMinor : null,
+      ),
+    );
   }
 
   void deleteAdvance(String id) {
@@ -100,8 +105,7 @@ extension Claims on LedgerBook {
 
   // ---- reimbursements
 
-  Reimbursement? reimbursement(String transactionId) =>
-      reimbursements.where((r) => r.id == transactionId).firstOrNull;
+  Reimbursement? reimbursement(String transactionId) => reimbursements.where((r) => r.id == transactionId).firstOrNull;
 
   int claimableMinor(Transaction t) {
     // Money already refunded by the shop is not owed to the user any more.
@@ -120,18 +124,21 @@ extension Claims on LedgerBook {
       if (sheet.paidDay != null) {
         ids.addAll(sheet.transactionIds);
       } else if (claimPaid(sheet) > 0) {
-        ids.addAll(claimItems(sheet)
-            .where((i) => i.source == ClaimItemSource.reimbursement && i.settledMinor > 0)
-            .map((i) => i.id));
+        ids.addAll(
+          claimItems(sheet)
+              .where((i) => i.source == ClaimItemSource.reimbursement && i.settledMinor > 0)
+              .map((i) => i.id),
+        );
       }
     }
     return ids;
   }
 
-  List<Transaction> _reimbursable(String ledgerId) => transactions
-      .where((t) => t.ledgerId == ledgerId && t.kind == TransactionKind.expense && t.isReimbursable == true)
-      .toList()
-    ..sort((a, b) => b.dayKey.compareTo(a.dayKey));
+  List<Transaction> _reimbursable(String ledgerId) =>
+      transactions
+          .where((t) => t.ledgerId == ledgerId && t.kind == TransactionKind.expense && t.isReimbursable == true)
+          .toList()
+        ..sort((a, b) => b.dayKey.compareTo(a.dayKey));
 
   /// 待報銷.
   List<Transaction> pendingReimbursements(String ledgerId) {
@@ -144,9 +151,7 @@ extension Claims on LedgerBook {
   /// 已報銷.
   List<Transaction> reimbursedExpenses(String ledgerId) {
     final paid = _claimPaidTransactionIds();
-    return _reimbursable(ledgerId)
-        .where((t) => reimbursement(t.id)?.settled == true || paid.contains(t.id))
-        .toList();
+    return _reimbursable(ledgerId).where((t) => reimbursement(t.id)?.settled == true || paid.contains(t.id)).toList();
   }
 
   Transaction _requirePending(String transactionId) {
@@ -188,8 +193,13 @@ extension Claims on LedgerBook {
   }
 
   /// Spends advances first; only what is left is new money in [accountId].
-  void settleExpense(String transactionId, int amountMinor, String accountId, String day,
-      {List<String> advanceIds = const []}) {
+  void settleExpense(
+    String transactionId,
+    int amountMinor,
+    String accountId,
+    String day, {
+    List<String> advanceIds = const [],
+  }) {
     final t = _requirePending(transactionId);
     _checkAmount(amountMinor);
     if (claims.any((c) => c.transactionIds.contains(t.id) && claimPaid(c) > 0)) {
@@ -250,23 +260,43 @@ extension Claims on LedgerBook {
     final ids = sheet.transactionIds.toSet();
     final byId = {
       for (final t in transactions)
-        if (ids.contains(t.id)) t.id: t
+        if (ids.contains(t.id)) t.id: t,
     };
     var items = <ClaimItem>[];
     for (final id in sheet.transactionIds) {
       final t = byId[id];
       if (t == null) continue;
-      items.add(ClaimItem(id, category(t.categoryId)?.name ?? '', ClaimItemSource.reimbursement, false,
-          t.categoryId, t.dayKey, claimAmount(sheet, t), t.note));
+      items.add(
+        ClaimItem(
+          id,
+          category(t.categoryId)?.name ?? '',
+          ClaimItemSource.reimbursement,
+          false,
+          t.categoryId,
+          t.dayKey,
+          claimAmount(sheet, t),
+          t.note,
+        ),
+      );
     }
     for (final l in sheet.lines ?? const <ClaimLine>[]) {
       final source = l.loanId != null
           ? ClaimItemSource.loan
           : l.isAdvance == true
-              ? ClaimItemSource.advance
-              : ClaimItemSource.manual;
-      items.add(ClaimItem(l.id, l.title, source, source == ClaimItemSource.loan || l.isIncome == true,
-          l.categoryId, l.dayKey ?? sheet.createdDay, l.amountMinor, ''));
+          ? ClaimItemSource.advance
+          : ClaimItemSource.manual;
+      items.add(
+        ClaimItem(
+          l.id,
+          l.title,
+          source,
+          source == ClaimItemSource.loan || l.isIncome == true,
+          l.categoryId,
+          l.dayKey ?? sheet.createdDay,
+          l.amountMinor,
+          '',
+        ),
+      );
     }
     if (sheet.order case final order?) {
       final rank = <String, int>{};
@@ -354,7 +384,8 @@ extension Claims on LedgerBook {
       throw CoreError('請選擇尚未請款的支出或新增明細');
     }
     _checkLines(lines, ledgerId);
-    claims.add(ClaimSheet(
+    claims.add(
+      ClaimSheet(
         id: id ?? newId(),
         ledgerId: ledgerId,
         title: name,
@@ -364,7 +395,9 @@ extension Claims on LedgerBook {
         counterparty: LedgerBook.cleanText(counterparty),
         note: LedgerBook.cleanText(note),
         updatedDay: day,
-        amounts: _cleanAmounts(amounts, transactionIds)));
+        amounts: _cleanAmounts(amounts, transactionIds),
+      ),
+    );
   }
 
   ClaimSheet _claim(String id) => claims.where((c) => c.id == id).firstOrNull ?? (throw CoreError('找不到請款單'));
@@ -412,16 +445,16 @@ extension Claims on LedgerBook {
 
   /// Going back to draft takes back any money recorded.
   void setClaimStatus(String id, String to) => atomic((b) {
-        final sheet = b._claim(id);
-        if (to == 'draft' && b.claimPaid(sheet) > 0) {
-          b._revertClaimPayments(sheet);
-        } else {
-          if (b.claimPaid(sheet) != 0) throw CoreError('已有入帳紀錄，無法變更狀態');
-          final current = sheet.status ?? 'draft';
-          if (claimTransitions[current]?.contains(to) != true) throw CoreError('狀態不可由 $current 轉為 $to');
-        }
-        sheet.status = to;
-      });
+    final sheet = b._claim(id);
+    if (to == 'draft' && b.claimPaid(sheet) > 0) {
+      b._revertClaimPayments(sheet);
+    } else {
+      if (b.claimPaid(sheet) != 0) throw CoreError('已有入帳紀錄，無法變更狀態');
+      final current = sheet.status ?? 'draft';
+      if (claimTransitions[current]?.contains(to) != true) throw CoreError('狀態不可由 $current 轉為 $to');
+    }
+    sheet.status = to;
+  });
 
   /// Receives all or part of what is left, filling items in order.
   void payClaim({
@@ -435,8 +468,8 @@ extension Claims on LedgerBook {
   }) {
     final payId = paymentId ?? newId();
     atomic((b) {
-      final sheet = b.claims.where((c) => c.id == id && c.paidDay == null).firstOrNull ??
-          (throw CoreError('找不到未收款的請款單'));
+      final sheet =
+          b.claims.where((c) => c.id == id && c.paidDay == null).firstOrNull ?? (throw CoreError('找不到未收款的請款單'));
       if (sheet.status == 'rejected') throw CoreError('已退回的請款單不能入帳');
       final remaining = b.claimRemaining(sheet);
       final value = amountMinor ?? remaining;
@@ -465,33 +498,42 @@ extension Claims on LedgerBook {
         } else if (item.source == ClaimItemSource.advance) {
           final advance = '$payId-${item.id}';
           b.addAdvance(
-              id: advance,
-              ledgerId: sheet.ledgerId,
-              accountId: accountId,
-              amountMinor: part,
-              day: day,
-              note: item.title);
+            id: advance,
+            ledgerId: sheet.ledgerId,
+            accountId: accountId,
+            amountMinor: part,
+            day: day,
+            note: item.title,
+          );
           created.add(advance);
         } else {
           manual += part;
         }
       }
       // Advances offset imported expenses only; manual lines are always cash.
-      final spent = b._spendAdvances(
-          advanceIds.where((a) => !created.contains(a)).toList(), sheet.ledgerId, expense);
+      final spent = b._spendAdvances(advanceIds.where((a) => !created.contains(a)).toList(), sheet.ledgerId, expense);
       // Fully covered by advances: no money moves, so no account is needed.
       if (spent.rest + manual != 0) {
-        b._upsertAdjust('claim-$id-$payId', sheet.ledgerId, accountId, spent.rest + manual, day,
-            LedgerBook.cleanText(note) ?? '請款入帳：${sheet.title}');
+        b._upsertAdjust(
+          'claim-$id-$payId',
+          sheet.ledgerId,
+          accountId,
+          spent.rest + manual,
+          day,
+          LedgerBook.cleanText(note) ?? '請款入帳：${sheet.title}',
+        );
       }
-      (sheet.payments ??= []).add(ClaimPayment(
+      (sheet.payments ??= []).add(
+        ClaimPayment(
           id: payId,
           dayKey: day,
           accountId: accountId,
           amountMinor: value,
           advances: spent.used.isEmpty ? null : spent.used,
           loanPayments: loanPayments.isEmpty ? null : loanPayments,
-          createdAdvances: created.isEmpty ? null : created));
+          createdAdvances: created.isEmpty ? null : created,
+        ),
+      );
       sheet
         ..status = 'approved'
         ..updatedDay = day;
@@ -530,8 +572,14 @@ extension Claims on LedgerBook {
   }
 
   /// Corrects one receipt: all are taken back and applied again in the same order.
-  void updateClaimPayment(String claimId, String paymentId, String accountId, String day, int amountMinor,
-      {String? note}) {
+  void updateClaimPayment(
+    String claimId,
+    String paymentId,
+    String accountId,
+    String day,
+    int amountMinor, {
+    String? note,
+  }) {
     _checkAmount(amountMinor);
     _replayClaimPayments(claimId, paymentId, note, (p) {
       p
@@ -570,23 +618,24 @@ extension Claims on LedgerBook {
       b._revertClaimPayments(sheet);
       for (final p in payments) {
         b.payClaim(
-            id: claimId,
-            accountId: p.accountId,
-            day: p.dayKey,
-            amountMinor: p.amountMinor,
-            advanceIds: (p.advances ?? const <String, int>{}).keys.toList()..sort(),
-            paymentId: p.id,
-            note: notes[p.id]);
+          id: claimId,
+          accountId: p.accountId,
+          day: p.dayKey,
+          amountMinor: p.amountMinor,
+          advanceIds: (p.advances ?? const <String, int>{}).keys.toList()..sort(),
+          paymentId: p.id,
+          note: notes[p.id],
+        );
       }
     });
   }
 
   void deleteClaim(String id) => atomic((b) {
-        final sheet = b.claims.where((c) => c.id == id).firstOrNull;
-        if (sheet == null) return;
-        b._revertClaimPayments(sheet);
-        b.claims.removeWhere((c) => c.id == id);
-      });
+    final sheet = b.claims.where((c) => c.id == id).firstOrNull;
+    if (sheet == null) return;
+    b._revertClaimPayments(sheet);
+    b.claims.removeWhere((c) => c.id == id);
+  });
 
   /// SMB counts every expense still waiting to be reimbursed, on a sheet or not.
   int unreimbursedMinor(String ledgerId) =>

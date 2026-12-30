@@ -33,8 +33,7 @@ abstract final class BankParse {
 
   /// "115/09/01", "2026-09-01 12:30" → "2026-09-01". Years below 1911 are ROC years.
   static String? dayKey(String text) {
-    var parts =
-        RegExp(r'\d+').allMatches(text).take(3).map((m) => int.tryParse(m[0]!)).nonNulls.toList();
+    var parts = RegExp(r'\d+').allMatches(text).take(3).map((m) => int.tryParse(m[0]!)).nonNulls.toList();
     // Written without separators: 1150901 or 20260901.
     if (parts.isNotEmpty && parts.first >= 1000000) {
       final w = parts.first;
@@ -99,8 +98,9 @@ abstract final class BankParse {
         continue;
       }
       // A title row may sit above the header.
-      final start = table
-          .indexWhere((r) => column(r, _dateNames) != null && column(r, [..._outNames, ..._inNames]) != null);
+      final start = table.indexWhere(
+        (r) => column(r, _dateNames) != null && column(r, [..._outNames, ..._inNames]) != null,
+      );
       if (start < 0) continue;
       final header = table[start];
       final dateColumn = column(header, _dateNames)!;
@@ -123,13 +123,16 @@ abstract final class BankParse {
         // A card advance is dated when the card was used; the id keeps the booking day.
         final usedColumn = advance ? column(header, ['交易時間']) : null;
         final used = usedColumn == null ? null : dayKey(cell(usedColumn));
-        out.add(BankRow(
+        out.add(
+          BankRow(
             id: 'bank-hncb-${hash('$base|$occurrence')}',
             dayKey: used ?? day,
             amountMinor: amount,
             summary: summary,
             time: clock(cell(column(header, ['時間']))) ?? clock(cell(dateColumn)),
-            isCardRecord: !advance && isCardText(line) ? true : null));
+            isCardRecord: !advance && isCardText(line) ? true : null,
+          ),
+        );
       }
     }
     return out;
@@ -141,14 +144,13 @@ abstract final class BankParse {
 
   /// 消費日｜入帳日｜消費明細｜…｜新臺幣金額. null when the table is not one.
   static List<BankRow>? _cardStatement(List<List<String>> table, CivilDate today, int Function(String) next) {
-    final start =
-        table.indexWhere((r) => column(r, ['消費日']) != null && column(r, _cardAmountNames) != null);
+    final start = table.indexWhere((r) => column(r, ['消費日']) != null && column(r, _cardAmountNames) != null);
     if (start < 0) return null;
     final header = table[start];
     final dateColumn = column(header, ['消費日'])!, amountColumn = column(header, _cardAmountNames)!;
     final details = [
       for (var i = 0; i < header.length; i++)
-        if (header[i].contains('消費明細')) i
+        if (header[i].contains('消費明細')) i,
     ];
     final numberColumn = column(header, ['No.', '序號']);
     final out = <BankRow>[];
@@ -169,12 +171,15 @@ abstract final class BankParse {
       }
       final summary = ['刷卡', ...parts].join(' ');
       final base = 'card|$day|$amount|$summary';
-      out.add(BankRow(
+      out.add(
+        BankRow(
           id: 'bank-hncb-${hash('$base|${next(base)}')}',
           dayKey: day,
           amountMinor: -amount,
           summary: summary,
-          isCardRecord: true));
+          isCardRecord: true,
+        ),
+      );
     }
     return out;
   }
@@ -195,19 +200,62 @@ abstract final class BankParse {
   /// The shape of the tables with contents blanked, for a bug report.
   static String layout(Tables tables) {
     const labels = [
-      '日', '時間', '摘要', '說明', '備註', '支出', '存入', '提', '存款', '餘額', '金額', '交易', '帳號', '幣別',
-      '消費', '特店', '商店名稱', '入帳', '授權', '卡號', '國別', '場所', '地點', '類別', '業者'
+      '日',
+      '時間',
+      '摘要',
+      '說明',
+      '備註',
+      '支出',
+      '存入',
+      '提',
+      '存款',
+      '餘額',
+      '金額',
+      '交易',
+      '帳號',
+      '幣別',
+      '消費',
+      '特店',
+      '商店名稱',
+      '入帳',
+      '授權',
+      '卡號',
+      '國別',
+      '場所',
+      '地點',
+      '類別',
+      '業者',
     ];
     const tails = [
-      '', '日', '日期', '時間', '金額', '摘要', '說明', '類別', '類型', '別', '種類', '項目', '名稱', '場所', '地點',
-      '帳號', '餘額', '序號', '卡號', '註記', '幣別', '機構', '方式', '國別'
+      '',
+      '日',
+      '日期',
+      '時間',
+      '金額',
+      '摘要',
+      '說明',
+      '類別',
+      '類型',
+      '別',
+      '種類',
+      '項目',
+      '名稱',
+      '場所',
+      '地點',
+      '帳號',
+      '餘額',
+      '序號',
+      '卡號',
+      '註記',
+      '幣別',
+      '機構',
+      '方式',
+      '國別',
     ];
-    const heads = [
-      ...labels, '', '交易', '消費', '入帳', '授權', '扣款', '加值', '特約', '支出', '存入', '提款', '存款', '起帳', '記帳'
-    ];
+    const heads = [...labels, '', '交易', '消費', '入帳', '授權', '扣款', '加值', '特約', '支出', '存入', '提款', '存款', '起帳', '記帳'];
     final names = {
       for (final h in heads)
-        for (final t in tails) h + t
+        for (final t in tails) h + t,
     }..remove('');
     bool isLabel(String cell) {
       var text = _compactCell(cell);
@@ -238,15 +286,19 @@ abstract final class BankParse {
       return dated * 10 + (header ? 5 : 0);
     }
 
-    final ranked = [
-      for (var i = 0; i < tables.length; i++)
-        if (tables[i].length > 1) (i, tables[i], score(tables[i]))
-    ]..sort((a, b) {
-        final c = b.$3.compareTo(a.$3);
-        return c != 0 ? c : a.$1.compareTo(b.$1);
-      });
-    final shown = ranked.take(10).map((e) =>
-        '#${e.$1} ${e.$2.length}列 ${e.$2.take(5).map((r) => '[${r.take(12).map(mask).join('|')}]').join()}');
+    final ranked =
+        [
+          for (var i = 0; i < tables.length; i++)
+            if (tables[i].length > 1) (i, tables[i], score(tables[i])),
+        ]..sort((a, b) {
+          final c = b.$3.compareTo(a.$3);
+          return c != 0 ? c : a.$1.compareTo(b.$1);
+        });
+    final shown = ranked
+        .take(10)
+        .map(
+          (e) => '#${e.$1} ${e.$2.length}列 ${e.$2.take(5).map((r) => '[${r.take(12).map(mask).join('|')}]').join()}',
+        );
     return '表格 ${tables.length} 個；${shown.join('\n')}';
   }
 }
@@ -270,8 +322,9 @@ enum TransitCard {
     for (final table in tables) {
       List<String> header;
       Iterable<List<String>> lines;
-      final start = table.indexWhere((r) =>
-          BankParse.column(r, _dateNames) != null && BankParse.column(r, _amountNames) != null);
+      final start = table.indexWhere(
+        (r) => BankParse.column(r, _dateNames) != null && BankParse.column(r, _amountNames) != null,
+      );
       if (start >= 0) {
         header = table[start];
         lines = table.skip(start + 1);
@@ -301,19 +354,21 @@ enum TransitCard {
         final amount = topUp || back ? size : -size;
         var summary = [type, cell(placeColumn)].where((s) => s.isNotEmpty).join(' ');
         if (summary.isEmpty) summary = '交易';
-        final time =
-            BankParse.clock(cell(dateColumn)) ?? BankParse.clock(cell(BankParse.column(header, ['時間'])));
+        final time = BankParse.clock(cell(dateColumn)) ?? BankParse.clock(cell(BankParse.column(header, ['時間'])));
         final base = '$day|${time ?? ''}|$amount|$summary';
         final occurrence = seen[base] ?? 0;
         seen[base] = occurrence + 1;
         final balance = cell(BankParse.column(header, ['餘額', '卡片餘額', '交易後餘額']));
-        out.add(BankRow(
+        out.add(
+          BankRow(
             id: 'card-$name-${BankParse.hash('$base|$occurrence')}',
             dayKey: day,
             amountMinor: amount,
             summary: summary,
             time: time,
-            balance: balance.isEmpty ? null : balance));
+            balance: balance.isEmpty ? null : balance,
+          ),
+        );
       }
     }
     return out;
@@ -347,15 +402,16 @@ List<BankRow> mergeBankRows(List<BankRow> old, List<BankRow> fresh) {
 
 /// Statement rows of a user-added bank, under its own ids.
 List<BankRow> customBankRows(CustomBank bank, Tables tables) => [
-      for (final row in BankParse.huaNan(tables))
-        BankRow(
-            id: row.id.replaceAll('bank-hncb-', 'bank-${bank.id}-'),
-            dayKey: row.dayKey,
-            amountMinor: row.amountMinor,
-            summary: row.summary,
-            time: row.time,
-            isCardRecord: row.isCardRecord)
-    ];
+  for (final row in BankParse.huaNan(tables))
+    BankRow(
+      id: row.id.replaceAll('bank-hncb-', 'bank-${bank.id}-'),
+      dayKey: row.dayKey,
+      amountMinor: row.amountMinor,
+      summary: row.summary,
+      time: row.time,
+      isCardRecord: row.isCardRecord,
+    ),
+];
 
 extension CustomBankRules on CustomBank {
   /// The site's own domain; null unless the address is https with a host name.
@@ -365,7 +421,8 @@ extension CustomBankRules on CustomBank {
     final labels = uri.host.toLowerCase().split('.').where((l) => l.isNotEmpty).toList();
     if (labels.length < 2 || !RegExp(r'[a-z]').hasMatch(labels.last)) return null;
     // Country addresses such as com.tw keep one label more.
-    final shared = labels.length >= 3 &&
+    final shared =
+        labels.length >= 3 &&
         labels.last.length == 2 &&
         const ['com', 'net', 'org', 'gov', 'edu', 'co', 'idv', 'ne', 'or'].contains(labels[labels.length - 2]);
     return labels.sublist(labels.length - (shared ? 3 : 2)).join('.');
@@ -384,8 +441,31 @@ extension CustomBankRules on CustomBank {
     final text = label.replaceAll(_space, '');
     if (text.isEmpty || text.length > 16 || RegExp(r'[0-9]{4}').hasMatch(text)) return false;
     const never = [
-      '轉帳', '轉出', '匯款', '繳', '付款', '支付', '申購', '贖回', '買', '賣', '約定', '確認', '確定', '同意', '送出',
-      '刪除', '變更', '修改', '設定', '申請', '掛失', '提款', '換匯', '結購', '結售'
+      '轉帳',
+      '轉出',
+      '匯款',
+      '繳',
+      '付款',
+      '支付',
+      '申購',
+      '贖回',
+      '買',
+      '賣',
+      '約定',
+      '確認',
+      '確定',
+      '同意',
+      '送出',
+      '刪除',
+      '變更',
+      '修改',
+      '設定',
+      '申請',
+      '掛失',
+      '提款',
+      '換匯',
+      '結購',
+      '結售',
     ];
     const look = ['查詢', '明細', '帳戶', '帳務', '存款', '交易紀錄', '總覽'];
     return !never.any(text.contains) && look.any(text.contains);
@@ -461,8 +541,8 @@ String? _invoiceDay(Object? value) {
   final text = value is String
       ? value
       : value is num
-          ? '$value'
-          : null;
+      ? '$value'
+      : null;
   if (text == null) return null;
   final parts = RegExp(r'\d+').allMatches(text).take(3).map((m) => int.tryParse(m[0]!)).nonNulls.toList();
   if (parts.length == 3) return key(parts[0], parts[1], parts[2]);

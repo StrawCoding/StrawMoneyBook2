@@ -5,30 +5,43 @@ library;
 
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'addon_note.dart';
 import 'bank_parse.dart';
 import 'category_model.dart';
+import 'csv.dart';
 import 'dates.dart';
 import 'models.dart';
 import 'money.dart';
+import 'pending_imports.dart';
+import 'smb_icons.dart';
 
 export 'addon_note.dart';
 export 'bank_parse.dart';
 export 'category_model.dart';
+export 'csv.dart';
 export 'dates.dart';
 export 'models.dart';
 export 'money.dart';
+export 'pending_imports.dart';
 
 part 'ledger/accounts.dart';
 part 'ledger/rules.dart';
 part 'ledger/analysis.dart';
+part 'ledger/audit.dart';
 part 'ledger/budget.dart';
 part 'ledger/claims.dart';
 part 'ledger/imports.dart';
 part 'ledger/loans.dart';
+part 'ledger/manage.dart';
 part 'ledger/recurring.dart';
+part 'ledger/repair.dart';
 part 'ledger/securities.dart';
+part 'ledger/smb_import.dart';
+part 'ledger/sync.dart';
+part 'ledger/text_entry.dart';
+part 'ledger/transfer.dart';
 
 final _random = Random.secure();
 
@@ -72,17 +85,18 @@ class AccountProfile {
   });
 
   factory AccountProfile.of(Account a) => AccountProfile(
-      name: a.name,
-      kind: a.accountKind,
-      group: a.group ?? '',
-      openingMinor: a.accountKind == AccountKind.credit ? -a.openingMinor : a.openingMinor,
-      includeInAssets: a.countsInAssets,
-      includeInGroupStatistics: a.countsInGroup,
-      creditLimitMinor: a.creditLimitMinor,
-      closeDay: a.closeDay,
-      dueDay: a.dueDay,
-      currency: a.currencyCode,
-      icon: a.icon ?? '');
+    name: a.name,
+    kind: a.accountKind,
+    group: a.group ?? '',
+    openingMinor: a.accountKind == AccountKind.credit ? -a.openingMinor : a.openingMinor,
+    includeInAssets: a.countsInAssets,
+    includeInGroupStatistics: a.countsInGroup,
+    creditLimitMinor: a.creditLimitMinor,
+    closeDay: a.closeDay,
+    dueDay: a.dueDay,
+    currency: a.currencyCode,
+    icon: a.icon ?? '',
+  );
 
   String name;
   AccountKind kind;
@@ -108,13 +122,14 @@ class CategoryProfile {
   });
 
   factory CategoryProfile.of(LedgerCategory c) => CategoryProfile(
-      name: c.name,
-      kind: c.kind,
-      group: c.group ?? '',
-      icon: c.icon,
-      defaultReimbursable: c.defaultReimbursable ?? false,
-      defaultInBudget: c.defaultInBudget ?? true,
-      defaultInAnalysis: c.defaultInAnalysis ?? true);
+    name: c.name,
+    kind: c.kind,
+    group: c.group ?? '',
+    icon: c.icon,
+    defaultReimbursable: c.defaultReimbursable ?? false,
+    defaultInBudget: c.defaultInBudget ?? true,
+    defaultInAnalysis: c.defaultInAnalysis ?? true,
+  );
 
   String name;
   CategoryKind kind;
@@ -499,16 +514,17 @@ class LedgerBook {
     String? id,
   }) {
     final tx = _makeTransaction(
-        id ?? newId(),
-        ledgerId,
-        kind == CategoryKind.income ? TransactionKind.income : TransactionKind.expense,
-        accountId,
-        null,
-        categoryId,
-        amountMajor,
-        dayKey,
-        TransactionExtras(note: note),
-        false);
+      id ?? newId(),
+      ledgerId,
+      kind == CategoryKind.income ? TransactionKind.income : TransactionKind.expense,
+      accountId,
+      null,
+      categoryId,
+      amountMajor,
+      dayKey,
+      TransactionExtras(note: note),
+      false,
+    );
     transactions.add(tx);
     return tx;
   }
@@ -528,7 +544,17 @@ class LedgerBook {
   }) {
     final txId = id ?? newId();
     final tx = _makeTransaction(
-        txId, ledgerId, kind, accountId, peerAccountId, categoryId, amountMajor, dayKey, extras, allowNoCategory);
+      txId,
+      ledgerId,
+      kind,
+      accountId,
+      peerAccountId,
+      categoryId,
+      amountMajor,
+      dayKey,
+      extras,
+      allowNoCategory,
+    );
     _requireUnmanaged(txId);
     final old = transaction(txId);
     if (old != null) {
@@ -550,9 +576,18 @@ class LedgerBook {
     return tx;
   }
 
-  Transaction _makeTransaction(String id, String ledgerId, TransactionKind kind, String accountId,
-      String? peerAccountId, String categoryId, double amountMajor, String dayKey, TransactionExtras extras,
-      bool allowNoCategory) {
+  Transaction _makeTransaction(
+    String id,
+    String ledgerId,
+    TransactionKind kind,
+    String accountId,
+    String? peerAccountId,
+    String categoryId,
+    double amountMajor,
+    String dayKey,
+    TransactionExtras extras,
+    bool allowNoCategory,
+  ) {
     _requireLedger(ledgerId);
     _requireAccount(accountId, ledgerId);
     if (kind == TransactionKind.adjust) throw CoreError('此類交易由借貸、請款或證券產生');
@@ -616,8 +651,9 @@ class LedgerBook {
 
   /// Entries created by loans, claims or securities (or on a claim sheet) change only there.
   bool isManaged(String id) =>
-      transactions.any((t) =>
-          t.id == id && (t.kind == TransactionKind.adjust || t.id.startsWith('int-') || t.id.startsWith('pnl-'))) ||
+      transactions.any(
+        (t) => t.id == id && (t.kind == TransactionKind.adjust || t.id.startsWith('int-') || t.id.startsWith('pnl-')),
+      ) ||
       claims.any((c) => c.transactionIds.contains(id)) ||
       reimbursements.any((r) => r.id == id && r.settled);
 
@@ -720,15 +756,16 @@ class LedgerBook {
     if (seedCategories) {
       for (final (name, kind, group, icon) in defaultCategories) {
         if (!categories.any((c) => c.ledgerId == ledgerId && c.name == name && c.kind == kind)) {
-          categories.add(LedgerCategory(
-              id: newId(), ledgerId: ledgerId, name: name, kind: kind, icon: icon, group: group));
+          categories.add(
+            LedgerCategory(id: newId(), ledgerId: ledgerId, name: name, kind: kind, icon: icon, group: group),
+          );
         }
       }
     }
     if (!addons.any((a) => a.ledgerId == ledgerId)) {
       addons.addAll([
         for (final (name, minus) in defaultAddons)
-          AddonTemplate(id: newId(), ledgerId: ledgerId, name: name, isMinus: minus)
+          AddonTemplate(id: newId(), ledgerId: ledgerId, name: name, isMinus: minus),
       ]);
     }
   }
@@ -749,8 +786,8 @@ class LedgerBook {
     if (version >= 7) return;
     for (final l in ledgers) {
       final own = categoriesOf(l.id);
-      final firstBuild = own.any((c) => c.name == '餐飲' && c.icon == null) &&
-          own.any((c) => c.name == '薪水' && c.icon == null);
+      final firstBuild =
+          own.any((c) => c.name == '餐飲' && c.icon == null) && own.any((c) => c.name == '薪水' && c.icon == null);
       seedDefaults(l.id, seedCategories: own.isEmpty || firstBuild);
     }
     version = currentVersion;
@@ -763,12 +800,13 @@ class LedgerBook {
         .firstOrNull;
     if (found != null) return found.id;
     final c = LedgerCategory(
-        id: newId(),
-        ledgerId: ledgerId,
-        name: name,
-        kind: kind,
-        icon: icon,
-        group: kind == CategoryKind.income ? '收入' : '其他');
+      id: newId(),
+      ledgerId: ledgerId,
+      name: name,
+      kind: kind,
+      icon: icon,
+      group: kind == CategoryKind.income ? '收入' : '其他',
+    );
     categories.add(c);
     return c.id;
   }

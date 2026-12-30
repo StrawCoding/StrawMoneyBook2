@@ -7,9 +7,8 @@ void _skip(Recurrence rule, CivilDate day) {
 }
 
 extension RecurrenceSchedule on Recurrence {
-  CivilDate _step(CivilDate from, CivilDate start) => SubscriptionSchedule.addInterval(
-      from, max(1, intervalValue), unit,
-      chargeDay: chargeDay, anchorDay: start.day);
+  CivilDate _step(CivilDate from, CivilDate start) =>
+      SubscriptionSchedule.addInterval(from, max(1, intervalValue), unit, chargeDay: chargeDay, anchorDay: start.day);
 
   /// Unhandled occurrences up to [today], oldest first; at most [limit] per run.
   List<CivilDate> due(CivilDate today, {int limit = 400}) {
@@ -59,8 +58,15 @@ class CardStatus {
 
 /// One billing period of a credit card.
 class CardStatement {
-  const CardStatement(this.start, this.closeDay, this.dueDay, this.chargedMinor, this.remainingMinor, this.isOpen,
-      this.transactionIds);
+  const CardStatement(
+    this.start,
+    this.closeDay,
+    this.dueDay,
+    this.chargedMinor,
+    this.remainingMinor,
+    this.isOpen,
+    this.transactionIds,
+  );
   final CivilDate start, closeDay;
   final CivilDate? dueDay;
 
@@ -86,8 +92,9 @@ extension Recurring on LedgerBook {
   void saveSubscription(Subscription sub) {
     sub.name = LedgerBook.cleanName(sub.name);
     if (!accounts.any((a) => a.id == sub.accountId && a.ledgerId == sub.ledgerId)) throw CoreError('找不到帳戶');
-    if (!categories
-        .any((c) => c.id == sub.categoryId && c.ledgerId == sub.ledgerId && c.kind == CategoryKind.expense)) {
+    if (!categories.any(
+      (c) => c.id == sub.categoryId && c.ledgerId == sub.ledgerId && c.kind == CategoryKind.expense,
+    )) {
       throw CoreError('找不到支出分類');
     }
     _validateAmount(sub.amountMinor);
@@ -108,9 +115,7 @@ extension Recurring on LedgerBook {
     final rule = jar.autoRule;
     if (rule != null) {
       final source = jar.autoSourceAccountId;
-      if (source == null ||
-          source == jar.id ||
-          !accounts.any((a) => a.id == source && a.ledgerId == jar.ledgerId)) {
+      if (source == null || source == jar.id || !accounts.any((a) => a.id == source && a.ledgerId == jar.ledgerId)) {
         throw CoreError('找不到轉出帳戶');
       }
       if (jars.any((j) => j.id == source)) throw CoreError('自動存錢來源帳戶不可為存錢罐');
@@ -148,14 +153,15 @@ extension Recurring on LedgerBook {
           // A missing account or category stops this subscription; it is retried next time.
           try {
             saveTransaction(
-                id: id,
-                ledgerId: sub.ledgerId,
-                kind: TransactionKind.expense,
-                accountId: sub.accountId,
-                categoryId: sub.categoryId,
-                amountMajor: sub.amountMinor / 100,
-                dayKey: date.toString(),
-                extras: TransactionExtras(note: '訂閱扣款：${sub.name}${sub.note.isEmpty ? '' : '\n${sub.note}'}'));
+              id: id,
+              ledgerId: sub.ledgerId,
+              kind: TransactionKind.expense,
+              accountId: sub.accountId,
+              categoryId: sub.categoryId,
+              amountMajor: sub.amountMinor / 100,
+              dayKey: date.toString(),
+              extras: TransactionExtras(note: '訂閱扣款：${sub.name}${sub.note.isEmpty ? '' : '\n${sub.note}'}'),
+            );
           } on CoreError {
             break;
           }
@@ -172,14 +178,15 @@ extension Recurring on LedgerBook {
         if (transaction(id) == null) {
           try {
             saveTransaction(
-                id: id,
-                ledgerId: jar.ledgerId,
-                kind: TransactionKind.transfer,
-                accountId: source,
-                peerAccountId: jar.id,
-                amountMajor: amount / 100,
-                dayKey: date.toString(),
-                extras: const TransactionExtras(note: '自動存錢'));
+              id: id,
+              ledgerId: jar.ledgerId,
+              kind: TransactionKind.transfer,
+              accountId: source,
+              peerAccountId: jar.id,
+              amountMajor: amount / 100,
+              dayKey: date.toString(),
+              extras: const TransactionExtras(note: '自動存錢'),
+            );
           } on CoreError {
             break;
           }
@@ -238,13 +245,14 @@ extension Recurring on LedgerBook {
     if (card == null) throw CoreError('找不到信用卡');
     final id = newId();
     saveTransaction(
-        id: id,
-        ledgerId: card.ledgerId,
-        kind: TransactionKind.transfer,
-        accountId: from,
-        peerAccountId: accountId,
-        amountMajor: amountMinor / 100,
-        dayKey: dayKey);
+      id: id,
+      ledgerId: card.ledgerId,
+      kind: TransactionKind.transfer,
+      accountId: from,
+      peerAccountId: accountId,
+      amountMajor: amountMinor / 100,
+      dayKey: dayKey,
+    );
     transaction(id)!.statementClose = statementClose;
   }
 
@@ -309,14 +317,17 @@ extension Recurring on LedgerBook {
       final direct = aimed[key] ?? 0;
       final general = min(amount - direct, paid);
       paid -= general;
-      out.add(CardStatement(
+      out.add(
+        CardStatement(
           starts[key]!,
           close,
           a.dueDay == null ? null : CreditPeriod.dueDate(close, a.dueDay!),
           amount,
           amount - direct - general,
           close == openClose,
-          ids[key] ?? const []));
+          ids[key] ?? const [],
+        ),
+      );
     }
     return out.reversed.toList();
   }

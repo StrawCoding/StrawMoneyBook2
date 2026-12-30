@@ -35,7 +35,7 @@ extension Imports on LedgerBook {
     if (transactions.length <= count) return;
     final added = [
       for (final t in transactions.skip(count))
-        ImportRecord(id: t.id, ledgerId: t.ledgerId, batch: batch, entry: t.copy())
+        ImportRecord(id: t.id, ledgerId: t.ledgerId, batch: batch, entry: t.copy()),
     ];
     final ids = {for (final r in added) r.id};
     importLog
@@ -61,23 +61,24 @@ extension Imports on LedgerBook {
         ..entry = entry
         ..revoked = true;
     } else {
-      importLog.add(ImportRecord(
-          id: entry.id, ledgerId: entry.ledgerId, batch: batchStamp(), entry: entry, revoked: true));
+      importLog.add(
+        ImportRecord(id: entry.id, ledgerId: entry.ledgerId, batch: batchStamp(), entry: entry, revoked: true),
+      );
     }
   }
 
   /// Deletes the entries and remembers them, so sync does not book them again.
   void revokeImports(Set<String> ids) => atomic((b) {
-        for (final record in b.importLog.where((r) => ids.contains(r.id) && !r.revoked).toList()) {
-          final current = b.transaction(record.id);
-          if (current != null) {
-            record.entry = current.copy();
-            b.deleteTransaction(current.id);
-          }
-          b.importLog.where((r) => r.id == record.id).firstOrNull?.revoked = true;
-        }
-        b._releasePairs(ids);
-      });
+    for (final record in b.importLog.where((r) => ids.contains(r.id) && !r.revoked).toList()) {
+      final current = b.transaction(record.id);
+      if (current != null) {
+        record.entry = current.copy();
+        b.deleteTransaction(current.id);
+      }
+      b.importLog.where((r) => r.id == record.id).firstOrNull?.revoked = true;
+    }
+    b._releasePairs(ids);
+  });
 
   /// Without its transfer, the bank debit it stood for is booked again.
   void _releasePairs(Set<String> transferIds) {
@@ -93,22 +94,22 @@ extension Imports on LedgerBook {
 
   /// Books revoked entries again.
   void restoreImports(Set<String> ids) => atomic((b) {
-        final back = <Transaction>[];
-        // A debit its top-up transfer stands for is not booked a second time.
-        for (final record in b.importLog) {
-          if (!ids.contains(record.id) || !record.revoked || record.pairedWith != null) continue;
-          if (b.account(record.entry.accountId) == null) throw CoreError('找不到帳戶');
-          if (b.transaction(record.entry.id) == null) {
-            final entry = record.entry.copy();
-            b.transactions.add(entry);
-            back.add(entry);
-          }
-          record.revoked = false;
-        }
-        for (final t in back) {
-          if (t.kind == TransactionKind.transfer && t.id.startsWith('card-')) b.pairDebit(t);
-        }
-      });
+    final back = <Transaction>[];
+    // A debit its top-up transfer stands for is not booked a second time.
+    for (final record in b.importLog) {
+      if (!ids.contains(record.id) || !record.revoked || record.pairedWith != null) continue;
+      if (b.account(record.entry.accountId) == null) throw CoreError('找不到帳戶');
+      if (b.transaction(record.entry.id) == null) {
+        final entry = record.entry.copy();
+        b.transactions.add(entry);
+        back.add(entry);
+      }
+      record.revoked = false;
+    }
+    for (final t in back) {
+      if (t.kind == TransactionKind.transfer && t.id.startsWith('card-')) b.pairDebit(t);
+    }
+  });
 
   // ---- guesses
 
@@ -118,47 +119,82 @@ extension Imports on LedgerBook {
     final into = learn ? categoryModel(ledgerId, CategoryKind.income) : null;
     final claimed = learn ? reimbursableModel(ledgerId) : null;
     return {
-      for (final row in rows) row.id: _bankChoice(row, ledgerId, accountId, row.amountMinor < 0 ? out : into, claimed)
+      for (final row in rows) row.id: _bankChoice(row, ledgerId, accountId, row.amountMinor < 0 ? out : into, claimed),
     };
   }
 
   ImportChoice _bankChoice(
-      BankRow row, String ledgerId, String accountId, CategoryModel? model, CategoryModel? claimed) {
+    BankRow row,
+    String ledgerId,
+    String accountId,
+    CategoryModel? model,
+    CategoryModel? claimed,
+  ) {
     final spent = row.amountMinor < 0;
-    final category = importCategory(ledgerId, spent ? CategoryKind.expense : CategoryKind.income, row.amountMinor,
-            row.summary, row.dayKey, row.time, accountId: accountId, model: model) ??
+    final category =
+        importCategory(
+          ledgerId,
+          spent ? CategoryKind.expense : CategoryKind.income,
+          row.amountMinor,
+          row.summary,
+          row.dayKey,
+          row.time,
+          accountId: accountId,
+          model: model,
+        ) ??
         '';
-    final claim = spent &&
+    final claim =
+        spent &&
         claimed != null &&
-        claimed.saysReimbursable(ModelEntry(
+        claimed.saysReimbursable(
+          ModelEntry(
             text: row.summary,
             amountMinor: row.amountMinor,
             dayKey: row.dayKey,
             time: row.time,
             accountId: accountId,
-            categoryId: category));
+            categoryId: category,
+          ),
+        );
     return ImportChoice(category, claim);
   }
 
   /// The guess for each invoice, by number; [fallback] where nothing can be told.
-  Map<String, ImportChoice> invoiceChoices(List<EInvoice> invoices, String ledgerId, String accountId, String fallback,
-      {bool learn = true}) {
+  Map<String, ImportChoice> invoiceChoices(
+    List<EInvoice> invoices,
+    String ledgerId,
+    String accountId,
+    String fallback, {
+    bool learn = true,
+  }) {
     final model = learn ? categoryModel(ledgerId, CategoryKind.expense) : null;
     final claimed = learn ? reimbursableModel(ledgerId) : null;
     final out = <String, ImportChoice>{};
     for (final invoice in invoices) {
       final amount = invoice.amount * 100;
-      final category = importCategory(
-              ledgerId, CategoryKind.expense, amount, invoice.merchant, invoice.dayKey, null,
-              accountId: accountId, model: model) ??
+      final category =
+          importCategory(
+            ledgerId,
+            CategoryKind.expense,
+            amount,
+            invoice.merchant,
+            invoice.dayKey,
+            null,
+            accountId: accountId,
+            model: model,
+          ) ??
           fallback;
-      final claim = claimed != null &&
-          claimed.saysReimbursable(ModelEntry(
+      final claim =
+          claimed != null &&
+          claimed.saysReimbursable(
+            ModelEntry(
               text: invoice.merchant,
               amountMinor: amount,
               dayKey: invoice.dayKey,
               accountId: accountId,
-              categoryId: category));
+              categoryId: category,
+            ),
+          );
       out[invoice.number] = ImportChoice(category, claim);
     }
     return out;
@@ -169,9 +205,7 @@ extension Imports on LedgerBook {
   bool hasInvoice(String number) {
     final id = 'einvoice-$number';
     // The log is synced between devices; `importedInvoices` is not.
-    return importedInvoices.contains(number) ||
-        transaction(id) != null ||
-        importLog.any((r) => r.id == id);
+    return importedInvoices.contains(number) || transaction(id) != null || importLog.any((r) => r.id == id);
   }
 
   /// Books the invoices as expenses; a number already imported is skipped.
@@ -198,15 +232,16 @@ extension Imports on LedgerBook {
         }
         final choice = choices[invoice.number] ?? guessed[invoice.number] ?? ImportChoice(categoryId, false);
         b.saveTransaction(
-            id: 'einvoice-${invoice.number}',
-            ledgerId: ledgerId,
-            kind: TransactionKind.expense,
-            accountId: accountId,
-            categoryId: choice.categoryId,
-            amountMajor: invoice.amount.toDouble(),
-            dayKey: invoice.dayKey,
-            extras: TransactionExtras(note: invoice.merchant, isReimbursable: choice.reimbursable),
-            allowNoCategory: true);
+          id: 'einvoice-${invoice.number}',
+          ledgerId: ledgerId,
+          kind: TransactionKind.expense,
+          accountId: accountId,
+          categoryId: choice.categoryId,
+          amountMajor: invoice.amount.toDouble(),
+          dayKey: invoice.dayKey,
+          extras: TransactionExtras(note: invoice.merchant, isReimbursable: choice.reimbursable),
+          allowNoCategory: true,
+        );
         b.importedInvoices.add(invoice.number);
         imported++;
       }
@@ -229,32 +264,34 @@ extension Imports on LedgerBook {
   }
 
   Set<String> doubtfulInvoices(List<EInvoice> invoices) => {
-        for (final i in invoices)
-          if (['bank-', 'card-'].any((p) => mayBeBooked(i.amount * 100, i.dayKey, p))) i.number
-      };
+    for (final i in invoices)
+      if (['bank-', 'card-'].any((p) => mayBeBooked(i.amount * 100, i.dayKey, p))) i.number,
+  };
 
   Set<String> doubtfulRows(List<BankRow> rows) => {
-        for (final r in rows)
-          if (r.amountMinor < 0 && mayBeBooked(r.amountMinor, r.dayKey, 'einvoice-')) r.id
-      };
+    for (final r in rows)
+      if (r.amountMinor < 0 && mayBeBooked(r.amountMinor, r.dayKey, 'einvoice-')) r.id,
+  };
 
   // ---- bank rows
 
   /// Imported bank spending out of [accountId] that could be the source side of a top-up.
   List<({Transaction tx, int gap})> _debits(String accountId, int amount, String dayKey) => [
-        for (final t in transactions)
-          if (t.kind == TransactionKind.expense &&
-              t.accountId == accountId &&
-              t.id.startsWith('bank-') &&
-              t.amountMinor.abs() == amount.abs() &&
-              _gap(t.dayKey, dayKey) != null)
-            (tx: t, gap: _gap(t.dayKey, dayKey)!)
-      ];
+    for (final t in transactions)
+      if (t.kind == TransactionKind.expense &&
+          t.accountId == accountId &&
+          t.id.startsWith('bank-') &&
+          t.amountMinor.abs() == amount.abs() &&
+          _gap(t.dayKey, dayKey) != null)
+        (tx: t, gap: _gap(t.dayKey, dayKey)!),
+  ];
 
   Transaction? _nearestTopUpDebit(String accountId, int amount, String dayKey) {
-    final found = _debits(accountId, amount, dayKey)
-        .where((d) => _namesTopUp(d.tx.note) && _replaceable(d.tx))
-        .toList();
+    final found = _debits(
+      accountId,
+      amount,
+      dayKey,
+    ).where((d) => _namesTopUp(d.tx.note) && _replaceable(d.tx)).toList();
     if (found.isEmpty) return null;
     return found.reduce((a, b) => b.gap < a.gap ? b : a).tx;
   }
@@ -273,7 +310,7 @@ extension Imports on LedgerBook {
     final free = _freeTopUps.where((t) => t.accountId == accountId).toList();
     final gone = {
       for (final r in importLog)
-        if (r.revoked) r.id
+        if (r.revoked) r.id,
     };
     final entries = {for (final t in transactions) t.id};
     final doubled = _cardDoubles(rows, accountId).doubled;
@@ -309,19 +346,24 @@ extension Imports on LedgerBook {
 
   /// Lines that may be one side of a top-up without saying so: left for the user to decide.
   Set<String> doubtfulTopUps(List<BankRow> rows, String accountId) => {
-        for (final row in rows)
-          if (row.isTopUp && row.transferFrom != null
-              ? _debits(row.transferFrom!, row.amountMinor, row.dayKey)
-                  .any((d) => !_namesTopUp(d.tx.note) || !_replaceable(d.tx))
-              : row.id.startsWith('bank-') &&
-                  row.amountMinor < 0 &&
-                  !_namesTopUp(row.summary) &&
-                  _freeTopUps.any((t) =>
+    for (final row in rows)
+      if (row.isTopUp && row.transferFrom != null
+          ? _debits(
+              row.transferFrom!,
+              row.amountMinor,
+              row.dayKey,
+            ).any((d) => !_namesTopUp(d.tx.note) || !_replaceable(d.tx))
+          : row.id.startsWith('bank-') &&
+                row.amountMinor < 0 &&
+                !_namesTopUp(row.summary) &&
+                _freeTopUps.any(
+                  (t) =>
                       t.accountId == accountId &&
                       t.amountMinor.abs() == row.amountMinor.abs() &&
-                      _gap(t.dayKey, row.dayKey) != null))
-            row.id
-      };
+                      _gap(t.dayKey, row.dayKey) != null,
+                ))
+        row.id,
+  };
 
   /// Replaces the imported bank expense that paid for [transfer], when there is one.
   void pairDebit(Transaction transfer) {
@@ -339,13 +381,16 @@ extension Imports on LedgerBook {
   void _keepPair(Transaction bankEntry, String transferId, String batch) {
     importLog
       ..removeWhere((r) => r.id == bankEntry.id)
-      ..add(ImportRecord(
+      ..add(
+        ImportRecord(
           id: bankEntry.id,
           ledgerId: bankEntry.ledgerId,
           batch: batch,
           entry: bankEntry,
           revoked: true,
-          pairedWith: transferId));
+          pairedWith: transferId,
+        ),
+      );
   }
 
   /// A debit card payment shows twice or three times: 簽帳扣, the account page's card record and the
@@ -372,7 +417,7 @@ extension Imports on LedgerBook {
     // Imported earlier and no longer on the page, or deleted since.
     final removed = [
       for (final r in importLog)
-        if (r.revoked) r.entry
+        if (r.revoked) r.entry,
     ];
     for (final t in [...transactions, ...removed]) {
       if (t.accountId != accountId || !t.id.startsWith('bank-') || listed.contains(t.id)) continue;
@@ -421,7 +466,7 @@ extension Imports on LedgerBook {
       }
       return [
         for (var i = 0; i < later.length; i++)
-          if (!usedRecords.contains(i)) later[i]
+          if (!usedRecords.contains(i)) later[i],
       ];
     }
 
@@ -447,7 +492,7 @@ extension Imports on LedgerBook {
     void bump(Map<String, int> m, String k) => m[k] = (m[k] ?? 0) + 1;
     final removed = [
       for (final r in importLog)
-        if (r.revoked && !ids.contains(r.id)) r.entry
+        if (r.revoked && !ids.contains(r.id)) r.entry,
     ];
     for (final t in [...transactions, ...removed]) {
       if (!t.id.startsWith('bank-') || !t.id.endsWith('-$accountId')) continue;
@@ -469,8 +514,7 @@ extension Imports on LedgerBook {
         signed = t.amountMinor;
       }
       // A bank entry that became a transfer also stands for the other account's line.
-      final otherSide =
-          t.kind == TransactionKind.transfer && t.id.startsWith('bank-') && !t.id.endsWith('-$accountId');
+      final otherSide = t.kind == TransactionKind.transfer && t.id.startsWith('bank-') && !t.id.endsWith('-$accountId');
       if (otherSide) {
         bump(across, '${t.dayKey}|$signed');
       } else if (!t.id.startsWith('bank-') && !t.id.startsWith('card-')) {
@@ -480,7 +524,7 @@ extension Imports on LedgerBook {
     across.forEach((key, count) => have[key] = (have[key] ?? 0) + max(0, count - (own[key] ?? 0)));
     final revoked = [
       for (final r in importLog)
-        if (r.revoked) r.id
+        if (r.revoked) r.id,
     ];
     final doubled = {..._cardDoubles(rows, accountId).doubled, ..._topUpPairs(rows, accountId).keys};
     final listed = <String>{};
@@ -515,24 +559,33 @@ extension Imports on LedgerBook {
     return atomic((b) => b._importBankRows(rows, ledgerId, accountId, stamp, learn, choices, skip));
   }
 
-  int _importBankRows(List<BankRow> rows, String ledgerId, String accountId, String batch, bool learn,
-      Map<String, ImportChoice> choices, Set<String> skip) {
+  int _importBankRows(
+    List<BankRow> rows,
+    String ledgerId,
+    String accountId,
+    String batch,
+    bool learn,
+    Map<String, ImportChoice> choices,
+    Set<String> skip,
+  ) {
     redateCardEntries(rows, accountId);
     _topUpPairs(rows, accountId).forEach((rowId, transferId) {
       final row = rows.where((r) => r.id == rowId).firstOrNull;
       if (row == null || importLog.any((r) => r.id == '$rowId-$accountId')) return;
       _keepPair(
-          Transaction(
-              id: '$rowId-$accountId',
-              ledgerId: ledgerId,
-              accountId: accountId,
-              kind: TransactionKind.expense,
-              amountMinor: row.amountMinor,
-              dayKey: row.dayKey,
-              note: row.summary,
-              time: row.time),
-          transferId,
-          batch);
+        Transaction(
+          id: '$rowId-$accountId',
+          ledgerId: ledgerId,
+          accountId: accountId,
+          kind: TransactionKind.expense,
+          amountMinor: row.amountMinor,
+          dayKey: row.dayKey,
+          note: row.summary,
+          time: row.time,
+        ),
+        transferId,
+        batch,
+      );
     });
     final fresh = newBankRows(rows, accountId);
     var before = transactions.length;
@@ -543,41 +596,45 @@ extension Imports on LedgerBook {
       if (skip.contains(row.id)) continue;
       final choice = choices[row.id] ?? guessed[row.id] ?? const ImportChoice('', false);
       var entry = Transaction(
-          id: '${row.id}-$accountId',
-          ledgerId: ledgerId,
-          accountId: accountId,
-          categoryId: choice.categoryId,
-          kind: row.amountMinor < 0 ? TransactionKind.expense : TransactionKind.income,
-          amountMinor: row.amountMinor,
-          dayKey: row.dayKey,
-          note: row.summary,
-          time: row.time,
-          isReimbursable: choice.reimbursable && row.amountMinor < 0 ? true : null);
+        id: '${row.id}-$accountId',
+        ledgerId: ledgerId,
+        accountId: accountId,
+        categoryId: choice.categoryId,
+        kind: row.amountMinor < 0 ? TransactionKind.expense : TransactionKind.income,
+        amountMinor: row.amountMinor,
+        dayKey: row.dayKey,
+        note: row.summary,
+        time: row.time,
+        isReimbursable: choice.reimbursable && row.amountMinor < 0 ? true : null,
+      );
       Transaction? debit;
       if (row.isTopUp) {
         // A top-up is never income: without a usable source account it is left out.
         final source = row.transferFrom;
         if (source == null ||
             source == accountId ||
-            !accounts.any((a) =>
-                a.id == source &&
-                a.ledgerId == ledgerId &&
-                a.deleted != true &&
-                a.archived != true &&
-                a.currencyCode == LedgerBook.baseCurrency)) {
+            !accounts.any(
+              (a) =>
+                  a.id == source &&
+                  a.ledgerId == ledgerId &&
+                  a.deleted != true &&
+                  a.archived != true &&
+                  a.currencyCode == LedgerBook.baseCurrency,
+            )) {
           continue;
         }
         debit = _nearestTopUpDebit(source, row.amountMinor, row.dayKey);
         entry = Transaction(
-            id: entry.id,
-            ledgerId: ledgerId,
-            accountId: source,
-            kind: TransactionKind.transfer,
-            amountMinor: row.amountMinor,
-            dayKey: row.dayKey,
-            note: row.summary,
-            time: row.time,
-            peerAccountId: accountId);
+          id: entry.id,
+          ledgerId: ledgerId,
+          accountId: source,
+          kind: TransactionKind.transfer,
+          amountMinor: row.amountMinor,
+          dayKey: row.dayKey,
+          note: row.summary,
+          time: row.time,
+          peerAccountId: accountId,
+        );
       }
       // The bank side was booked first as spending: the transfer replaces it.
       if (debit != null) {

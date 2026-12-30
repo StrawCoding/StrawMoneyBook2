@@ -14,8 +14,7 @@ DayRange? rangeOfPeriodKey(String key) {
 
 extension BudgetItemRules on BudgetItem {
   /// Weekdays or month days this daily item applies to; empty for fixed items.
-  List<int> get activeValues =>
-      isDaily && ruleUnit != null ? normalizeDayValues(ruleUnit!.name, ruleValues) : const [];
+  List<int> get activeValues => isDaily && ruleUnit != null ? normalizeDayValues(ruleUnit!.name, ruleValues) : const [];
   bool isActiveOn(CivilDate day) => isDaily && dayRuleActive(ruleUnit?.name, activeValues, day);
 
   /// Daily amounts are multiplied by the matching days in the period.
@@ -61,8 +60,7 @@ class PoolStats {
     required this.todayAllowanceMinor,
   });
   final bool rolls;
-  final int periodBudgetMinor, spentPeriodMinor, spentBeforeMinor, spentOnDayMinor, remainingDays,
-      todayAllowanceMinor;
+  final int periodBudgetMinor, spentPeriodMinor, spentBeforeMinor, spentOnDayMinor, remainingDays, todayAllowanceMinor;
   int get todayRemainMinor => todayAllowanceMinor - spentOnDayMinor;
   int get periodRemainMinor => periodBudgetMinor - spentPeriodMinor;
   bool get isOver => todayAllowanceMinor > 0 && spentOnDayMinor > todayAllowanceMinor;
@@ -151,7 +149,8 @@ extension Budgets on LedgerBook {
   void saveBudgetItem(BudgetItem item) {
     if (ledger(item.ledgerId) == null) throw CoreError('找不到帳本');
     if (!categories.any(
-        (c) => c.id == item.categoryId && c.ledgerId == item.ledgerId && c.kind == CategoryKind.expense)) {
+      (c) => c.id == item.categoryId && c.ledgerId == item.ledgerId && c.kind == CategoryKind.expense,
+    )) {
       throw CoreError('找不到支出分類');
     }
     if (item.amountMinor <= 0) throw CoreError('預算金額必須大於 0');
@@ -160,8 +159,7 @@ extension Budgets on LedgerBook {
     if (budgetPoolsOf(item.ledgerId, item.periodKey).any((p) => p.categoryIds.contains(item.categoryId))) {
       throw CoreError('這個分類已在共享額度池');
     }
-    if (budgetItemsOf(item.ledgerId, item.periodKey)
-        .any((i) => i.id != item.id && i.categoryId == item.categoryId)) {
+    if (budgetItemsOf(item.ledgerId, item.periodKey).any((i) => i.id != item.id && i.categoryId == item.categoryId)) {
       throw CoreError('這個分類本期已經有預算');
     }
     final at = budgetItems.indexWhere((i) => i.id == item.id);
@@ -174,24 +172,27 @@ extension Budgets on LedgerBook {
 
   /// The same new item in several periods, all or nothing.
   void saveBudgetItemRange(BudgetItem item, List<String> alsoIn) => atomic((b) {
-        b.saveBudgetItem(item);
-        for (final key in alsoIn) {
-          if (key == item.periodKey) continue;
-          try {
-            b.saveBudgetItem(BudgetItem(
-                id: newId(),
-                ledgerId: item.ledgerId,
-                periodKey: key,
-                categoryId: item.categoryId,
-                amountMinor: item.amountMinor,
-                isDaily: item.isDaily,
-                ruleUnit: item.ruleUnit,
-                ruleValues: item.ruleValues.toList()));
-          } on CoreError catch (e) {
-            throw CoreError('$key：${e.message}');
-          }
-        }
-      });
+    b.saveBudgetItem(item);
+    for (final key in alsoIn) {
+      if (key == item.periodKey) continue;
+      try {
+        b.saveBudgetItem(
+          BudgetItem(
+            id: newId(),
+            ledgerId: item.ledgerId,
+            periodKey: key,
+            categoryId: item.categoryId,
+            amountMinor: item.amountMinor,
+            isDaily: item.isDaily,
+            ruleUnit: item.ruleUnit,
+            ruleValues: item.ruleValues.toList(),
+          ),
+        );
+      } on CoreError catch (e) {
+        throw CoreError('$key：${e.message}');
+      }
+    }
+  });
 
   /// Keys of the periods after the one containing [day].
   static List<String> periodKeysAfter(CivilDate day, int count, int? payDay) {
@@ -215,33 +216,37 @@ extension Budgets on LedgerBook {
     budgetSaveRules.removeWhere((r) => r.ledgerId == ledgerId && r.periodKey == target);
     final deleted = {
       for (final c in categories)
-        if (c.deleted == true) c.id
+        if (c.deleted == true) c.id,
     };
     final sources = budgetItemsOf(ledgerId, source);
     final copies = [
       for (final i in sources)
         if (!deleted.contains(i.categoryId))
           BudgetItem(
-              id: newId(),
-              ledgerId: ledgerId,
-              periodKey: target,
-              categoryId: i.categoryId,
-              amountMinor: i.amountMinor,
-              isDaily: i.isDaily,
-              ruleUnit: i.ruleUnit,
-              ruleValues: i.ruleValues.toList())
+            id: newId(),
+            ledgerId: ledgerId,
+            periodKey: target,
+            categoryId: i.categoryId,
+            amountMinor: i.amountMinor,
+            isDaily: i.isDaily,
+            ruleUnit: i.ruleUnit,
+            ruleValues: i.ruleValues.toList(),
+          ),
     ];
     budgetItems.addAll(copies);
     final saveRules = budgetSaveRules.where((r) => r.ledgerId == ledgerId && r.periodKey == source).toList();
     void follow(BudgetSaveRule rule, String ref) {
       try {
-        saveBudgetSaveRule(BudgetSaveRule(
+        saveBudgetSaveRule(
+          BudgetSaveRule(
             ledgerId: ledgerId,
             periodKey: target,
             scope: rule.scope,
             refId: ref,
             sourceAccountId: rule.sourceAccountId,
-            targetAccountId: rule.targetAccountId));
+            targetAccountId: rule.targetAccountId,
+          ),
+        );
       } on CoreError {
         // The account no longer fits: the copy goes without automatic saving.
       }
@@ -268,7 +273,8 @@ extension Budgets on LedgerBook {
       final ids = p.categoryIds.where((c) => !deleted.contains(c)).toList();
       if (ids.isEmpty) continue;
       taken.addAll(ids);
-      pools.add(BudgetPool(
+      pools.add(
+        BudgetPool(
           id: newId(),
           ledgerId: ledgerId,
           periodKey: target,
@@ -280,7 +286,9 @@ extension Budgets on LedgerBook {
           children: p.children
               ?.where((c) => !deleted.contains(c.categoryId))
               .map((c) => PoolChild.fromJson(c.toJson()))
-              .toList()));
+              .toList(),
+        ),
+      );
     }
     budgetPools.addAll(pools);
     for (final rule in saveRules.where((r) => r.scope == SaveScope.pool)) {
@@ -322,28 +330,34 @@ extension Budgets on LedgerBook {
       if (t.dayKey == dayKey) onDay = satAdd(onDay, spent);
     }
     return SharedPool.stats(
-        amountMinor: pool.amountMinor,
-        daily: pool.isDaily,
-        rolls: pool.rolls != false,
-        period: range,
-        spentPeriodMinor: period,
-        spentOnDayMinor: onDay,
-        day: day);
+      amountMinor: pool.amountMinor,
+      daily: pool.isDaily,
+      rolls: pool.rolls != false,
+      period: range,
+      spentPeriodMinor: period,
+      spentOnDayMinor: onDay,
+      day: day,
+    );
   }
 
   /// Spending of each pooled category, largest first, and the entries behind it.
   ({List<({String id, int spentMinor})> categories, List<Transaction> entries}) poolDetail(
-      BudgetPool pool, DayRange range) {
+    BudgetPool pool,
+    DayRange range,
+  ) {
     final ids = pool.categoryIds.toSet();
-    final entries = netTransactions
-        .where((t) =>
-            t.ledgerId == pool.ledgerId &&
-            t.kind == TransactionKind.expense &&
-            t.includeInBudget != false &&
-            ids.contains(t.categoryId) &&
-            range.contains(t.dayKey))
-        .toList()
-      ..sort((a, b) => b.dayKey.compareTo(a.dayKey));
+    final entries =
+        netTransactions
+            .where(
+              (t) =>
+                  t.ledgerId == pool.ledgerId &&
+                  t.kind == TransactionKind.expense &&
+                  t.includeInBudget != false &&
+                  ids.contains(t.categoryId) &&
+                  range.contains(t.dayKey),
+            )
+            .toList()
+          ..sort((a, b) => b.dayKey.compareTo(a.dayKey));
     final sums = <String, int>{};
     for (final t in entries) {
       sums[t.categoryId] = satAdd(sums[t.categoryId] ?? 0, satNeg(t.baseMinor));
@@ -360,7 +374,7 @@ extension Budgets on LedgerBook {
     final spent = _budgetSpent(ledgerId, range);
     final rows = [
       for (final i in budgetItemsOf(ledgerId, periodKey))
-        BudgetRow(i, i.resolvedMinor(range), spent[i.categoryId] ?? 0)
+        BudgetRow(i, i.resolvedMinor(range), spent[i.categoryId] ?? 0),
     ];
     var budget = rows.fold(0, (a, r) => satAdd(a, r.budgetMinor));
     var used = rows.fold(0, (a, r) => satAdd(a, r.spentMinor));
@@ -387,16 +401,18 @@ extension Budgets on LedgerBook {
     for (final p in budgetPoolsOf(ledgerId, periodKey).where((p) => p.isDaily || p.rolls != false)) {
       final s = poolStats(p, range, day);
       total = satAdd(
-          total,
-          SharedPool.reserved(
-              amountMinor: p.amountMinor,
-              daily: p.isDaily,
-              rolls: p.rolls != false,
-              period: range,
-              spentPeriodMinor: s.spentPeriodMinor,
-              spentOnDayMinor: s.spentOnDayMinor,
-              remainingDaysInclusive: remaining,
-              includeReferenceDay: includeDay));
+        total,
+        SharedPool.reserved(
+          amountMinor: p.amountMinor,
+          daily: p.isDaily,
+          rolls: p.rolls != false,
+          period: range,
+          spentPeriodMinor: s.spentPeriodMinor,
+          spentOnDayMinor: s.spentOnDayMinor,
+          remainingDaysInclusive: remaining,
+          includeReferenceDay: includeDay,
+        ),
+      );
     }
     return total;
   }
@@ -424,9 +440,7 @@ extension Budgets on LedgerBook {
       ...budgetItemsOf(pool.ledgerId, pool.periodKey).map((i) => i.categoryId),
     };
     if (pool.categoryIds.any(taken.contains)) throw CoreError('有分類本期已經有預算');
-    pool.children = pool.children
-        ?.where((c) => c.amountMinor > 0 && pool.categoryIds.contains(c.categoryId))
-        .toList();
+    pool.children = pool.children?.where((c) => c.amountMinor > 0 && pool.categoryIds.contains(c.categoryId)).toList();
     final at = budgetPools.indexWhere((p) => p.id == pool.id);
     if (at >= 0) {
       budgetPools[at] = pool;
@@ -444,8 +458,7 @@ extension Budgets on LedgerBook {
     final clean = LedgerBook.cleanName(name);
     final addonId = id ?? newId();
     addons.removeWhere((a) => a.id == addonId);
-    addons.add(AddonTemplate(
-        id: addonId, ledgerId: ledgerId, name: clean, amountMinor: amountMinor, isMinus: isMinus));
+    addons.add(AddonTemplate(id: addonId, ledgerId: ledgerId, name: clean, amountMinor: amountMinor, isMinus: isMinus));
   }
 
   void deleteAddon(String id) => addons.removeWhere((a) => a.id == id);
@@ -456,7 +469,7 @@ extension Budgets on LedgerBook {
     final jarIds = {for (final j in jars) j.id};
     final own = {
       for (final a in accountsOf(rule.ledgerId))
-        if (a.currencyCode == LedgerBook.baseCurrency) a.id
+        if (a.currencyCode == LedgerBook.baseCurrency) a.id,
     };
     if (!own.contains(rule.sourceAccountId) || !own.contains(rule.targetAccountId)) throw CoreError('請選擇新台幣帳戶');
     if (rule.sourceAccountId == rule.targetAccountId) throw CoreError('轉出與轉入帳戶不可相同');
@@ -475,15 +488,15 @@ extension Budgets on LedgerBook {
   void deleteBudgetSaveRule(String id) => budgetSaveRules.removeWhere((r) => r.id == id);
 
   int _spentIn(String ledgerId, Set<String> ids, DayRange range) => netTransactions.fold(0, (total, t) {
-        if (t.ledgerId != ledgerId ||
-            t.kind != TransactionKind.expense ||
-            t.includeInBudget == false ||
-            !ids.contains(t.categoryId) ||
-            !range.contains(t.dayKey)) {
-          return total;
-        }
-        return satAdd(total, satNeg(t.baseMinor));
-      });
+    if (t.ledgerId != ledgerId ||
+        t.kind != TransactionKind.expense ||
+        t.includeInBudget == false ||
+        !ids.contains(t.categoryId) ||
+        !range.contains(t.dayKey)) {
+      return total;
+    }
+    return satAdd(total, satNeg(t.baseMinor));
+  });
 
   /// What is left to move for each unsettled key of a rule.
   List<(String, CivilDate, int)> _unsettled(BudgetSaveRule rule, CivilDate today) {
@@ -506,7 +519,7 @@ extension Budgets on LedgerBook {
       return [
         for (var day = range.start; day <= range.end; day = day.addDays(1))
           if (item.isActiveOn(day) && wanted(day.toString(), day))
-            (day.toString(), day, left(item.amountMinor, [item.categoryId], DayRange(day, day)))
+            (day.toString(), day, left(item.amountMinor, [item.categoryId], DayRange(day, day))),
       ];
     }
     if (!wanted(rule.periodKey, range.end)) return const [];
@@ -523,11 +536,11 @@ extension Budgets on LedgerBook {
         // SMB adds up the category items only, and skips what has its own rule.
         final ruled = {
           for (final r in budgetSaveRules)
-            if (r.scope != SaveScope.total) r.refId
+            if (r.scope != SaveScope.total) r.refId,
         };
         final inRuledPool = {
           for (final p in pools)
-            if (ruled.contains(p.id)) ...p.categoryIds
+            if (ruled.contains(p.id)) ...p.categoryIds,
         };
         amount = items
             .where((i) => !ruled.contains(i.id) && !inRuledPool.contains(i.categoryId))
@@ -561,14 +574,15 @@ extension Budgets on LedgerBook {
           if (!latest) {
             try {
               saveTransaction(
-                  id: id,
-                  ledgerId: rule.ledgerId,
-                  kind: TransactionKind.transfer,
-                  accountId: from,
-                  peerAccountId: to,
-                  amountMajor: value / 100,
-                  dayKey: day.toString(),
-                  extras: TransactionExtras(note: '預算結餘 $key'));
+                id: id,
+                ledgerId: rule.ledgerId,
+                kind: TransactionKind.transfer,
+                accountId: from,
+                peerAccountId: to,
+                amountMajor: value / 100,
+                dayKey: day.toString(),
+                extras: TransactionExtras(note: '預算結餘 $key'),
+              );
             } on CoreError {
               break;
             }

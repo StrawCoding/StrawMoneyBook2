@@ -51,6 +51,9 @@ abstract final class SmbIcon {
   };
 
   /// The glyph to draw for a stored icon value.
-  static String glyph(String? icon) =>
-      icon == null ? 'fa-tag' : faIcons.containsKey(icon) ? icon : symbols[icon] ?? 'fa-tag';
+  static String glyph(String? icon) => icon == null
+      ? 'fa-tag'
+      : faIcons.containsKey(icon)
+      ? icon
+      : symbols[icon] ?? 'fa-tag';
 }

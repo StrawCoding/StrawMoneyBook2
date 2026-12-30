@@ -3,8 +3,14 @@ part of '../ledger_book.dart';
 int _safeMinor(double v) => v.isFinite && v.abs() < 9.0e18 ? jsRound(v).toInt() : 0;
 
 class SecurityPosition {
-  const SecurityPosition(this.quantity, this.investedMinor, this.priceMinor, this.marketValueMinor,
-      this.displayValueMinor, this.deltaMinor);
+  const SecurityPosition(
+    this.quantity,
+    this.investedMinor,
+    this.priceMinor,
+    this.marketValueMinor,
+    this.displayValueMinor,
+    this.deltaMinor,
+  );
   final double quantity;
 
   /// [deltaMinor] is market value minus cost, 0 in cost mode.
@@ -17,15 +23,16 @@ extension HoldingMath on Holding {
   /// [includeScheduled] shows trades waiting for settlement; totals use settled trades only.
   SecurityPosition position({required bool includeScheduled, bool costMode = false}) {
     var quantity = 0.0, invested = 0.0;
-    final rows = [
-      for (var i = 0; i < trades.length; i++)
-        if (trades[i].status == TradeStatus.confirmed ||
-            (includeScheduled && trades[i].status == TradeStatus.scheduled))
-          (i, trades[i])
-    ]..sort((a, b) {
-        final c = a.$2.dayKey.compareTo(b.$2.dayKey);
-        return c != 0 ? c : a.$1.compareTo(b.$1);
-      });
+    final rows =
+        [
+          for (var i = 0; i < trades.length; i++)
+            if (trades[i].status == TradeStatus.confirmed ||
+                (includeScheduled && trades[i].status == TradeStatus.scheduled))
+              (i, trades[i]),
+        ]..sort((a, b) {
+          final c = a.$2.dayKey.compareTo(b.$2.dayKey);
+          return c != 0 ? c : a.$1.compareTo(b.$1);
+        });
     for (final (_, t) in rows) {
       if (t.isBuy) {
         if (!t.fundsOnly) quantity += t.quantity;
@@ -131,16 +138,17 @@ extension Securities on LedgerBook {
     final i = holdings.indexWhere((h) => h.id == holdingId);
     final old = i < 0 ? null : holdings[i];
     final next = Holding(
-        id: holdingId,
-        ledgerId: ledgerId,
-        symbol: LedgerBook.cleanName(symbol).toUpperCase(),
-        name: name.trim(),
-        priceMajor: priceMajor,
-        priceDay: priceMajor == old?.priceMajor ? old?.priceDay : priceDay,
-        trades: old?.trades,
-        assetClass: assetClass,
-        includeInAssets: includeInAssets,
-        settlementAccountId: settlementAccountId);
+      id: holdingId,
+      ledgerId: ledgerId,
+      symbol: LedgerBook.cleanName(symbol).toUpperCase(),
+      name: name.trim(),
+      priceMajor: priceMajor,
+      priceDay: priceMajor == old?.priceMajor ? old?.priceDay : priceDay,
+      trades: old?.trades,
+      assetClass: assetClass,
+      includeInAssets: includeInAssets,
+      settlementAccountId: settlementAccountId,
+    );
     if (i >= 0) {
       holdings[i] = next;
     } else {
@@ -171,16 +179,17 @@ extension Securities on LedgerBook {
     _checkAmount(gross);
 
     final trade = SecurityTrade(
-        id: tradeId,
-        dayKey: input.dayKey,
-        isBuy: input.isBuy,
-        quantity: input.fundsOnly ? 0 : input.quantity,
-        priceMajor: input.fundsOnly ? 0 : input.priceMajor,
-        feeMinor: input.feeMinor,
-        accountId: input.accountId,
-        isFunds: input.fundsOnly,
-        settleDay: settle,
-        statusRaw: TradeStatus.scheduled.name);
+      id: tradeId,
+      dayKey: input.dayKey,
+      isBuy: input.isBuy,
+      quantity: input.fundsOnly ? 0 : input.quantity,
+      priceMajor: input.fundsOnly ? 0 : input.priceMajor,
+      feeMinor: input.feeMinor,
+      accountId: input.accountId,
+      isFunds: input.fundsOnly,
+      settleDay: settle,
+      statusRaw: TradeStatus.scheduled.name,
+    );
 
     if (input.isBuy) {
       trade.principalMinor = input.fundsOnly ? gross : satAdd(gross, input.feeIntoCost ?? true ? input.feeMinor : 0);
@@ -225,17 +234,17 @@ extension Securities on LedgerBook {
 
   /// Replaces a trade and its cash entries; nothing changes if the new values are refused.
   void updateTrade(String holdingId, String tradeId, TradeInput input, CivilDate today) => atomic((b) {
-        final holding = b._holding(holdingId);
-        b._requireNoLinkedSells(holding, tradeId);
-        final j = holding.trades.indexWhere((t) => t.id == tradeId && t.status != TradeStatus.cancelled);
-        if (j < 0) throw CoreError('找不到證券流水');
-        b._removeCash(tradeId);
-        holding.trades.removeAt(j);
-        b.addTrade(holdingId, input, today, id: tradeId);
-        // Keep its place among the other trades.
-        final added = holding.trades.removeLast();
-        holding.trades.insert(j, added);
-      });
+    final holding = b._holding(holdingId);
+    b._requireNoLinkedSells(holding, tradeId);
+    final j = holding.trades.indexWhere((t) => t.id == tradeId && t.status != TradeStatus.cancelled);
+    if (j < 0) throw CoreError('找不到證券流水');
+    b._removeCash(tradeId);
+    holding.trades.removeAt(j);
+    b.addTrade(holdingId, input, today, id: tradeId);
+    // Keep its place among the other trades.
+    final added = holding.trades.removeLast();
+    holding.trades.insert(j, added);
+  });
 
   /// Books the cash: cost as a non-income movement, profit or loss as 投資損益.
   void confirmTrade(String holdingId, String tradeId, String day) {
@@ -243,12 +252,19 @@ extension Securities on LedgerBook {
     final trade = holding.trades.where((t) => t.id == tradeId).firstOrNull ?? (throw CoreError('找不到證券流水'));
     if (trade.status != TradeStatus.scheduled) throw CoreError('只有排程中的交割可以入帳');
     final principal = trade.principalMinor ?? 0;
-    _upsertAdjust('trade-$tradeId', holding.ledgerId, trade.accountId, trade.isBuy ? -principal : principal, day,
-        '證券交割 ${holding.symbol} ${trade.isBuy ? '買入' : '賣出'} 本金');
+    _upsertAdjust(
+      'trade-$tradeId',
+      holding.ledgerId,
+      trade.accountId,
+      trade.isBuy ? -principal : principal,
+      day,
+      '證券交割 ${holding.symbol} ${trade.isBuy ? '買入' : '賣出'} 本金',
+    );
     final pnl = trade.isBuy ? 0 : (trade.proceedsMinor ?? 0) - principal;
     if (pnl != 0) {
       final kind = pnl > 0 ? CategoryKind.income : CategoryKind.expense;
-      transactions.add(Transaction(
+      transactions.add(
+        Transaction(
           id: 'pnl-$tradeId',
           ledgerId: holding.ledgerId,
           accountId: trade.accountId,
@@ -258,7 +274,9 @@ extension Securities on LedgerBook {
           dayKey: day,
           note: '證券交割 ${holding.symbol} 損益',
           includeInBudget: false,
-          includeInAnalysis: true));
+          includeInAnalysis: true,
+        ),
+      );
     }
     trade
       ..statusRaw = TradeStatus.confirmed.name
@@ -327,6 +345,8 @@ extension Securities on LedgerBook {
   /// Settled value of holdings counted in total assets.
   int includedSecuritiesMinor(String ledgerId) => holdings
       .where((h) => h.ledgerId == ledgerId && h.countsInAssets)
-      .fold(0,
-          (a, h) => satAdd(a, h.position(includeScheduled: false, costMode: securitiesCostMode).displayValueMinor));
+      .fold(
+        0,
+        (a, h) => satAdd(a, h.position(includeScheduled: false, costMode: securitiesCostMode).displayValueMinor),
+      );
 }

@@ -15,7 +15,7 @@ extension AutoRuleMatch on AutoRule {
       final tokens = group.split(_and).map(compact).where((t) => t.isNotEmpty).toList();
       final places = [
         for (final t in tokens)
-          if (compactText.contains(t)) compactText.indexOf(t)
+          if (compactText.contains(t)) compactText.indexOf(t),
       ];
       if (tokens.isEmpty || places.length != tokens.length) continue;
       final index = places.reduce(min);
@@ -132,7 +132,7 @@ extension Rules on LedgerBook {
   CategoryModel categoryModel(String ledgerId, CategoryKind kind) {
     final usable = {
       for (final c in categoriesOf(ledgerId, kind))
-        if (c.archived != true) c.id
+        if (c.archived != true) c.id,
     };
     return CategoryModel([
       for (final t in transactions)
@@ -140,37 +140,47 @@ extension Rules on LedgerBook {
           (
             t.categoryId,
             ModelEntry(
-                text: t.note,
-                amountMinor: t.amountMinor,
-                dayKey: t.dayKey,
-                time: t.time,
-                accountId: t.accountId)
-          )
+              text: t.note,
+              amountMinor: t.amountMinor,
+              dayKey: t.dayKey,
+              time: t.time,
+              accountId: t.accountId,
+            ),
+          ),
     ]);
   }
 
   /// Learns which expenses get claimed back.
   CategoryModel reimbursableModel(String ledgerId) => CategoryModel([
-        for (final t in transactions)
-          if (t.ledgerId == ledgerId && t.kind == TransactionKind.expense)
-            (
-              t.isReimbursable == true ? 'yes' : 'no',
-              ModelEntry(
-                  text: t.note,
-                  amountMinor: t.amountMinor,
-                  dayKey: t.dayKey,
-                  time: t.time,
-                  accountId: t.accountId,
-                  categoryId: t.categoryId)
-            )
-      ]);
+    for (final t in transactions)
+      if (t.ledgerId == ledgerId && t.kind == TransactionKind.expense)
+        (
+          t.isReimbursable == true ? 'yes' : 'no',
+          ModelEntry(
+            text: t.note,
+            amountMinor: t.amountMinor,
+            dayKey: t.dayKey,
+            time: t.time,
+            accountId: t.accountId,
+            categoryId: t.categoryId,
+          ),
+        ),
+  ]);
 
   /// The first import rule that fits; otherwise a keyword rule; otherwise what [model] is
   /// confident of; otherwise the shipped model; otherwise null.
-  String? importCategory(String ledgerId, CategoryKind kind, int amountMinor, String text, String dayKey, String? time,
-      {String accountId = '', CategoryModel? model}) {
-    bool usable(String id) => categories
-        .any((c) => c.id == id && c.ledgerId == ledgerId && c.kind == kind && c.archived != true);
+  String? importCategory(
+    String ledgerId,
+    CategoryKind kind,
+    int amountMinor,
+    String text,
+    String dayKey,
+    String? time, {
+    String accountId = '',
+    CategoryModel? model,
+  }) {
+    bool usable(String id) =>
+        categories.any((c) => c.id == id && c.ledgerId == ledgerId && c.kind == kind && c.archived != true);
     final amount = amountMinor.abs();
     for (final rule in importRules.where((r) => r.ledgerId == ledgerId)) {
       if (usable(rule.categoryId) && rule.matches(text, amount, dayKey, time)) return rule.categoryId;
@@ -178,8 +188,9 @@ extension Rules on LedgerBook {
     final keyword = matchingRule(text, ledgerId)?.categoryId;
     if (keyword != null && usable(keyword)) return keyword;
     if (model == null) return null;
-    final guess = model.guess(ModelEntry(
-        text: text, amountMinor: amountMinor, dayKey: dayKey, time: time, accountId: accountId));
+    final guess = model.guess(
+      ModelEntry(text: text, amountMinor: amountMinor, dayKey: dayKey, time: time, accountId: accountId),
+    );
     if (guess != null && guess.confidence >= CategoryModel.threshold && usable(guess.categoryId)) {
       return guess.categoryId;
     }

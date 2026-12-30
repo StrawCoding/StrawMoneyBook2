@@ -28,8 +28,7 @@ class CivilDate implements Comparable<CivilDate> {
   /// Days since 1970-01-01.
   int get dayNumber => DateTime.utc(year, month, day).millisecondsSinceEpoch ~/ 86400000;
 
-  static CivilDate fromDayNumber(int n) =>
-      fromDateTime(DateTime.fromMillisecondsSinceEpoch(n * 86400000, isUtc: true));
+  static CivilDate fromDayNumber(int n) => fromDateTime(DateTime.fromMillisecondsSinceEpoch(n * 86400000, isUtc: true));
 
   CivilDate addDays(int days) => fromDayNumber(dayNumber + days);
 
@@ -37,8 +36,11 @@ class CivilDate implements Comparable<CivilDate> {
   int get weekday => DateTime.utc(year, month, day).weekday;
 
   @override
-  int compareTo(CivilDate o) =>
-      year != o.year ? year - o.year : month != o.month ? month - o.month : day - o.day;
+  int compareTo(CivilDate o) => year != o.year
+      ? year - o.year
+      : month != o.month
+      ? month - o.month
+      : day - o.day;
   bool operator <(CivilDate o) => compareTo(o) < 0;
   bool operator <=(CivilDate o) => compareTo(o) <= 0;
   bool operator >(CivilDate o) => compareTo(o) > 0;
@@ -82,8 +84,7 @@ class BudgetPeriod {
 
 /// Calendar month and pay cycle (SMB `budget-period.js`).
 abstract final class PayCycle {
-  static int startDay(int year, int month, int payDay) =>
-      min(min(31, max(1, payDay)), CivilDate.daysIn(year, month));
+  static int startDay(int year, int month, int payDay) => min(min(31, max(1, payDay)), CivilDate.daysIn(year, month));
 
   static BudgetPeriod period(CivilDate date, int payDay) {
     final here = YearMonth(date.year, date.month);
@@ -113,8 +114,7 @@ class CreditStatementPeriod {
 
 /// Credit statement math (SMB `utils/credit-period.js`): the close day belongs to the period it ends.
 abstract final class CreditPeriod {
-  static int clampDay(int year, int month, int day) =>
-      min(max(1, min(31, day)), CivilDate.daysIn(year, month));
+  static int clampDay(int year, int month, int day) => min(max(1, min(31, day)), CivilDate.daysIn(year, month));
 
   static CivilDate _close(YearMonth ym, int closeDay) =>
       CivilDate(ym.year, ym.month, clampDay(ym.year, ym.month, closeDay));
@@ -135,8 +135,7 @@ abstract final class CreditPeriod {
   static int remainingMinor(int closingBalance, int paid, {int openLiability = 0, bool isOpen = false}) =>
       max(0, (isOpen ? openLiability : closingBalance) - paid);
 
-  static int normalizeDay(int? value, int fallback) =>
-      value != null && value >= 1 && value <= 31 ? value : fallback;
+  static int normalizeDay(int? value, int fallback) => value != null && value >= 1 && value <= 31 ? value : fallback;
 }
 
 /// "day", "month" or "year"; anything else counts as months (SMB).
@@ -174,7 +173,11 @@ abstract final class SubscriptionSchedule {
 
 /// Days a daily-average budget item is active. [unit] is "weekday", "monthday" or anything else (never).
 List<int> normalizeDayValues(String? unit, List<num> values) {
-  final top = unit == 'weekday' ? 7 : unit == 'monthday' ? 31 : 0;
+  final top = unit == 'weekday'
+      ? 7
+      : unit == 'monthday'
+      ? 31
+      : 0;
   final kept = <int>{};
   for (final v in values) {
     if (v.isFinite && v.truncate() >= 1 && v.truncate() <= top) kept.add(v.truncate());
@@ -183,7 +186,7 @@ List<int> normalizeDayValues(String? unit, List<num> values) {
 }
 
 bool dayRuleActive(String? unit, List<int> values, CivilDate day) => switch (unit) {
-      'weekday' => values.contains(day.weekday),
-      'monthday' => values.contains(day.day),
-      _ => false,
-    };
+  'weekday' => values.contains(day.weekday),
+  'monthday' => values.contains(day.day),
+  _ => false,
+};

@@ -83,8 +83,11 @@ void main() {
       final m = check(c['expected'], () {
         if (fn == 'toTransferLegAmounts') {
           final i = c['input'] as Map<String, dynamic>;
-          final legs = TransferLegs.make(jsNumber(i['amountMinor']),
-              sourceExtraMinor: jsNumber(i['sourceExtraMinor']), toAmountMinor: jsNumber(i['toAmountMinor']));
+          final legs = TransferLegs.make(
+            jsNumber(i['amountMinor']),
+            sourceExtraMinor: jsNumber(i['sourceExtraMinor']),
+            toAmountMinor: jsNumber(i['toAmountMinor']),
+          );
           return {
             'amountMinor': legs.amountMinor,
             'sourceExtraMinor': legs.sourceExtraMinor,
@@ -138,18 +141,24 @@ void main() {
     for (final c in load('golden-credit-due.json')) {
       switch (c['fn']) {
         case 'computeDueOn':
-          expect('${CreditPeriod.dueDate(CivilDate.tryParse(c['closeDate'])!, (c['dueDay'] as num).toInt())}',
-              c['expected']);
+          expect(
+            '${CreditPeriod.dueDate(CivilDate.tryParse(c['closeDate'])!, (c['dueDay'] as num).toInt())}',
+            c['expected'],
+          );
         case 'computeRemainingMinor':
           final i = c['input'] as Map<String, dynamic>;
           expect(
-              CreditPeriod.remainingMinor(i['closingBalanceMinor'], i['paidMinor'],
-                  openLiability: i['openLiabilityMinor'], isOpen: i['status'] == 'open'),
-              c['expected']);
+            CreditPeriod.remainingMinor(
+              i['closingBalanceMinor'],
+              i['paidMinor'],
+              openLiability: i['openLiabilityMinor'],
+              isOpen: i['status'] == 'open',
+            ),
+            c['expected'],
+          );
         case 'normalizeCloseDay' || 'normalizeDueDay':
           final raw = (c['input'] is num) ? (c['input'] as num).round() : null;
-          expect(CreditPeriod.normalizeDay(raw, c['fn'] == 'normalizeCloseDay' ? 25 : 15), c['expected'],
-              reason: '$c');
+          expect(CreditPeriod.normalizeDay(raw, c['fn'] == 'normalizeCloseDay' ? 25 : 15), c['expected'], reason: '$c');
       }
     }
   });
@@ -174,20 +183,20 @@ void main() {
   });
 
   DayRange period(String label) => switch (label) {
-        'cal-2027-02' => PayCycle.calendarMonth(2027, 2).range,
-        'cal-2028-02' => PayCycle.calendarMonth(2028, 2).range,
-        'pay-2027-02' => PayCycle.period(const CivilDate(2027, 3, 1), 25).range,
-        'pay-2027-12' => PayCycle.period(const CivilDate(2027, 12, 31), 25).range,
-        _ => throw StateError(label),
-      };
+    'cal-2027-02' => PayCycle.calendarMonth(2027, 2).range,
+    'cal-2028-02' => PayCycle.calendarMonth(2028, 2).range,
+    'pay-2027-02' => PayCycle.period(const CivilDate(2027, 3, 1), 25).range,
+    'pay-2027-12' => PayCycle.period(const CivilDate(2027, 12, 31), 25).range,
+    _ => throw StateError(label),
+  };
   (int, bool, bool) container(String label) => switch (label) {
-        'monthly-roll' => (10000, false, true),
-        'monthly-save' => (10000, false, false),
-        'daily-roll' => (1000, true, true),
-        'daily-save' => (1000, true, false),
-        'legacy-save-flag' => (10000, false, false),
-        _ => throw StateError(label),
-      };
+    'monthly-roll' => (10000, false, true),
+    'monthly-save' => (10000, false, false),
+    'daily-roll' => (1000, true, true),
+    'daily-save' => (1000, true, false),
+    'legacy-save-flag' => (10000, false, false),
+    _ => throw StateError(label),
+  };
   int i(Object? v) => (v as num).toInt();
 
   test('shared pool stats and reserved amounts', () {
@@ -196,23 +205,38 @@ void main() {
     for (final c in cases) {
       final (amount, daily, rolls) = container(c['clabel']);
       final s = SharedPool.stats(
-          amountMinor: amount,
-          daily: daily,
-          rolls: rolls,
-          period: period(c['plabel']),
-          spentPeriodMinor: i(c['spentPeriodMinor']),
-          spentOnDayMinor: i(c['spentOnDayMinor']),
-          day: CivilDate.tryParse(c['dayKey'])!);
+        amountMinor: amount,
+        daily: daily,
+        rolls: rolls,
+        period: period(c['plabel']),
+        spentPeriodMinor: i(c['spentPeriodMinor']),
+        spentOnDayMinor: i(c['spentOnDayMinor']),
+        day: CivilDate.tryParse(c['dayKey'])!,
+      );
       final actual = [
-        s.periodBudgetMinor, s.spentBeforeMinor, s.remainingDays, s.todayAllowanceMinor, s.todayRemainMinor,
-        s.periodRemainMinor, s.isOver, s.isPeriodOver, s.rolls ? 'roll' : 'save'
+        s.periodBudgetMinor,
+        s.spentBeforeMinor,
+        s.remainingDays,
+        s.todayAllowanceMinor,
+        s.todayRemainMinor,
+        s.periodRemainMinor,
+        s.isOver,
+        s.isPeriodOver,
+        s.rolls ? 'roll' : 'save',
       ];
       final expected = [
         for (final k in [
-          'periodBudgetMinor', 'spentBeforeMinor', 'remainingDays', 'todayAllowanceMinor', 'todayRemainMinor',
-          'periodRemainMinor', 'isOver', 'isPeriodOver', 'surplusMode'
+          'periodBudgetMinor',
+          'spentBeforeMinor',
+          'remainingDays',
+          'todayAllowanceMinor',
+          'todayRemainMinor',
+          'periodRemainMinor',
+          'isOver',
+          'isPeriodOver',
+          'surplusMode',
         ])
-          c[k]
+          c[k],
       ];
       if ('$actual' != '$expected') bad.add('${c['clabel']} ${c['dayKey']}: $expected got $actual');
     }
@@ -221,14 +245,15 @@ void main() {
     for (final c in reserved) {
       final (amount, daily, rolls) = container(c['clabel']);
       final actual = SharedPool.reserved(
-          amountMinor: amount,
-          daily: daily,
-          rolls: rolls,
-          period: period(c['plabel']),
-          spentPeriodMinor: i(c['spentPeriodMinor']),
-          spentOnDayMinor: i(c['spentOnDayMinor']),
-          remainingDaysInclusive: i(c['remainingDaysInclusive']),
-          includeReferenceDay: c['includeReferenceDay']);
+        amountMinor: amount,
+        daily: daily,
+        rolls: rolls,
+        period: period(c['plabel']),
+        spentPeriodMinor: i(c['spentPeriodMinor']),
+        spentOnDayMinor: i(c['spentOnDayMinor']),
+        remainingDaysInclusive: i(c['remainingDaysInclusive']),
+        includeReferenceDay: c['includeReferenceDay'],
+      );
       expect(actual, c['reservedMinor'], reason: '$c');
     }
   });
@@ -259,8 +284,12 @@ void main() {
     for (final c in chain) {
       var cur = d(c['base']);
       for (final expected in c['steps'] as List) {
-        cur = SubscriptionSchedule.addInterval(cur, i(c['value']), c['unit'] ?? '',
-            chargeDay: (c['chargeDay'] as num?)?.toInt());
+        cur = SubscriptionSchedule.addInterval(
+          cur,
+          i(c['value']),
+          c['unit'] ?? '',
+          chargeDay: (c['chargeDay'] as num?)?.toInt(),
+        );
         if ('$cur' != expected) {
           bad.add('$c got $cur');
           break;
@@ -279,12 +308,17 @@ void main() {
     }
     for (final c in load('golden-subscription-chargeday.json')) {
       final input = c['input'];
-      expect(SubscriptionSchedule.normalizeChargeDay(input is num ? input : null, d('2027-02-10')), c['expected'],
-          reason: '$c');
+      expect(
+        SubscriptionSchedule.normalizeChargeDay(input is num ? input : null, d('2027-02-10')),
+        c['expected'],
+        reason: '$c',
+      );
     }
     final anchored = Recurrence(startDay: '2027-01-31');
-    expect([for (final x in anchored.due(d('2027-06-30'))) '$x'],
-        ['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30', '2027-05-31', '2027-06-30']);
+    expect(
+      [for (final x in anchored.due(d('2027-06-30'))) '$x'],
+      ['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30', '2027-05-31', '2027-06-30'],
+    );
     expect('${anchored.next(d('2027-06-30'))}', '2027-07-31');
   });
 }
