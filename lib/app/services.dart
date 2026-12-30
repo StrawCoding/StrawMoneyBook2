@@ -23,6 +23,8 @@ import 'l10n.dart';
 import 'pending.dart';
 import 'rate_sync.dart';
 import 'store.dart';
+import 'sync/auto_sync.dart';
+import 'sync/center.dart';
 import 'theme.dart';
 
 /// Preferences kept outside the ledger (same keys as the SwiftUI app where they existed).
@@ -253,6 +255,24 @@ class Reminders {
     return await android?.requestNotificationsPermission() ?? false;
   }
 
+  /// A notice right away; asks for permission the first time.
+  Future<void> show(String title, String body) async {
+    try {
+      if (!await requestPermission()) return;
+      await _plugin.show(
+        id: 100000,
+        title: title,
+        body: body,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails('reminders', 'StrawMB'),
+          iOS: DarwinNotificationDetails(),
+        ),
+      );
+    } catch (e) {
+      AppLog.write('通知失敗：$e');
+    }
+  }
+
   /// Replaces all pending reminders with what the current settings and data ask for.
   Future<void> refresh(List<CardDue> dues) async {
     final daily = settings.flag('reminder.daily'), card = settings.flag('reminder.card');
@@ -340,6 +360,8 @@ class Services {
     keychain = Keychain(native);
     backups = BackupService(settings, native, keychain);
     pending = PendingInbox('${File(directory).parent.path}/pending.json');
+    sync = SyncCenter(File(directory).parent.path, native, keychain, settings, pending);
+    background = BackgroundSync(sync, reminders.show);
     cloud = CloudSync(directory, settings, native, isMember: () => membership.isMember);
   }
   final Settings settings;
@@ -352,11 +374,16 @@ class Services {
   late final BackupService backups;
   late final CloudSync cloud;
   late final PendingInbox pending;
+  late final SyncCenter sync;
+  late final BackgroundSync background;
 
   /// Once, after the store exists.
   void attach(BookStore store) {
     store.willReplace = cloud.disableAll;
-    store.didReplace = cloud.forget;
+    store.didReplace = (ledgers) {
+      cloud.forget(ledgers);
+      sync.forgetProgress();
+    };
     if (native.available) {
       native.onCall((call) async {
         if (call.method == 'cloud.shareAccepted') await cloud.accepted(store);
@@ -382,6 +409,8 @@ class Services {
     if (rateError != null) AppLog.write('匯率同步：$rateError');
     await cloud.sync(store);
     await backups.runDue(store);
+    await sync.consent.upload();
+    await background.start(store, isMember: membership.isMember);
   }
 
   /// Removes everything this app keeps on the phone. Cloud backups and synced copies are left alone.
@@ -389,13 +418,17 @@ class Services {
     // Sync stops first, so the empty book is never read as deletions.
     cloud.disableAll();
     cloud.forget(const {});
+    background.cancel();
     try {
+      await sync.vault.deleteAll();
       await backups.google.signOut();
       await keychain.deleteAll();
     } on CoreError catch (e) {
       AppLog.write('清除密碼：${e.message}');
     }
     pending.clear();
+    sync.state.removeWhere((_) => true);
+    sync.consent.record = null;
     await settings.prefs.clear();
     await reminders.refresh(const []);
     AppLog.clear();

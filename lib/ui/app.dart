@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalCupertinoLocalizations, GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app/services.dart';
 import '../app/store.dart';
@@ -178,8 +179,23 @@ class _SmbAppState extends State<SmbApp> with WidgetsBindingObserver {
                   listenable: services.lock,
                   builder: (context, _) => Stack(
                     children: [
+                      // The website of a background sync, hidden behind the app so that it keeps running.
+                      ListenableBuilder(
+                        listenable: services.background,
+                        builder: (context, _) => switch (services.background.web) {
+                          null => const SizedBox.shrink(),
+                          final web => Positioned.fill(
+                            child: IgnorePointer(
+                              child: ExcludeSemantics(child: WebViewWidget(controller: web.controller)),
+                            ),
+                          ),
+                        },
+                      ),
                       // Kept in the tree while locked so that a half-written entry survives.
-                      ExcludeSemantics(excluding: services.lock.locked, child: child!),
+                      ColoredBox(
+                        color: theme.data.scaffoldBackgroundColor,
+                        child: ExcludeSemantics(excluding: services.lock.locked, child: child!),
+                      ),
                       if (services.lock.locked) const Positioned.fill(child: _LockScreen()),
                     ],
                   ),

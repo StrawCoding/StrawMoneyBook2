@@ -74,6 +74,7 @@ Future<void> main() async {
   final services = Services(settings, directory);
   final store = BookStore(directory, isMember: () => services.membership.isMember);
   services.attach(store);
+  await services.sync.start();
   runApp(SmbApp(services: services, store: store, links: AppLinks().uriLinkStream));
 }
 
