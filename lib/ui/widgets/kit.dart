@@ -474,11 +474,16 @@ class Field extends StatelessWidget {
     this.obscure = false,
     this.onChanged,
     this.autofocus = false,
+    this.raw = false,
+    this.url = false,
   });
   final String label;
   final TextEditingController controller;
   final String? hint;
   final bool number, signed, obscure, autofocus;
+
+  /// Typed exactly: logins, host names, addresses. A "corrected" password is a failed sign-in.
+  final bool raw, url;
   final int lines;
   final ValueChanged<String>? onChanged;
 
@@ -497,8 +502,13 @@ class Field extends StatelessWidget {
         maxLines: lines,
         minLines: 1,
         onChanged: onChanged,
+        autocorrect: !raw && !url,
+        enableSuggestions: !raw && !url,
+        textCapitalization: TextCapitalization.none,
         keyboardType: number
             ? TextInputType.numberWithOptions(decimal: true, signed: signed)
+            : url
+            ? TextInputType.url
             : (lines > 1 ? TextInputType.multiline : TextInputType.text),
         decoration: InputDecoration(hintText: hint),
       ),

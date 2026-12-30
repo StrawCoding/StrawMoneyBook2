@@ -117,6 +117,8 @@ class _BackupScreenState extends State<BackupScreen> {
     Widget field(String key, String label, {bool obscure = false, bool number = false}) => Field(
       label,
       _fields[key]!,
+      raw: true,
+      url: key == 'address',
       obscure: obscure,
       number: number,
       onChanged: (v) {

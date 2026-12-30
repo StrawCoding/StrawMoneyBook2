@@ -268,7 +268,16 @@ class _EntryScreenState extends State<EntryScreen> {
               child: SmbList(
                 children: [
                   Text(T('附加資訊'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                  Field(T('備註'), _note, lines: 4, onChanged: _noteChanged),
+                  Field(
+                    T('備註'),
+                    _note,
+                    lines: 4,
+                    onChanged: (v) {
+                      _noteChanged(v);
+                      // A matching rule may have filled in the rows of this sheet.
+                      update(() {});
+                    },
+                  ),
                   if (_kind != TransactionKind.transfer)
                     SmbSection(
                       title: T('附加項目'),

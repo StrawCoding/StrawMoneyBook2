@@ -65,7 +65,8 @@ final class Native: NSObject, ASWebAuthenticationPresentationContextProviding, U
             UserDefaults.standard.set(true, forKey: "cloud.pendingDiscover")
             channel?.invokeMethod("cloud.shareAccepted", arguments: nil)
         } catch {
-            NSLog("Share accept failed: %@", error.localizedDescription)
+            invitation = nil
+            channel?.invokeMethod("cloud.shareFailed", arguments: error.localizedDescription)
         }
     }
 
@@ -84,6 +85,7 @@ final class Native: NSObject, ASWebAuthenticationPresentationContextProviding, U
         case "keychain.get": return Keychain.load(try text("account"))
         case "keychain.set": try Keychain.save(try text("value"), account: try text("account")); return nil
         case "keychain.deleteAll": Keychain.deleteAll(); return nil
+        case "keychain.deletePrefix": Keychain.delete(prefix: arguments as? String ?? ""); return nil
 
         case "store.entitlement": return await entitlement()
         case "store.products": return try await products(arguments as? [String] ?? [])
@@ -92,11 +94,21 @@ final class Native: NSObject, ASWebAuthenticationPresentationContextProviding, U
         case "store.redeem": SKPaymentQueue.default().presentCodeRedemptionSheet(); return nil
 
         case "widget.save": try WidgetStore.save(args); WidgetCenter.shared.reloadAllTimelines(); return nil
+        case "legacy.erase": eraseLegacy(); return nil
 
-        case "icloud.upload": try ICloudBackup.upload(try bytes("data"), name: try text("name")); return nil
-        case "icloud.list": return try ICloudBackup.list()
-        case "icloud.read": return FlutterStandardTypedData(bytes: try ICloudBackup.read(try text("name")))
-        case "icloud.delete": try ICloudBackup.delete(try text("name")); return nil
+        // Off the main actor: a coordinated read may wait for a download.
+        case "icloud.upload":
+            let data = try bytes("data"), name = try text("name")
+            try await Task.detached { try ICloudBackup.upload(data, name: name) }.value
+            return nil
+        case "icloud.list": return try await Task.detached { try ICloudBackup.list() }.value
+        case "icloud.read":
+            let name = try text("name")
+            return FlutterStandardTypedData(bytes: try await Task.detached { try ICloudBackup.read(name) }.value)
+        case "icloud.delete":
+            let name = try text("name")
+            try await Task.detached { try ICloudBackup.delete(name) }.value
+            return nil
 
         case "auth.web": return try await authenticate(try text("url"), scheme: try text("scheme"))
 
@@ -297,6 +309,15 @@ final class Native: NSObject, ASWebAuthenticationPresentationContextProviding, U
 
     // MARK: Signing, reading, old settings
 
+    /// Erasing everything also removes what only the SwiftUI app wrote.
+    private func eraseLegacy() {
+        if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.removeItem(at: support.appendingPathComponent("StrawMB-log.txt"))
+        WidgetStore.delete()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     /// Confirms it is the phone's owner, then signs with a key made for this one signature.
     private func sign(_ message: String, reason: String) async throws -> [String: FlutterStandardTypedData] {
         let context = LAContext()
@@ -361,13 +382,57 @@ enum Keychain {
 
     static func save(_ value: String, account: String) throws {
         SecItemDelete(query(account) as CFDictionary)
-        if account.hasPrefix("login.") { forgetLoginFile(String(account.dropFirst(6))) }
+        if account.hasPrefix("login.") {
+            forgetLoginFile(String(account.dropFirst(6)))
+            forgetOldLogin(String(account.dropFirst(6)))
+        }
         guard !value.isEmpty else { return }
         var item = query(account)
         item[kSecValueData as String] = Data(value.utf8)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         let status = SecItemAdd(item as CFDictionary, nil)
         guard status == errSecSuccess else { throw Native.Failure("keychain \(status)") }
+    }
+
+    /// Where versions before the current one kept website logins.
+    private static let oldLoginService = "com.strawcoding.strawmoneybook2.login"
+
+    private static func oldLogin(_ site: String) -> String {
+        let context = LAContext()
+        // One that would need Face ID is left to be typed again.
+        context.interactionNotAllowed = true
+        let q: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: oldLoginService,
+            kSecAttrAccount as String: site, kSecReturnData as String: true,
+            kSecUseAuthenticationContext as String: context,
+        ]
+        var out: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return "" }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    private static func forgetOldLogin(_ site: String?) {
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: oldLoginService]
+        if let site { q[kSecAttrAccount as String] = site }
+        SecItemDelete(q as CFDictionary)
+    }
+
+    static func delete(prefix: String) {
+        let all: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                  kSecReturnAttributes as String: true, kSecMatchLimit as String: kSecMatchLimitAll]
+        var out: CFTypeRef?
+        if SecItemCopyMatching(all as CFDictionary, &out) == errSecSuccess, let items = out as? [[String: Any]] {
+            for item in items {
+                if let account = item[kSecAttrAccount as String] as? String, account.hasPrefix(prefix) {
+                    SecItemDelete(query(account) as CFDictionary)
+                }
+            }
+        }
+        if prefix == "login." {
+            forgetOldLogin(nil)
+            try? FileManager.default.removeItem(at: loginURL)
+        }
     }
 
     static func load(_ account: String) -> String {
@@ -378,14 +443,18 @@ enum Keychain {
             return String(data: data, encoding: .utf8) ?? ""
         }
         // Earlier versions kept website logins in a file of the app.
-        guard account.hasPrefix("login."), let fields = loginFile()[String(account.dropFirst(6))],
-              let data = try? JSONEncoder().encode(fields) else { return "" }
-        return String(decoding: data, as: UTF8.self)
+        guard account.hasPrefix("login.") else { return "" }
+        let site = String(account.dropFirst(6))
+        if let fields = loginFile()[site], let data = try? JSONEncoder().encode(fields) {
+            return String(decoding: data, as: UTF8.self)
+        }
+        return oldLogin(site)
     }
 
     static func deleteAll() {
         SecItemDelete([kSecClass as String: kSecClassGenericPassword,
                        kSecAttrService as String: service] as CFDictionary)
+        forgetOldLogin(nil)
         try? FileManager.default.removeItem(at: loginURL)
     }
 
@@ -457,6 +526,14 @@ enum ICloudBackup {
 
 /// Today's figures, left in a keychain group the widget is also signed for.
 enum WidgetStore {
+    static func delete() {
+        SecItemDelete([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "com.strawcoding.strawmoneybook2.widget",
+            kSecAttrAccessGroup as String: "A6W46KPS62.com.strawcoding.strawmoneybook2.shared",
+        ] as CFDictionary)
+    }
+
     static func save(_ values: [String: Any]) throws {
         let data = try JSONSerialization.data(withJSONObject: values)
         let query: [String: Any] = [

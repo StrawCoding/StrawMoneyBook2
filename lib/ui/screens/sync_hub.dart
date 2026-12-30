@@ -53,10 +53,11 @@ class _SyncHubScreenState extends State<SyncHubScreen> {
             SmbSection(
               children: [
                 EntryRow(
-              title: T('待匯入清單'),
-              amount: '${sync.pending.items.count}',
-              chevron: true,
-              onTap: () => _open(const PendingScreen())),
+                  title: T('待匯入清單'),
+                  amount: '${sync.pending.items.count}',
+                  chevron: true,
+                  onTap: () => _open(const PendingScreen()),
+                ),
                 row(T('匯入紀錄'), const ImportLogScreen()),
               ],
             ),
@@ -127,7 +128,7 @@ class _AddBankFormState extends State<AddBankForm> {
     },
     builder: (context) => [
       Field(T('銀行名稱'), _name),
-      Field(T('網路銀行登入網址'), _url),
+      Field(T('網路銀行登入網址'), _url, url: true),
       Text(T('請確認是銀行的官方網址。帳密只會填入這個網域的頁面。'), style: TextStyle(color: context.smb.muted, fontSize: 12.5)),
     ],
   );
@@ -421,8 +422,9 @@ class _BankPortalViewState extends State<_BankPortalView> with PortalHost {
       listenable: portal,
       builder: (context, _) {
         // The website is shown only for the human check, or when asked for.
-        final checking = portal.verifying;
-        final hidden = !_showPage && !checking;
+        final checking = portal.verifying && !portal.needsStart;
+        // With automatic sync off the user works on the website, so it is not covered.
+        final hidden = sync.automation.sync && !_showPage && !checking;
         return Scaffold(
           appBar: AppBar(
             title: Text(T('華南銀行')),
@@ -565,7 +567,7 @@ class _InvoiceViewState extends State<_InvoiceView> with PortalHost {
     return ListenableBuilder(
       listenable: portal,
       builder: (context, _) {
-        final hidden = !_showPage && !portal.needsHelp;
+        final hidden = sync.automation.sync && !_showPage && !portal.needsHelp;
         return Scaffold(
           appBar: AppBar(
             title: Text(T('電子發票')),

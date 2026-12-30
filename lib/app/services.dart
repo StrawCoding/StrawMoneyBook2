@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -25,6 +26,7 @@ import 'rate_sync.dart';
 import 'store.dart';
 import 'sync/auto_sync.dart';
 import 'sync/center.dart';
+import 'sync/web.dart';
 import 'theme.dart';
 
 /// Preferences kept outside the ledger (same keys as the SwiftUI app where they existed).
@@ -278,7 +280,8 @@ class Reminders {
     final daily = settings.flag('reminder.daily'), card = settings.flag('reminder.card');
     try {
       await _init();
-      await _plugin.cancelAll();
+      // Delivered notices stay: the sync result must not vanish on the next refresh.
+      await _plugin.cancelAllPendingNotifications();
       if (!daily && !card) return;
       var id = 0;
       final now = DateTime.now();
@@ -379,6 +382,13 @@ class Services {
 
   /// Once, after the store exists.
   void attach(BookStore store) {
+    // A share accepted before buying shows up as soon as the membership starts.
+    var member = membership.isMember;
+    membership.addListener(() {
+      if (member == membership.isMember) return;
+      member = membership.isMember;
+      if (member) cloud.sync(store);
+    });
     store.willReplace = cloud.disableAll;
     store.didReplace = (ledgers) {
       cloud.forget(ledgers);
@@ -386,7 +396,11 @@ class Services {
     };
     if (native.available) {
       native.onCall((call) async {
-        if (call.method == 'cloud.shareAccepted') await cloud.accepted(store);
+        if (call.method == 'cloud.shareAccepted') {
+          await membership.refresh();
+          await cloud.accepted(store);
+        }
+        if (call.method == 'cloud.shareFailed') store.report(T('加入共享帳本失敗：{0}', ['${call.arguments}']));
         if (call.method == 'store.changed') await membership.refresh();
         return null;
       });
@@ -396,7 +410,7 @@ class Services {
   /// A moment after the data last changed.
   Future<void> afterChange(BookStore store) async {
     await updateWidget(store.book, store.activeLedgerId, store.today);
-    await reminders.refresh(cardDues(store.book, store.activeLedgerId, store.today));
+    await reminders.refresh(cardDues(store.book, store.today));
     await cloud.sync(store);
     await backups.runDue(store, changed: true);
   }
@@ -405,12 +419,18 @@ class Services {
   Future<void> onActive(BookStore store) async {
     await membership.refresh();
     await updateWidget(store.book, store.activeLedgerId, store.today);
-    await reminders.refresh(cardDues(store.book, store.activeLedgerId, store.today));
+    await reminders.refresh(cardDues(store.book, store.today));
     final rateError = await syncRates(store, settings);
     if (rateError != null) AppLog.write('匯率同步：$rateError');
     await cloud.sync(store);
     await backups.runDue(store);
     await sync.consent.upload();
+    await startBackground(store);
+  }
+
+  /// Not behind the lock screen or the introduction.
+  Future<void> startBackground(BookStore store) async {
+    if (lock.locked || settings.flag('intro.pending')) return;
     await background.start(store, isMember: membership.isMember);
   }
 
@@ -420,17 +440,31 @@ class Services {
     cloud.disableAll();
     cloud.forget(const {});
     background.cancel();
-    try {
-      await sync.vault.deleteAll();
-      await backups.google.signOut();
-      await keychain.deleteAll();
-    } on CoreError catch (e) {
-      AppLog.write('清除密碼：${e.message}');
+    // Each on its own, so that one failure does not leave the rest behind.
+    Future<void> step(String what, Future<void> Function() body) async {
+      try {
+        await body();
+      } catch (e) {
+        AppLog.write('清除$what：$e');
+      }
     }
+
+    await step('帳密', sync.vault.deleteAll);
+    await step('Google 授權', () => backups.google.signOut().timeout(const Duration(seconds: 10)));
+    await step('鑰匙圈', keychain.deleteAll);
+    await step('網頁資料', PortalWeb.wipe);
+    await step('匯出暫存檔', () async {
+      final temporary = await getTemporaryDirectory();
+      for (final file in temporary.listSync().whereType<File>()) {
+        file.deleteSync();
+      }
+    });
     pending.clear();
     sync.state.removeWhere((_) => true);
     sync.consent.record = null;
     await settings.prefs.clear();
+    // Old settings, the old log and the widget's figures, which only the Swift side can reach.
+    if (native.available) await step('舊資料', () => native.call<void>('legacy.erase'));
     await reminders.refresh(const []);
     AppLog.clear();
     store.reset();
@@ -460,11 +494,13 @@ class Services {
     }
   }
 
-  List<CardDue> cardDues(LedgerBook book, String ledgerId, CivilDate today) => [
-    for (final a in book.accountsOf(ledgerId))
-      if (a.accountKind == AccountKind.credit && a.archived != true && a.deleted != true)
-        if (book.cardStatus(a.id, today) case final status?)
-          if (status.remainingMinor > 0 && status.dueDay != null)
-            (id: a.id, name: a.name, due: status.dueDay!, amount: MoneyFormat.text(status.remainingMinor)),
+  /// Every ledger: a refresh replaces all reminders, whichever ledger is open.
+  List<CardDue> cardDues(LedgerBook book, CivilDate today) => [
+    for (final ledger in book.ledgers)
+      for (final a in book.accountsOf(ledger.id))
+        if (a.accountKind == AccountKind.credit && a.archived != true && a.deleted != true)
+          if (book.cardStatus(a.id, today) case final status?)
+            if (status.remainingMinor > 0 && status.dueDay != null)
+              (id: a.id, name: a.name, due: status.dueDay!, amount: MoneyFormat.text(status.remainingMinor)),
   ];
 }

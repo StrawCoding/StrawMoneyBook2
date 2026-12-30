@@ -35,14 +35,14 @@ class SyncState {
 
   /// Once, before anything is written.
   Future<void> migrate(NativeBridge native) async {
-    if (!native.available || File(path).existsSync()) return;
+    if (!native.available || flag('legacy.migrated')) return;
     try {
       final old = await native.call<Map<Object?, Object?>>('legacy.defaults', legacyPrefixes);
       if (old == null) return;
       for (final e in old.entries) {
         _values.putIfAbsent(e.key as String, () => e.value);
       }
-      _save();
+      set('legacy.migrated', true);
     } on CoreError catch (e) {
       AppLog.write('舊同步設定讀取失敗：${e.message}');
     }

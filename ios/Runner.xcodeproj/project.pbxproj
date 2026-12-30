@@ -19,7 +19,6 @@
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		B26475BF830015C3D110F3E0 /* Native.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9FD43F03B6BD4759092B8BF /* Native.swift */; };
-		D0AA9822D43F25A94E7798C5 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BD465D6C2286CA7D58DD5D81 /* Foundation.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -86,7 +85,6 @@
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B0A19742A0EF12000B29DD6F /* SMBWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SMBWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B7551391B1EFDBCE68868B0E /* Widget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Widget.entitlements; sourceTree = "<group>"; };
-		BD465D6C2286CA7D58DD5D81 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		D9FD43F03B6BD4759092B8BF /* Native.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Native.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -95,7 +93,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D0AA9822D43F25A94E7798C5 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -132,7 +129,6 @@
 		8C5D86B45B5EA97F50AD9EBC /* iOS */ = {
 			isa = PBXGroup;
 			children = (
-				BD465D6C2286CA7D58DD5D81 /* Foundation.framework */,
 			);
 			name = iOS;
 			sourceTree = "<group>";

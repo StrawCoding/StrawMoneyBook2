@@ -52,7 +52,13 @@ class LoginVault {
   /// Learns what is already saved, including by the SwiftUI app.
   Future<void> discover(Iterable<String> sites) async {
     for (final site in sites) {
-      final found = await load(site) != null;
+      final bool found;
+      try {
+        found = (await keychain.load('login.$site')).isNotEmpty;
+      } catch (e) {
+        AppLog.write('讀取帳密失敗：$e');
+        continue;
+      }
       if (found != has(site)) state.set('bank.saved.$site', found ? true : null);
     }
   }
@@ -84,6 +90,12 @@ class LoginVault {
   }
 
   Future<void> deleteAll() async {
+    // Also the added banks this install no longer knows about.
+    try {
+      await keychain.deletePrefix('login.');
+    } catch (e) {
+      AppLog.write('刪除帳密失敗：$e');
+    }
     for (final site in ['hncb', 'einvoice', for (final c in TransitCard.values) c.name]) {
       await delete(site);
     }

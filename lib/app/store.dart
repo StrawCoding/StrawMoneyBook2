@@ -247,8 +247,17 @@ class BookStore extends ChangeNotifier {
   }
 
   /// Merged contents from another device; never limited, since sync is a member feature.
-  bool applySync(Map<String, String> items, String ledgerId) =>
-      mapEquals(items, book.syncItems(ledgerId)) || _mutate((b) => b.applySync(items, ledgerId), unlimited: true);
+  bool applySync(Map<String, String> items, String ledgerId) {
+    final mine = book.syncItems(ledgerId);
+    if (items.length == mine.length && items.entries.every((e) => LedgerSync.same(e.value, mine[e.key]))) return true;
+    // Saving when nothing changed would start the next sync, without end.
+    try {
+      if ((book.clone()..applySync(items, ledgerId)).encode() == book.encode()) return true;
+    } catch (_) {
+      // Reported by the real attempt below.
+    }
+    return _mutate((b) => b.applySync(items, ledgerId), unlimited: true);
+  }
 
   /// Imports may add the first data of a new install without hitting the free limits.
   T? attempt<T>(T Function(LedgerBook book) change, {bool unlimited = false}) {

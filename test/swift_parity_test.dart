@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:strawmoneybook2/app/store.dart';
 import 'package:strawmoneybook2/core/ledger_book.dart';
 
 String read(String name) => File('test/fixtures/swift/$name').readAsStringSync();
@@ -129,6 +130,37 @@ void main() {
     final b = book();
     final pending = PendingImports()..addRows(BankParse.huaNan(tables('tables'), today: today), 'bank', b);
     expect(b.auditExport('L', range, pending, today, id: 'ABCD1234').text, expected['audit']);
+  });
+
+  test('the same record written by Swift is not a change', () {
+    final mine = book();
+    final ledger = mine.ledgers.first.id;
+    mine.transactions.first.note = 'a/b';
+    final items = mine.syncItems(ledger);
+    // As the SwiftUI app writes it.
+    final swift = {for (final e in items.entries) e.key: e.value.replaceAll('/', r'\/')};
+    for (final e in swift.entries) {
+      expect(LedgerSync.same(e.value, items[e.key]), isTrue, reason: e.key);
+    }
+    expect(LedgerSync.same('{"a":1000}', '{"a":1000.0}'), isTrue);
+    expect(LedgerSync.same('{"a":1}', '{"a":2}'), isFalse);
+    // An edit on the other device still wins over text that only looks different here.
+    final key = 'tx:${mine.transactions.first.id}';
+    final theirs = {...swift, key: swift[key]!.replaceAll(r'a\/b', 'edited')};
+    final merged = LedgerSync.merge(base: swift, local: items, remote: theirs);
+    expect(merged[key], theirs[key]);
+    final directory = Directory.systemTemp.createTempSync('smb');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    File('${directory.path}/ledger.json').writeAsStringSync(mine.encode());
+    final store = BookStore(directory.path);
+    // What fell due was recorded on loading, so the cloud copy is taken from the loaded book.
+    final cloud = {
+      for (final e in store.book.syncItems(ledger).entries) e.key: e.value.replaceAll('/', r'\/'),
+    };
+    var saves = 0;
+    store.onSaved.add(() => saves++);
+    expect(store.applySync(cloud, ledger), isTrue);
+    expect(saves, 0);
   });
 
   test('SMB backup import', () {

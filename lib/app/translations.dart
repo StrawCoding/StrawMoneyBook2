@@ -1370,4 +1370,6 @@ Google Drive 回應 {0}|Google Drive responded {0}|Google Drive の応答 {0}
 撤回 {0} 筆匯入的紀錄？|Undo {0} imported entries?|取り込んだ {0} 件を取り消しますか？
 不同步|Don't sync|同期しない
 由上往下比對，第一條符合的生效。沒有符合時沿用智慧記帳的關鍵字規則。|Rules are checked from the top; the first match wins. With no match, the smart-entry keyword rules apply.|上から順に照合し、最初に一致したルールを使います。一致しない場合はスマート記帳のキーワードルールを使います。
+捨棄這筆明細？|Discard this line?|この明細を破棄しますか？
+之後同步不會再匯入它。|Later syncs will not import it.|今後の同期では取り込まれません。
 ''';

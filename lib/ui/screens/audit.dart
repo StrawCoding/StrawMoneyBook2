@@ -77,8 +77,10 @@ class _AuditScreenState extends State<AuditScreen> {
     try {
       final export = store.book.auditExport(store.activeLedgerId, range, context.services.pending.items, store.today);
       final list = [..._sessions(context).where((s) => s.id != export.session.id), export.session];
-      LedgerFile.writeAtomically('${store.directory}/$_sessionsFile',
-          jsonEncode([for (final s in list.skip(list.length > 10 ? list.length - 10 : 0)) s.toJson()]));
+      LedgerFile.writeAtomically(
+        '${store.directory}/$_sessionsFile',
+        jsonEncode([for (final s in list.skip(list.length > 10 ? list.length - 10 : 0)) s.toJson()]),
+      );
       await shareBytes(context, 'StrawMB-audit-${range.start}.txt', utf8.encode(export.text));
     } catch (e) {
       if (context.mounted) await alert(context, T('匯出失敗'), L(e is CoreError ? e.message : '$e'));

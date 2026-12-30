@@ -6,6 +6,8 @@ typedef SyncItems = Map<String, String>;
 /// JSON with sorted keys, so that the same record always gives the same text.
 String _canonical(Object? value) {
   Object? sorted(Object? v) {
+    // Swift writes a whole Double without the ".0"; both apps must give the same text.
+    if (v is double && v.isFinite && v == v.truncateToDouble() && v.abs() < 9e15) return v.toInt();
     if (v is Map) return {for (final k in v.keys.cast<String>().toList()..sort()) k: sorted(v[k])};
     if (v is List) return [for (final e in v) sorted(e)];
     return v;
@@ -54,6 +56,15 @@ T? _decode<T>(String text, T Function(Json) read) {
 }
 
 abstract final class LedgerSync {
+  /// Whether two items hold the same record. The SwiftUI app writes "/" as "\\/", so texts differ
+  /// although nothing changed.
+  static bool same(String? a, String? b) {
+    if (a == b) return true;
+    if (a == null || b == null) return false;
+    final x = _tryJson(a), y = _tryJson(b);
+    return x != null && y != null && _canonical(x) == _canonical(y);
+  }
+
   /// Three-way merge. A side that did not change since `base` yields to the other;
   /// when both changed, the remote edit wins, and an edit wins over a deletion.
   static SyncItems merge({required SyncItems base, required SyncItems local, required SyncItems remote}) {
@@ -61,11 +72,11 @@ abstract final class LedgerSync {
     for (final key in {...base.keys, ...local.keys, ...remote.keys}) {
       final old = base[key], mine = local[key], theirs = remote[key];
       String? value;
-      if (mine == old) {
+      if (same(mine, old)) {
         value = theirs;
-      } else if (theirs == old) {
+      } else if (same(theirs, old)) {
         value = mine;
-      } else if (mine == theirs) {
+      } else if (same(mine, theirs)) {
         value = theirs;
       } else if (mine != null && theirs != null && (key.startsWith('loan:') || key.startsWith('claim:'))) {
         value = _union(old, mine, theirs, 'payments') ?? theirs;
@@ -103,8 +114,8 @@ abstract final class LedgerSync {
         return;
       }
       final mine = result[key];
-      if (readable == stored || mine == null) return;
-      if (mine == readable) {
+      if (same(readable, stored) || mine == null) return;
+      if (same(mine, readable)) {
         result[key] = stored;
         return;
       }

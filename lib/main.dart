@@ -75,6 +75,14 @@ Future<void> main() async {
   final store = BookStore(directory, isMember: () => services.membership.isMember);
   services.attach(store);
   await services.sync.start();
+  // A new install keeps nothing of an earlier one's logins.
+  if (store.needsSetup && store.loadFailure == null) {
+    try {
+      await services.sync.vault.deleteAll();
+    } catch (e) {
+      AppLog.write('清除舊帳密：$e');
+    }
+  }
   runApp(SmbApp(services: services, store: store, links: AppLinks().uriLinkStream));
 }
 

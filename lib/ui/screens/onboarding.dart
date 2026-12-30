@@ -87,6 +87,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   String? _message;
 
   @override
+  void initState() {
+    super.initState();
+    // Set up front, so that the introduction also follows a restore.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.services.settings.set('intro.pending', true);
+    });
+  }
+
+  @override
   void dispose() {
     for (final c in [_ledger, _group, _account]) {
       c.dispose();
@@ -105,7 +114,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       currency: _currency,
     );
     if (!ok) {
-      context.services.settings.set('intro.pending', false);
       setState(() => _message = store.takeError());
     }
   }

@@ -44,6 +44,7 @@ class BackgroundSync extends ChangeNotifier {
   void cancel() {
     _run++;
     _running = false;
+    web?.close();
     _show(null);
   }
 

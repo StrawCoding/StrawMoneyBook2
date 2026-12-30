@@ -30,6 +30,13 @@ class Keychain {
     await _fallback.write(key: account, value: value);
   }
 
+  Future<void> deletePrefix(String prefix) async {
+    if (_ios) return native.call<void>('keychain.deletePrefix', prefix);
+    for (final account in (await _fallback.readAll()).keys.where((k) => k.startsWith(prefix)).toList()) {
+      await _fallback.delete(key: account);
+    }
+  }
+
   Future<void> deleteAll() async {
     if (_ios) return native.call<void>('keychain.deleteAll');
     await _fallback.deleteAll();

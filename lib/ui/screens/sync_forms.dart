@@ -110,7 +110,13 @@ class _LoginFormState extends State<LoginForm> {
         child: SmbList(
           children: [
             for (var i = 0; i < widget.fields.length; i++)
-              Field(widget.fields[i].$1, _values[i], obscure: widget.fields[i].$2, onChanged: (_) => setState(() {})),
+              Field(
+                widget.fields[i].$1,
+                _values[i],
+                raw: true,
+                obscure: widget.fields[i].$2,
+                onChanged: (_) => setState(() {}),
+              ),
             Text(T('只存在這支手機的鑰匙圈，不進備份與同步。'), style: TextStyle(color: context.smb.muted, fontSize: 12.5)),
             if (_error != null) Text(_error!, style: TextStyle(color: context.smb.danger)),
             WideButton(
@@ -188,6 +194,7 @@ class _CodeEntryState extends State<CodeEntry> {
         controller: _code,
         textAlign: TextAlign.center,
         autocorrect: false,
+        enableSuggestions: false,
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(hintText: T('驗證碼')),
       ),

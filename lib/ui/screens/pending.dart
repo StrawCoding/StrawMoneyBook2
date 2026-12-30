@@ -55,12 +55,26 @@ class _PendingScreenState extends State<PendingScreen> {
 
   String _ledgerOf(String accountId) => context.store.book.account(accountId)?.ledgerId ?? context.store.activeLedgerId;
 
+  Listenable? _inbox;
+
+  /// Lines that arrive while the list is open get their guesses too.
+  void _arrived() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) setState(_refresh);
+  });
+
+  @override
+  void dispose() {
+    _inbox?.removeListener(_arrived);
+    super.dispose();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_showInvoices != null) return;
     final sync = context.services.sync;
     _showInvoices = sync.pending.items.bank.isEmpty;
+    _inbox = sync.pending..addListener(_arrived);
     _invoiceAccount = sync.state.string('einvoice.account') ?? '';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -120,7 +134,10 @@ class _PendingScreenState extends State<PendingScreen> {
       ..addAll(ids);
   }
 
-  void _discard({Set<String> bank = const {}, Set<String> invoices = const {}}) {
+  Future<void> _discard({Set<String> bank = const {}, Set<String> invoices = const {}}) async {
+    // Discarded lines are left out of every later sync.
+    if (!await confirm(context, T('捨棄這筆明細？'), message: T('之後同步不會再匯入它。'), action: T('捨棄'))) return;
+    if (!mounted) return;
     context.services.sync.pending.change((d) => d.discard(bank, invoices));
     setState(_refresh);
   }

@@ -198,7 +198,11 @@ class SmbTheme {
         centerTitle: true,
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-          backgroundColor: primary, foregroundColor: onPrimary, shape: const StadiumBorder(), elevation: 2),
+        backgroundColor: primary,
+        foregroundColor: onPrimary,
+        shape: const StadiumBorder(),
+        elevation: 2,
+      ),
       cardTheme: CardThemeData(color: card, elevation: 0, margin: EdgeInsets.zero, shape: shape),
       dialogTheme: DialogThemeData(backgroundColor: card, shape: shape),
       bottomSheetTheme: BottomSheetThemeData(backgroundColor: bg),

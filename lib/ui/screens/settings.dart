@@ -32,8 +32,7 @@ class SettingsScreen extends StatelessWidget {
     Widget row(String title, String icon, Widget Function() page, {String detail = ''}) =>
         EntryRow(icon: icon, title: title, detail: detail, chevron: true, onTap: () => context.push(page()));
 
-    Future<void> refreshReminders() =>
-        services.reminders.refresh(services.cardDues(store.book, store.activeLedgerId, store.today));
+    Future<void> refreshReminders() => services.reminders.refresh(services.cardDues(store.book, store.today));
 
     Future<void> reminder(String key, bool on) async {
       settings.set(key, on);

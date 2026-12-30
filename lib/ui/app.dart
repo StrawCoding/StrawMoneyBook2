@@ -34,6 +34,10 @@ class _SmbAppState extends State<SmbApp> with WidgetsBindingObserver {
   Uri? _pendingLink;
   bool _showingMessage = false;
 
+  /// Hides the figures from the app switcher when the app lock is on. iOS takes its picture after
+  /// Flutter has stopped drawing, so this has to happen as soon as the app is no longer in front.
+  bool _hidden = false;
+
   Services get services => widget.services;
   BookStore get store => widget.store;
 
@@ -91,12 +95,16 @@ class _SmbAppState extends State<SmbApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final hide = state != AppLifecycleState.resumed && services.settings.flag('lock.enabled');
+    if (hide != _hidden) setState(() => _hidden = hide);
     if (state == AppLifecycleState.resumed) {
       _becameActive();
     } else if (state == AppLifecycleState.paused) {
+      // A half-done sign-in must not be picked up hours later.
+      services.background.cancel();
       if (store.loadFailure == null && !store.needsSetup) {
         unawaited(services.updateWidget(store.book, store.activeLedgerId, store.today));
-        unawaited(services.reminders.refresh(services.cardDues(store.book, store.activeLedgerId, store.today)));
+        unawaited(services.reminders.refresh(services.cardDues(store.book, store.today)));
       }
       services.lock.lockIfEnabled();
     }
@@ -106,7 +114,9 @@ class _SmbAppState extends State<SmbApp> with WidgetsBindingObserver {
   void didChangePlatformBrightness() => setState(() {});
 
   void _onUnlock() {
-    if (!services.lock.locked) _openLink();
+    if (services.lock.locked) return;
+    if (!store.needsSetup && store.loadFailure == null) unawaited(services.startBackground(store));
+    _openLink();
   }
 
   void _openLink() {
@@ -197,6 +207,8 @@ class _SmbAppState extends State<SmbApp> with WidgetsBindingObserver {
                         child: ExcludeSemantics(excluding: services.lock.locked, child: child!),
                       ),
                       if (services.lock.locked) const Positioned.fill(child: _LockScreen()),
+                      if (_hidden && !services.lock.locked)
+                        Positioned.fill(child: ColoredBox(color: theme.data.scaffoldBackgroundColor)),
                     ],
                   ),
                 ),

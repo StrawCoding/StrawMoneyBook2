@@ -229,18 +229,21 @@ class _PeriodSheetState extends State<_PeriodSheet> {
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(
-                child: WideButton(
-                  switch (_mode) {
-                    HomeFilterMode.year => T('今年'),
-                    HomeFilterMode.day => T('今天'),
-                    _ => T('本月'),
-                  },
-                  secondary: true,
-                  onPressed: () => Navigator.pop(context, (_mode, null as CivilDate?)),
+              // Nothing to jump to when everything is shown.
+              if (_mode != HomeFilterMode.all) ...[
+                Expanded(
+                  child: WideButton(
+                    switch (_mode) {
+                      HomeFilterMode.year => T('今年'),
+                      HomeFilterMode.day => T('今天'),
+                      _ => T('本月'),
+                    },
+                    secondary: true,
+                    onPressed: () => Navigator.pop(context, (_mode, null as CivilDate?)),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: WideButton(
                   T('完成'),

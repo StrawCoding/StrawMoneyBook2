@@ -21,6 +21,9 @@ class PortalWeb {
     void Function()? onFinished,
     Map<String, void Function(String message)> channels = const {},
   }) {
+    // Left over when the app was ended while a page was open.
+    if (_live == 0) wipe();
+    _live++;
     controller
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
@@ -32,6 +35,8 @@ class PortalWeb {
           },
           onPageStarted: (url) {
             loading = true;
+            // The page that would have answered is gone.
+            _abandon();
             this.url = Uri.tryParse(url);
           },
           onPageFinished: (url) {
@@ -43,6 +48,12 @@ class PortalWeb {
           onWebResourceError: (error) {
             if (error.isForMainFrame != true) return;
             loading = false;
+            _abandon();
+            if (error.errorType == WebResourceErrorType.webContentProcessTerminated) {
+              // Back to the first page. Nothing is sent again: the portals remember what they sent.
+              if (_home != null) load(_home!);
+              return;
+            }
             // -999: replaced by another navigation.
             if (error.errorCode != -999) onError?.call(error.description);
           },
@@ -61,16 +72,54 @@ class PortalWeb {
   bool loading = true;
   final _waiting = <String, Completer<Map<String, dynamic>>>{};
 
+  /// Portals that are open; the shared cookie store is only cleared when none is.
+  static var _live = 0;
+  static Future<void> _cleaning = Future.value();
+  String? _home;
+  var _closed = false, _forgotten = false;
+
   Future<void> load(String address) async {
+    if (_closed) return;
+    _home ??= address;
     loading = true;
+    await _cleaning;
+    if (_closed) return;
     url = Uri.parse(address);
     await controller.loadRequest(url!);
   }
 
-  /// Nothing of a session stays on the phone.
-  Future<void> forget() async {
+  /// Signs out of every website on this phone.
+  static Future<void> wipe() => _cleaning = _cleaning.then((_) async {
     try {
       await WebViewCookieManager().clearCookies();
+    } catch (e) {
+      AppLog.write('清除網頁資料失敗：$e');
+    }
+  });
+
+  /// Stops at once: whatever is still running gets nothing more from the page and sends nothing.
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    _abandon();
+    controller.loadRequest(Uri.parse('about:blank')).catchError((Object _) {});
+  }
+
+  void _abandon() {
+    for (final waiting in _waiting.values.toList()) {
+      if (!waiting.isCompleted) waiting.complete({});
+    }
+    _waiting.clear();
+  }
+
+  /// Nothing of a session stays on the phone.
+  Future<void> forget() async {
+    if (_forgotten) return;
+    _forgotten = true;
+    close();
+    if (--_live > 0) return;
+    await wipe();
+    try {
       await controller.clearLocalStorage();
       await controller.clearCache();
     } catch (e) {
@@ -78,8 +127,19 @@ class PortalWeb {
     }
   }
 
+  /// Runs a script for its effect.
+  Future<void> run(String script) async {
+    if (_closed) return;
+    try {
+      await controller.runJavaScript(script);
+    } catch (e) {
+      AppLog.write('網頁腳本失敗：$e');
+    }
+  }
+
   /// The value of a JavaScript expression; null when it failed. A trailing semicolon is allowed.
   Future<Object?> eval(String expression) async {
+    if (_closed) return null;
     var source = expression.trim();
     while (source.endsWith(';')) {
       source = source.substring(0, source.length - 1);
@@ -97,6 +157,7 @@ class PortalWeb {
 
   /// Runs [body] as an async function with [arguments] in scope; an empty map when it could not run.
   Future<Map<String, dynamic>> callAsync(String body, Map<String, Object?> arguments) async {
+    if (_closed) return {};
     final id = '${Random.secure().nextInt(1 << 32)}';
     final done = Completer<Map<String, dynamic>>();
     _waiting[id] = done;

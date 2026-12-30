@@ -209,7 +209,7 @@ class CloudSync extends ChangeNotifier {
 
     final save = {
       for (final e in merged.entries)
-        if (remote[e.key] != e.value) e.key: e.value,
+        if (!LedgerSync.same(remote[e.key], e.value)) e.key: e.value,
     };
     final delete = [
       for (final key in remote.keys)

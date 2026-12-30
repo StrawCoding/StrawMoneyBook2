@@ -91,10 +91,9 @@ class InvoicePortal extends ChangeNotifier {
   /// The page's own requests are watched; installed again after every load.
   Future<void> _hook() async {
     if (!_onSite) return;
-    for (final script in [invoiceHookScript, invoiceCaptureScript]) {
-      final name = script == invoiceHookScript ? '__smbHooked' : '__smbCaptured';
-      await web.eval('(window.$name ? false : (window.$name = true, eval(${jsonEncode(script)}), true))');
-    }
+    // Put in directly: a page may forbid eval. The flag is set only once the script has run.
+    await web.run('if (!window.__smbHooked) {\n$invoiceHookScript\n;window.__smbHooked = true; }');
+    await web.run('if (!window.__smbCaptured) {\n$invoiceCaptureScript\n;window.__smbCaptured = true; }');
   }
 
   void _received(String text) {
