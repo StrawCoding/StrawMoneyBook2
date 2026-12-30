@@ -89,12 +89,12 @@ struct AIAuditView: View {
             } header: {
                 Text(T("2. 匯入修正"))
             } footer: {
-                Text(T("可以直接點 AI 給的連結；點不動就複製連結或整段回覆，回到這裡貼上。套用前會先讓你確認。"))
+                Text(T("複製 AI 給的連結或整段回覆，回到這裡貼上；連結可以點的話直接點也行。套用前會先讓你確認。"))
             }
             if store.canUndoAudit {
                 Section {
                     Button(T("復原上次 AI 查帳"), role: .destructive) { confirmingUndo = true }
-                        .confirmationDialog(T("回到套用查帳前？之後新增或修改的資料會一併消失。"),
+                        .confirmationDialog(T("整本帳回到套用查帳前？之後所有帳本新增或修改的資料會消失，iCloud 帳本同步會關閉。"),
                                             isPresented: $confirmingUndo, titleVisibility: .visible) {
                             Button(T("復原"), role: .destructive) {
                                 if !store.undoAudit() { message = store.takeError() }
@@ -194,7 +194,7 @@ struct AuditReviewView: View {
 
     private func balanceChanges(_ plan: AuditPlan) -> [String] {
         var after = store.book
-        guard (try? after.applyAudit(plan, picked: picked)) != nil else { return [] }
+        guard (try? after.applyAudit(plan, picked: picked, today: store.today)) != nil else { return [] }
         return store.book.accounts(ledgerId: plan.session.ledgerId).compactMap { account in
             guard let old = store.book.balance(accountId: account.id), let new = after.balance(accountId: account.id),
                   old != new else { return nil }
@@ -228,6 +228,7 @@ struct AuditReviewView: View {
                 }
                 if let after = change.after { Text(describe(after)) }
                 if !change.reason.isEmpty { Text(change.reason).themeColor(\.muted) }
+                if change.group != nil { Text(T("與其他項目相關，會一起勾選")).themeColor(\.muted) }
                 if change.possibleDuplicate { Text(T("帳本裡有同日同金額的帳目")).themeColor(\.danger) }
                 if let problem = change.problem { Text(T("無法套用：\(L(problem))")).themeColor(\.danger) }
             }
@@ -235,7 +236,9 @@ struct AuditReviewView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             guard change.problem == nil else { return }
-            if picked.contains(change.id) { picked.remove(change.id) } else { picked.insert(change.id) }
+            // Related changes are ticked and unticked together.
+            let ids = change.group.map { group in plan?.changes.filter { $0.group == group }.map(\.id) ?? [] } ?? [change.id]
+            if picked.contains(change.id) { picked.subtract(ids) } else { picked.formUnion(ids) }
         }
     }
 

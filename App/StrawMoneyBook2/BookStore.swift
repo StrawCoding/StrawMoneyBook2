@@ -432,11 +432,24 @@ final class BookStore: ObservableObject {
 
     /// Writes the ticked AI audit changes, keeping the book from before for undo.
     func applyAudit(_ plan: AuditPlan, picked: Set<Int>) -> Bool {
-        let old = book
-        guard mutate({ try $0.applyAudit(plan, picked: picked) }) else { return false }
-        do { try LedgerFile.save(old, to: beforeAuditURL) } catch {
+        // No way back, no change.
+        // Kept aside until the change is in, so a failed try does not cost the earlier way back.
+        let kept = beforeAuditURL.appendingPathExtension("new")
+        defer { try? FileManager.default.removeItem(at: kept) }
+        do { try LedgerFile.save(book, to: kept) } catch {
+            lastError = T("儲存失敗：\(L(error.localizedDescription))")
+            return false
+        }
+        let today = self.today
+        guard mutate({ try $0.applyAudit(plan, picked: picked, today: today) }) else { return false }
+        do {
+            if FileManager.default.fileExists(atPath: beforeAuditURL.path) {
+                _ = try FileManager.default.replaceItemAt(beforeAuditURL, withItemAt: kept)
+            } else {
+                try FileManager.default.moveItem(at: kept, to: beforeAuditURL)
+            }
+        } catch {
             AppLog.shared.write("查帳前備份無法儲存：\(error.localizedDescription)")
-            try? FileManager.default.removeItem(at: beforeAuditURL)
         }
         if book.ledgers.contains(where: { $0.id == plan.session.ledgerId }) { activeLedgerId = plan.session.ledgerId }
         return true

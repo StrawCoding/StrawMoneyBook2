@@ -1280,9 +1280,7 @@ AI 查帳|AI audit|AI 帳簿チェック
 貼上 AI 回覆的連結|Paste the AI's link|AI の返信リンクを貼り付け
 剪貼簿沒有文字|The clipboard has no text|クリップボードにテキストがありません
 2. 匯入修正|2. Import the fixes|2. 修正を取り込む
-可以直接點 AI 給的連結；點不動就複製連結或整段回覆，回到這裡貼上。套用前會先讓你確認。|Tap the link the AI gives you. If it cannot be tapped, copy the link or the whole reply and paste it here. You confirm before anything is applied.|AI のリンクをタップしてください。タップできない場合はリンクか返信全体をコピーして、ここに貼り付けます。反映前に確認できます。
 復原上次 AI 查帳|Undo the last AI audit|前回の AI チェックを元に戻す
-回到套用查帳前？之後新增或修改的資料會一併消失。|Go back to before the audit was applied? Anything added or changed since is lost.|チェック反映前に戻しますか？その後の追加や変更も失われます。
 刪除和疑似重複的項目預設不勾，確認後再自己勾選。|Deletions and possible duplicates are not ticked. Tick them yourself after checking.|削除と重複の疑いがある項目はチェックされていません。確認してから選んでください。
 確認查帳修正|Review fixes|修正の確認
 套用（{0}）|Apply ({0})|反映（{0}）
@@ -1305,4 +1303,17 @@ AI 查帳|AI audit|AI 帳簿チェック
 帳本裡已經有這筆|The book already has this entry|この記録はすでにあります
 看不懂的收支類型|Unknown entry type|不明な収支の種類です
 金額需為正數|The amount must be positive|金額は正の数にしてください
+整本帳回到套用查帳前？之後所有帳本新增或修改的資料會消失，iCloud 帳本同步會關閉。|Put every book back to before the audit? Anything added or changed since is lost, and iCloud ledger sync is turned off.|すべての帳簿をチェック反映前に戻しますか？その後の追加や変更は失われ、iCloud の帳簿同期はオフになります。
+複製 AI 給的連結或整段回覆，回到這裡貼上；連結可以點的話直接點也行。套用前會先讓你確認。|Copy the AI's link or whole reply and paste it here; tapping the link also works if your app allows it. You confirm before anything is applied.|AI のリンクか返信全体をコピーして、ここに貼り付けます。タップできる場合はそのままでも開けます。反映前に確認できます。
+與其他項目相關，會一起勾選|Linked to other items; they are ticked together|他の項目と関連するため、まとめて選択されます
+請先關閉目前的畫面，再點一次連結，或到「功能 → AI 查帳」貼上。|Close the current screen and tap the link again, or paste it in Features → AI audit.|現在の画面を閉じてからリンクをもう一度タップするか、「機能 → AI 帳簿チェック」に貼り付けてください。
+文字編碼損壞|The text is garbled|文字化けしています
+需搭配的另一項無法套用|A linked change cannot be applied|関連する変更を反映できません
+銀行明細的日期、金額、帳戶不能改|A bank line's day, amount and account cannot be changed|銀行明細の日付・金額・口座は変更できません
+收支方向與銀行明細相反|The direction is opposite to the bank line|収支の向きが銀行明細と逆です
+儲值卡加值只能記成轉帳|A card top-up can only be a transfer|カードのチャージは振替としてのみ記録できます
+分類與收支方向不符|The category does not fit the direction|カテゴリが収支の向きと合いません
+這筆銀行明細無法補記|This bank line cannot be added|この銀行明細は追加できません
+跨幣別轉帳的金額請在帳本裡修改|Change a cross-currency amount in the book itself|通貨をまたぐ振替の金額は帳簿で変更してください
+相關的修改要一起套用|Linked changes must be applied together|関連する変更はまとめて反映してください
 """#

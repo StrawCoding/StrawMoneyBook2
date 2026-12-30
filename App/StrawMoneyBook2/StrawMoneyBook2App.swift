@@ -54,7 +54,12 @@ struct StrawMoneyBook2App: App {
             // Here rather than on the tabs: the link may arrive while the app is locked.
             .onOpenURL { url in
                 guard url.scheme == "strawmb2", url.host == "audit" else { return }
-                AuditInbox.shared.link = AuditInbox.Link(text: url.absoluteString)
+                // A second sheet cannot open over one that is already up.
+                if ErrorAlert.sheetIsUp {
+                    ErrorAlert.show(T("請先關閉目前的畫面，再點一次連結，或到「功能 → AI 查帳」貼上。"))
+                } else {
+                    AuditInbox.shared.link = AuditInbox.Link(text: url.absoluteString)
+                }
             }
             .alert(store.notice ?? "", isPresented: Binding(
                 get: { store.notice != nil },
@@ -141,6 +146,11 @@ struct StrawMoneyBook2App: App {
 /// Presented on whatever is on top: a SwiftUI alert on the root cannot appear over a sheet.
 @MainActor
 private enum ErrorAlert {
+    static var sheetIsUp: Bool {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        return windows.first(where: \.isKeyWindow)?.rootViewController?.presentedViewController != nil
+    }
+
     static func show(_ message: String) {
         // Leaves time for a confirmation dialog that is still closing.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {

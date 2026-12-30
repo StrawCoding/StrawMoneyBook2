@@ -222,6 +222,14 @@ extension LedgerBook {
     public func newBankRows(_ rows: [BankRow], accountId: String) -> [BankRow] {
         let ids = Set(transactions.map(\.id))
         var have: [String: Int] = [:]
+        // Transfers that stand for this account's line, and the lines of its own already dealt with.
+        var across: [String: Int] = [:], own: [String: Int] = [:]
+        let removed = (importLog ?? []).filter { $0.revoked && !ids.contains($0.id) }.map(\.entry)
+        for tx in transactions + removed {
+            guard tx.id.hasPrefix("bank-") && tx.id.hasSuffix("-\(accountId)") else { continue }
+            let signed = tx.kind == .transfer && tx.accountId == accountId ? -tx.amountMinor : tx.amountMinor
+            own["\(tx.dayKey)|\(signed)", default: 0] += 1
+        }
         for tx in transactions {
             let signed: MinorAmount
             if tx.kind == .transfer {
@@ -235,10 +243,16 @@ extension LedgerBook {
             // Entries already tied to a bank or card row are matched by id below, not by amount. A card
             // top-up does count for the account it took the money from.
             // Card top-ups are matched by `topUpPairs`, which allows the bank to post days later.
-            if !tx.id.hasPrefix("bank-") && !tx.id.hasPrefix("card-") {
+            // A bank entry that became a transfer also stands for the other account's line.
+            let otherSide = tx.kind == .transfer && tx.id.hasPrefix("bank-") && !tx.id.hasSuffix("-\(accountId)")
+            if otherSide {
+                across["\(tx.dayKey)|\(signed)", default: 0] += 1
+            } else if !tx.id.hasPrefix("bank-") && !tx.id.hasPrefix("card-") {
                 have["\(tx.dayKey)|\(signed)", default: 0] += 1
             }
         }
+        // Where the account has its own line for a transfer, the transfer does not take a second one.
+        for (key, count) in across { have[key, default: 0] += max(0, count - (own[key] ?? 0)) }
         let revoked = (importLog ?? []).filter(\.revoked).map(\.id)
         let doubled = cardDoubles(rows, accountId: accountId).doubled
             .union(topUpPairs(rows, accountId: accountId).keys)

@@ -58,6 +58,189 @@ final class AIAuditTests: XCTestCase {
         XCTAssertTrue(text.contains("|2026-12-07 卡 ＊＊＊＊|"))
     }
 
+    private func applyDefaults(_ book: inout LedgerBook, _ result: AuditPlan) throws {
+        try book.applyAudit(result, picked: Set(result.changes.filter(\.preselected).map(\.id)), today: today)
+    }
+
+    func testDeletionAndItsReplacementGoTogether() throws {
+        var (book, _) = try fixture()
+        let session = try export(book).session
+        let before = book
+        let result = try plan(book, """
+            {"op":"delete","ref":"t1"},
+            {"op":"add","kind":"expense","date":"2026-12-02","amount":100,"account":"a1","note":"新的"}
+            """, session: session)
+        XCTAssertEqual(result.changes[0].group, result.changes[1].group)
+        XCTAssertNotNil(result.changes[0].group)
+        try applyDefaults(&book, result)
+        XCTAssertEqual(book, before)
+        XCTAssertThrowsError(try book.applyAudit(result, picked: [1], today: today))
+        try book.applyAudit(result, picked: [0, 1], today: today)
+        XCTAssertEqual(book.balance(accountId: "A"), before.balance(accountId: "A"))
+    }
+
+    func testMergingTwoEntriesIntoATransferIsOneChoice() throws {
+        var (book, _) = try fixture()
+        _ = try book.addCategory(ledgerId: "L", name: "收入", kind: .income, id: "I")
+        _ = try book.addTransaction(ledgerId: "L", accountId: "B", categoryId: "I", kind: .income,
+                                    amountMajor: 100, dayKey: "2026-12-02", id: "in")
+        let session = try export(book).session
+        let ref = try XCTUnwrap(session.entries.first { $0.value.id == "in" }?.key)
+        let result = try plan(book, """
+            {"op":"edit","ref":"t1","kind":"transfer","to":"a2"},{"op":"delete","ref":"\(ref)"}
+            """, session: session)
+        XCTAssertEqual(result.changes.map(\.preselected), [false, false])
+        try book.applyAudit(result, picked: [0, 1], today: today)
+        XCTAssertEqual(book.balance(accountId: "B"), 10_000)
+    }
+
+    func testBankLineKeepsTheBanksFacts() throws {
+        let (book, _) = try fixture()
+        let session = try export(book).session
+        for wrong in [#""amount":5"#, #""date":"2026-01-01""#, #""account":"a2""#, #""kind":"income""#,
+                      #""kind":"transfer","account":"a2","to":"a1""#] {
+            let result = try plan(book, "{\"op\":\"add\",\"bank\":\"b1\",\(wrong)}", session: session)
+            XCTAssertNotNil(result.changes[0].problem, wrong)
+        }
+        var copy = book
+        let result = try plan(book, #"{"op":"add","bank":"b1","kind":"transfer","to":"a2"}"#, session: session)
+        try applyDefaults(&copy, result)
+        XCTAssertEqual(copy.balance(accountId: "B"), 25_000)
+        XCTAssertEqual(copy.importLog?.count, 1)
+    }
+
+    func testWaitingTopUpBecomesATransferNotIncome() throws {
+        var (book, _) = try fixture()
+        var waiting = PendingImports()
+        var row = BankRow(id: "card-easycard-1", dayKey: "2026-12-08", amountMinor: 50_000, summary: "加值")
+        row.transferFrom = "A"
+        waiting.add([row], accountId: "B", book: book)
+        let session = try book.auditExport(ledgerId: "L", range: range, pending: waiting, today: today, id: "ID1").session
+        let result = try plan(book, #"{"op":"add","bank":"b1"}"#, session: session)
+        let total = book.balance(accountId: "A")! + book.balance(accountId: "B")!
+        try applyDefaults(&book, result)
+        XCTAssertEqual(book.balance(accountId: "B"), 50_000)
+        XCTAssertEqual(book.balance(accountId: "A")! + book.balance(accountId: "B")!, total)
+        XCTAssertEqual(book.importLog?.count, 1)
+    }
+
+    func testOwnTransferSeenByBothBanksIsBookedOnce() throws {
+        let (book, _) = try fixture()
+        var waiting = PendingImports()
+        waiting.add([BankRow(id: "bank-out", dayKey: "2026-12-09", amountMinor: -50_000, summary: "轉出")],
+                    accountId: "A", book: book)
+        waiting.add([BankRow(id: "bank-in", dayKey: "2026-12-09", amountMinor: 50_000, summary: "轉入")],
+                    accountId: "B", book: book)
+        let session = try book.auditExport(ledgerId: "L", range: range, pending: waiting, today: today, id: "ID1").session
+        let out = try XCTUnwrap(session.bank.first { $0.value.accountId == "A" }?.key)
+        let into = try XCTUnwrap(session.bank.first { $0.value.accountId == "B" }?.key)
+        let asTransfer = "{\"op\":\"add\",\"bank\":\"\(out)\",\"kind\":\"transfer\",\"to\":\"a2\"}"
+        for second in ["{\"op\":\"add\",\"bank\":\"\(into)\",\"kind\":\"transfer\",\"account\":\"a1\"}",
+                       "{\"op\":\"add\",\"bank\":\"\(into)\"}"] {
+            for changes in ["\(asTransfer),\(second)", "\(second),\(asTransfer)"] {
+                var copy = book
+                try applyDefaults(&copy, try plan(book, changes, session: session))
+                XCTAssertTrue([0, 50_000].contains(copy.balance(accountId: "B")!), changes)
+            }
+        }
+        var copy = book
+        try applyDefaults(&copy, try plan(book, asTransfer, session: session))
+        XCTAssertEqual(copy.balance(accountId: "B"), 50_000)
+        XCTAssertTrue(copy.newBankRows([session.bank[into]!.row], accountId: "B").isEmpty)
+    }
+
+    func testTransferWarnsAboutTheOtherSideADayLater() throws {
+        var (book, _) = try fixture()
+        _ = try book.addCategory(ledgerId: "L", name: "收入", kind: .income, id: "I")
+        _ = try book.addTransaction(ledgerId: "L", accountId: "B", categoryId: "I", kind: .income,
+                                    amountMajor: 100, dayKey: "2026-12-03", id: "in")
+        let session = try export(book).session
+        let result = try plan(book, #"{"op":"edit","ref":"t1","kind":"transfer","to":"a2"}"#, session: session)
+        XCTAssertTrue(result.changes[0].possibleDuplicate)
+    }
+
+    func testDamagedLinkAndDeepNestingGiveNothing() throws {
+        let draft = #"{"audit":"ID1","changes":[{"op":"delete","ref":"t1"}]}"#
+        XCTAssertNil(LedgerBook.auditReply("草稿 \(draft)\nstrawmb2://audit?data=%7B%22au"))
+        let deep = String(repeating: #"{"a":"#, count: 480) + "1" + String(repeating: "}", count: 480)
+        let start = Date()
+        XCTAssertNil(LedgerBook.auditReply(String(repeating: deep, count: 90)))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 10)
+    }
+
+    func testOneDeletionDoesNotExcuseASecondAddition() throws {
+        var (book, _) = try fixture()
+        let session = try export(book).session
+        let add = #"{"op":"add","kind":"expense","date":"2026-12-02","amount":100,"account":"a1"}"#
+        let result = try plan(book, "{\"op\":\"delete\",\"ref\":\"t1\"},\(add),\(add)", session: session)
+        XCTAssertEqual(result.changes.map(\.preselected), [false, false, false])
+        let before = book
+        try applyDefaults(&book, result)
+        XCTAssertEqual(book, before)
+    }
+
+    func testTransferReplacingBothSidesIsOneChoice() throws {
+        var (book, _) = try fixture()
+        _ = try book.addCategory(ledgerId: "L", name: "收入", kind: .income, id: "I")
+        _ = try book.addTransaction(ledgerId: "L", accountId: "B", categoryId: "I", kind: .income,
+                                    amountMajor: 100, dayKey: "2026-12-02", id: "in")
+        let session = try export(book).session
+        let ref = try XCTUnwrap(session.entries.first { $0.value.id == "in" }?.key)
+        let result = try plan(book, """
+            {"op":"delete","ref":"t1"},{"op":"delete","ref":"\(ref)"},
+            {"op":"add","kind":"transfer","date":"2026-12-02","amount":100,"account":"a1","to":"a2"}
+            """, session: session)
+        XCTAssertEqual(Set(result.changes.map(\.group)).count, 1)
+        XCTAssertNotNil(result.changes[0].group)
+        try book.applyAudit(result, picked: [0, 1, 2], today: today)
+        XCTAssertEqual(book.balance(accountId: "B"), 10_000)
+    }
+
+    func testTransferDoesNotSwallowAnotherPaymentIn() throws {
+        var (book, _) = try fixture()
+        _ = try book.saveTransaction(id: "bank-1-A", ledgerId: "L", kind: .transfer, accountId: "A",
+                                     peerAccountId: "B", amountMajor: 500, dayKey: "2026-12-09")
+        let mine = BankRow(id: "bank-2", dayKey: "2026-12-09", amountMinor: 50_000, summary: "轉入")
+        let other = BankRow(id: "bank-3", dayKey: "2026-12-09", amountMinor: 50_000, summary: "別人轉入")
+        XCTAssertTrue(book.newBankRows([mine], accountId: "B").isEmpty)
+        _ = try book.addCategory(ledgerId: "L", name: "收入", kind: .income, id: "I")
+        _ = try book.saveTransaction(id: "bank-2-B", ledgerId: "L", kind: .income, accountId: "B", categoryId: "I",
+                                     amountMajor: 500, dayKey: "2026-12-09")
+        XCTAssertEqual(book.newBankRows([mine, other], accountId: "B").map(\.id), ["bank-3"])
+        try book.deleteTransaction(id: "bank-2-B")
+        XCTAssertEqual(book.newBankRows([mine, other], accountId: "B").map(\.id), ["bank-3"])
+    }
+
+    func testAddonLineSurvivesANewNote() throws {
+        var (book, _) = try fixture()
+        _ = try book.saveTransaction(id: "x1", ledgerId: "L", kind: .expense, accountId: "A", categoryId: "C",
+                                     amountMajor: 130, dayKey: "2026-12-02",
+                                     extras: TransactionExtras(note: "外送\n【附加項目】運費+30"))
+        let session = try export(book).session
+        let result = try plan(book, #"{"op":"edit","ref":"t1","note":"晚餐外送 【附加項目】運費+30"}"#, session: session)
+        XCTAssertEqual(result.changes[0].after?.note, "晚餐外送\n【附加項目】運費+30")
+    }
+
+    func testAwkwardLinksAndMasks() throws {
+        let json = #"{"audit":"ID1","changes":[{"op":"delete","ref":"t2","reason":"a b"}]}"#
+        let strict = try XCTUnwrap(json.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
+        let plus = strict.replacingOccurrences(of: "%20", with: "+")
+        let twice = try XCTUnwrap(strict.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
+        let draft = json.replacingOccurrences(of: "t2", with: "t1")
+        for input in ["strawmb2://audit?data=\(plus)", "strawmb2://audit?data=\(twice)",
+                      "草稿 \(draft)\nstrawmb2://audit?data=\(strict)", json.replacingOccurrences(of: "\"", with: "“")] {
+            let reply = try XCTUnwrap(LedgerBook.auditReply(input), input)
+            XCTAssertEqual(((reply["changes"] as? [[String: Any]])?.first)?["ref"] as? String, "t2", input)
+        }
+        let (book, _) = try fixture()
+        XCTAssertNil(LedgerBook.auditReply(try export(book).text))
+        XCTAssertNil(LedgerBook.auditReply(String(repeating: "{\"", count: 50_000)))
+        for secret in ["0912-345-678", "3782 822463 10005", "0001234-0123456", "013-1234-5678901", "１２３４５６７８９", "a.b@c.com"] {
+            XCTAssertEqual(LedgerBook.auditText("給 \(secret)"), "給 ＊＊＊＊", secret)
+        }
+        XCTAssertEqual(LedgerBook.auditText("2026-12-07 買 3 個 1200 元"), "2026-12-07 買 3 個 1200 元")
+    }
+
     func testReplyIsReadFromLinkCodeBlockAndChat() throws {
         let json = #"{"audit":"ID1","changes":[{"op":"delete","ref":"t2","reason":"重複 50% {x}"}]}"#
         let encoded = try XCTUnwrap(json.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
@@ -82,9 +265,9 @@ final class AIAuditTests: XCTestCase {
         XCTAssertEqual(result.changes.map(\.problem), [nil, nil, nil, nil])
         XCTAssertEqual(result.changes.map(\.preselected), [true, false, true, true])
         let original = book
-        try book.applyAudit(result, picked: [])
+        try book.applyAudit(result, picked: [], today: today)
         XCTAssertEqual(book, original)
-        try book.applyAudit(result, picked: [0, 1, 2, 3])
+        try book.applyAudit(result, picked: [0, 1, 2, 3], today: today)
         XCTAssertEqual(book.balance(accountId: "A"), 100_000 - 900 - 12_000 - 25_000 - 5_000)
         XCTAssertEqual(book.balance(accountId: "B"), 5_000)
         XCTAssertEqual(book.transactions.first { $0.id == "x1" }?.note, "午餐|便當")

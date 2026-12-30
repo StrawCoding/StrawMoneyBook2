@@ -30,12 +30,16 @@ public struct AuditChange: Identifiable, Equatable {
     public let after: Transaction?
     public let reason: String
     /// Why it cannot be applied; nil when it can.
-    public let problem: String?
+    public internal(set) var problem: String?
     /// An entry of the same day, amount and account is already there.
-    public let possibleDuplicate: Bool
+    public internal(set) var possibleDuplicate: Bool
+    /// Changes that only make sense together (e.g. a deletion and what replaces it) share a number.
+    public internal(set) var group: Int? = nil
+    /// The change as the answer gave it, run again when applied.
+    var request = Data()
 
-    /// Deletions and look-alikes wait for the user to tick them.
-    public var preselected: Bool { problem == nil && kind != .delete && !possibleDuplicate }
+    /// Deletions, what depends on them and look-alikes wait for the user to tick them.
+    public var preselected: Bool { problem == nil && kind != .delete && group == nil && !possibleDuplicate }
 }
 
 public struct AuditPlan: Equatable {
@@ -64,7 +68,8 @@ extension LedgerBook {
             let code = "c\(categoryCode.count + 1)"
             categoryCode[category.id] = code
             session.categories[code] = category.id
-            categoryRows.append(Self.auditRow([code, category.kind == .income ? "income" : "expense", Self.auditText(category.name)]))
+            categoryRows.append(Self.auditRow([code, category.kind == .income ? "income" : "expense", Self.auditText(category.name),
+                                               category.archived == true ? "已封存" : ""]))
         }
 
         var entryRows: [String] = []
@@ -89,7 +94,8 @@ extension LedgerBook {
         for record in records {
             let entry = record.entry
             let state = record.revoked ? "使用者已撤回或刪除"
-                : record.pairedWith != nil ? "由儲值卡加值轉帳代表" : codeOfEntry[entry.id] ?? "本月已無對應帳目"
+                : record.pairedWith != nil ? "由儲值卡加值轉帳代表" : codeOfEntry[entry.id]
+                ?? transactions.first { $0.id == entry.id }.map { "已改到 \($0.dayKey)" } ?? "帳本已無對應帳目"
             let amount = entry.kind == .transfer ? -entry.amountMinor : entry.amountMinor
             recordRows.append(Self.auditRow([entry.dayKey, Self.auditAmount(amount, signed: true),
                                              accountCode[entry.accountId] ?? "", Self.auditText(entry.note), state]))
@@ -101,7 +107,8 @@ extension LedgerBook {
             let code = "b\(session.bank.count + 1)"
             session.bank[code] = line
             waitingRows.append(Self.auditRow([code, line.row.dayKey, Self.auditAmount(line.row.amountMinor, signed: true),
-                                              accountCode[line.accountId] ?? "", Self.auditText(line.row.summary)]))
+                                              accountCode[line.accountId] ?? "", Self.auditText(line.row.summary),
+                                              line.row.isTopUp ? "加值，來源帳戶 " + (line.row.transferFrom.flatMap { accountCode[$0] } ?? "不明") : ""]))
         }
 
         func table(_ header: String, _ rows: [String]) -> String {
@@ -122,23 +129,24 @@ extension LedgerBook {
 
         先用繁體中文列出你發現的問題，最後附上一個匯入連結，放在程式碼區塊裡，格式：
 
-        strawmb2://audit?data=<下面這個 JSON，經 URL 編碼>
+        strawmb2://audit?data=<下面這種 JSON，經 URL 編碼>
 
-        ```json
-        {"audit":"\(id)","changes":[
-          {"op":"edit","ref":"t1","amount":120,"date":"\(session.start)","account":"a1","category":"c1","note":"午餐","reason":"金額打錯"},
-          {"op":"delete","ref":"t2","reason":"與 t1 重複"},
-          {"op":"add","bank":"b1","kind":"expense","category":"c1","reason":"銀行有扣款但沒記到"},
-          {"op":"add","kind":"transfer","date":"\(session.start)","amount":500,"account":"a1","to":"a2","note":"提款","reason":"漏記"}
+        JSON 格式（t?、a?、c?、b? 要換成本檔實際的代碼，<查帳編號> 換成上面的查帳編號）：
+        {"audit":"<查帳編號>","changes":[
+          {"op":"edit","ref":"t?","amount":120,"category":"c?","reason":"金額打錯"},
+          {"op":"delete","ref":"t?","reason":"重複"},
+          {"op":"add","bank":"b?","category":"c?","reason":"銀行有扣款但沒記到"},
+          {"op":"add","kind":"transfer","date":"YYYY-MM-DD","amount":500,"account":"a?","to":"a?","note":"提款","reason":"漏記"}
         ]}
-        ```
 
         規則：
-        - audit 一定要是 \(id)。代碼（t、a、c、b）只能用本檔出現過的。
+        - 代碼只能用本檔出現過的。
         - edit 只寫要改的欄位（kind、date、amount、account、to、category、note）。amount 一律是正數。
-        - kind 是 expense、income 或 transfer；transfer 要有 account 和 to，不用 category。
-        - 補記「待匯入銀行明細」時用 bank 代碼，日期、金額、帳戶會自動帶入。
-        - 如果你無法做 URL 編碼，直接給上面那種 JSON 程式碼區塊也可以。
+        - kind 是 expense、income 或 transfer；transfer 要有 account（轉出）和 to（轉入），不用 category。
+        - 補記「待匯入銀行明細」一定要用 bank 代碼，不要寫 date、amount。提款或轉帳才加 kind:"transfer" 和對方帳戶（支出寫 to，存入寫 account）。
+        - 自己帳戶之間的同一筆互轉，銀行明細兩邊各有一列時，只補記其中一列。
+        - 備註裡的 ＊＊＊＊ 是遮掉的號碼，不要改這種備註。
+        - 無法確定 URL 編碼是否正確時，改給 JSON 程式碼區塊（不要兩種都給）。
         - 沒有要修改的地方就回覆沒有問題，不要給連結。
 
         ## 帳戶
@@ -147,7 +155,7 @@ extension LedgerBook {
 
         ## 分類
 
-        \(table("代碼|收支|名稱", categoryRows))
+        \(table("代碼|收支|名稱|狀態", categoryRows))
 
         ## 帳目
 
@@ -159,7 +167,7 @@ extension LedgerBook {
 
         ## 待匯入銀行明細（還沒記到帳本）
 
-        \(table("代碼|日期|金額|帳戶|摘要", waitingRows))
+        \(table("代碼|日期|金額|帳戶|摘要|標示", waitingRows))
 
         """
         return AuditExport(session: session, text: text)
@@ -169,26 +177,56 @@ extension LedgerBook {
 
     /// The JSON inside a link, a code block or a whole chat reply.
     public static func auditReply(_ input: String) -> [String: Any]? {
-        for text in [input, percentDecoded(input)] {
-            let chars = Array(text.unicodeScalars)
-            var found: [String: Any]?
-            var index = 0
-            while index < chars.count {
-                if chars[index] == "{", let end = closingBrace(chars, from: index) {
+        guard input.utf8.count <= 300_000 else { return nil }
+        // A link wins over any draft JSON written before it.
+        let marker = "strawmb2://audit?data="
+        if let at = input.range(of: marker, options: [.backwards, .caseInsensitive]) {
+            let rest = input[at.upperBound...]
+            let token = String(rest.prefix { !$0.isWhitespace && $0 != "`" })
+            var encoded = [token]
+            // Form encoding writes spaces as "+".
+            if token.contains("+") && !token.contains("%20") { encoded.insert(token.replacingOccurrences(of: "+", with: " "), at: 0) }
+            for value in encoded {
+                let once = percentDecoded(value)
+                if let found = lastReply(in: once) ?? lastReply(in: percentDecoded(once)) { return found }
+            }
+            // Not encoded at all: the JSON runs on past the first space.
+            if let found = lastReply(in: String(rest)) { return found }
+            // A damaged link must not fall back to an earlier draft. "<" is the format being quoted.
+            if !token.hasPrefix("<") { return nil }
+        }
+        if let found = lastReply(in: input) ?? lastReply(in: percentDecoded(input)) { return found }
+        // Some chat apps curl the quotes.
+        let straight = input.replacingOccurrences(of: "“", with: "\"").replacingOccurrences(of: "”", with: "\"")
+        return straight == input ? nil : lastReply(in: straight)
+    }
+
+    private static func lastReply(in text: String) -> [String: Any]? {
+        let chars = Array(text.unicodeScalars)
+        var found: [String: Any]?
+        var index = 0, attempts = 0
+        while index < chars.count && attempts < 100 {
+            var next = index + 1
+            while next < chars.count && CharacterSet.whitespacesAndNewlines.contains(chars[next]) { next += 1 }
+            // Only an object opening on a key is worth reading to its end.
+            if chars[index] == "{", next < chars.count, chars[next] == "\"" {
+                attempts += 1
+                if let end = closingBrace(chars, from: index) {
                     var body = String.UnicodeScalarView()
                     body.append(contentsOf: chars[index...end])
-                    if let object = (try? JSONSerialization.jsonObject(with: Data(String(body).utf8))) as? [String: Any],
-                       object["audit"] is String, object["changes"] is [Any] {
-                        // The last one: an AI may quote the example before answering.
-                        found = object
+                    if let object = (try? JSONSerialization.jsonObject(with: Data(String(body).utf8))) as? [String: Any] {
+                        // The last one: an AI may quote the format before answering.
+                        if let number = object["audit"] as? String, !number.contains("<"), object["changes"] is [Any] {
+                            found = object
+                        }
+                        // What is inside an object already read is not looked at again.
                         index = end
                     }
                 }
-                index += 1
             }
-            if let found { return found }
+            index += 1
         }
-        return nil
+        return found
     }
 
     private static func closingBrace(_ chars: [Unicode.Scalar], from start: Int) -> Int? {
@@ -234,17 +272,22 @@ extension LedgerBook {
         var changes: [AuditChange] = []
         var touched: Set<String> = []
         var added: [String: Int] = [:]
-        for (number, item) in list.enumerated() {
-            let row = item as? [String: Any] ?? [:]
-            let reason = row["reason"] as? String ?? ""
+        // Deletions first: an addition may replace what one of them takes away.
+        func isRemoval(_ item: Any) -> Bool { (item as? [String: Any])?["op"] as? String == "delete" }
+        let ordered = list.enumerated().filter { isRemoval($0.element) } + list.enumerated().filter { !isRemoval($0.element) }
+        for (number, item) in ordered {
+            var row = item as? [String: Any] ?? [:]
             var kind = AuditChange.Kind(rawValue: row["op"] as? String ?? "") ?? .edit
             var before: Transaction?, after: Transaction?
-            var problem: String?, duplicate = false
+            var problem: String?
             do {
                 guard let op = AuditChange.Kind(rawValue: row["op"] as? String ?? "") else {
                     throw StrawCoreError("看不懂的修改方式")
                 }
                 kind = op
+                if row.values.contains(where: { ($0 as? String)?.contains("\u{FFFD}") == true }) {
+                    throw StrawCoreError("文字編碼損壞")
+                }
                 if op != .add {
                     guard let ref = row["ref"] as? String, let old = session.entries[ref] else {
                         throw StrawCoreError("查帳檔裡沒有這個代碼")
@@ -254,59 +297,189 @@ extension LedgerBook {
                     guard transactions.first(where: { $0.id == old.id }) == old else {
                         throw StrawCoreError("匯出後這筆帳目已經變動")
                     }
-                    if working.isInClosedStatement(transactionId: old.id, today: today) {
-                        throw StrawCoreError("已結帳的信用卡交易不可修改或刪除")
-                    }
+                } else if row["bank"] == nil {
+                    // The same content always gets the same id, so a second import adds nothing.
+                    let content = ["kind", "date", "amount", "account", "to", "category", "note"]
+                        .map { row[$0].map { "\($0)" } ?? "" }.joined(separator: "|")
+                    let occurrence = added[content, default: 0]
+                    added[content] = occurrence + 1
+                    row["id"] = "audit-\(session.id)-" + BankRow.hash("\(content)|\(occurrence)")
                 }
-                switch op {
-                case .delete:
-                    try working.deleteTransaction(id: before!.id)
-                case .edit:
-                    let old = before!
-                    if old.refundSourceId != nil { throw StrawCoreError("退款紀錄不能修改") }
-                    after = try working.auditSave(row, session: session, old: old, id: old.id, bank: nil)
-                    if after == old { throw StrawCoreError("內容沒有不同") }
-                case .add:
-                    var line: PendingImports.BankLine?
-                    if let code = row["bank"] as? String {
-                        guard let found = session.bank[code] else { throw StrawCoreError("查帳檔裡沒有這個代碼") }
-                        line = found
-                    }
-                    // The same line or content always gets the same id, so a second import adds nothing.
-                    let id: String
-                    if let line {
-                        id = "\(line.row.id)-\(line.accountId)"
-                        if working.newBankRows([line.row], accountId: line.accountId).isEmpty {
-                            throw StrawCoreError("帳本裡已經有這筆")
-                        }
-                    } else {
-                        let content = ["kind", "date", "amount", "account", "to", "category", "note"]
-                            .map { row[$0].map { "\($0)" } ?? "" }.joined(separator: "|")
-                        let occurrence = added[content, default: 0]
-                        added[content] = occurrence + 1
-                        id = "audit-\(session.id)-" + BankRow.hash("\(content)|\(occurrence)")
-                    }
-                    if working.transactions.contains(where: { $0.id == id }) { throw StrawCoreError("帳本裡已經有這筆") }
-                    let existing = working.transactions
-                    let entry = try working.auditSave(row, session: session, old: nil, id: id, bank: line)
-                    after = entry
-                    duplicate = existing.contains {
-                        $0.ledgerId == entry.ledgerId && $0.dayKey == entry.dayKey && $0.accountId == entry.accountId
-                            && abs($0.amountMinor) == abs(entry.amountMinor)
-                    }
-                }
+                after = try working.auditPerform(op, row, session: session, before: before, today: today)
             } catch {
                 problem = (error as? LocalizedError)?.errorDescription ?? "\(error)"
-                after = nil
             }
-            changes.append(AuditChange(id: number, kind: kind, before: before, after: after, reason: reason,
-                                       problem: problem, possibleDuplicate: duplicate))
+            var change = AuditChange(id: number, kind: kind, before: before, after: after,
+                                     reason: row["reason"] as? String ?? "", problem: problem, possibleDuplicate: false)
+            change.request = (try? JSONSerialization.data(withJSONObject: row)) ?? Data()
+            changes.append(change)
         }
+        changes.sort { $0.id < $1.id }
+        auditLink(&changes, session: session)
         return AuditPlan(session: session, changes: changes)
     }
 
-    private mutating func auditSave(_ row: [String: Any], session: AuditSession, old: Transaction?, id: String,
-                                    bank: PendingImports.BankLine?) throws -> Transaction {
+    /// Marks look-alikes, and ties each new or edited entry to the deletion it stands in for.
+    private func auditLink(_ changes: inout [AuditChange], session: AuditSession) {
+        func accounts(_ tx: Transaction) -> Set<String> { Set([tx.accountId, tx.peerAccountId].compactMap { $0 }) }
+        func alike(_ a: Transaction, _ b: Transaction, days: Int) -> Bool {
+            guard abs(a.amountMinor) == abs(b.amountMinor), !accounts(a).isDisjoint(with: accounts(b)),
+                  let x = CivilDate(dayKey: a.dayKey)?.dayNumber, let y = CivilDate(dayKey: b.dayKey)?.dayNumber
+            else { return false }
+            return abs(x - y) <= days
+        }
+        // The deleted entry may be named even when the deletion itself cannot be done.
+        let removals = changes.indices.filter { changes[$0].kind == .delete && changes[$0].before != nil }
+        var parent = Array(changes.indices)
+        func root(_ i: Int) -> Int { parent[i] == i ? i : root(parent[i]) }
+        var linked: Set<Int> = []
+        func moved(_ i: Int) -> Transaction? {
+            guard let new = changes[i].after else { return nil }
+            if let old = changes[i].before, old.amountMinor == new.amountMinor, old.dayKey == new.dayKey,
+               accounts(old) == accounts(new), old.kind == new.kind { return nil }
+            return new
+        }
+        // Each deletion goes with the one change nearest to it in time. A transfer may stand in for two,
+        // one on each of its accounts.
+        var covers: [Int: Set<String>] = [:]
+        for d in removals {
+            let old = changes[d].before!
+            func gap(_ i: Int) -> Int {
+                abs((CivilDate(dayKey: changes[i].after!.dayKey)?.dayNumber ?? 0) - (CivilDate(dayKey: old.dayKey)?.dayNumber ?? 0))
+            }
+            let near = changes.indices.filter { i in
+                guard let new = moved(i), alike(new, old, days: 3) else { return false }
+                guard let taken = covers[i] else { return true }
+                return new.kind == .transfer && taken.count < 2 && !taken.contains(old.accountId)
+            }
+            if let i = near.min(by: { gap($0) < gap($1) }) {
+                parent[root(d)] = root(i)
+                linked.formUnion([i, d])
+                covers[i, default: []].insert(old.accountId)
+            }
+        }
+        for i in changes.indices {
+            guard let new = moved(i) else { continue }
+            let old = changes[i].before
+            // Only what is deleted along with this change is out of the way.
+            let gone = Set(removals.filter { linked.contains(i) && root($0) == root(i) }.map { changes[$0].before!.id })
+            // The other side of a transfer may post a few days later.
+            let inBook = transactions.contains {
+                $0.ledgerId == session.ledgerId && $0.id != new.id && $0.id != old?.id && !gone.contains($0.id)
+                    && alike(new, $0, days: new.kind == .transfer ? 3 : 0)
+            }
+            let inReply = changes.indices.contains { j in
+                guard j != i, let other = moved(j), new.kind == .transfer || other.kind == .transfer else { return false }
+                return alike(new, other, days: 3)
+            }
+            changes[i].possibleDuplicate = inBook || inReply
+        }
+        let broken = Set(linked.filter { changes[$0].problem != nil }.map(root))
+        for i in linked {
+            changes[i].group = root(i)
+            if broken.contains(root(i)) && changes[i].problem == nil { changes[i].problem = "需搭配的另一項無法套用" }
+        }
+    }
+
+    /// Does one change on this book. Returns the entry it leaves behind.
+    private mutating func auditPerform(_ op: AuditChange.Kind, _ row: [String: Any], session: AuditSession,
+                                       before: Transaction?, today: CivilDate) throws -> Transaction? {
+        if let before, isInClosedStatement(transactionId: before.id, today: today) {
+            throw StrawCoreError("已結帳的信用卡交易不可修改或刪除")
+        }
+        switch op {
+        case .delete:
+            try deleteTransaction(id: before!.id)
+            return nil
+        case .edit:
+            let old = before!
+            if old.refundSourceId != nil { throw StrawCoreError("退款紀錄不能修改") }
+            let new = try auditSave(row, session: session, old: old, id: old.id)
+            // Stored defaults (nil → true) are not a change the user can see.
+            if new.kind == old.kind && new.amountMinor == old.amountMinor && new.dayKey == old.dayKey
+                && new.accountId == old.accountId && new.peerAccountId == old.peerAccountId
+                && new.categoryId == old.categoryId && new.note == old.note {
+                throw StrawCoreError("內容沒有不同")
+            }
+            return new
+        case .add:
+            if row["bank"] != nil { return try auditBankAdd(row, session: session) }
+            let id = row["id"] as? String ?? ""
+            if transactions.contains(where: { $0.id == id }) { throw StrawCoreError("帳本裡已經有這筆") }
+            return try auditSave(row, session: session, old: nil, id: id)
+        }
+    }
+
+    /// A waiting bank line: its day, amount, account and direction are the bank's, not the AI's.
+    private mutating func auditBankAdd(_ row: [String: Any], session: AuditSession) throws -> Transaction {
+        guard let code = row["bank"] as? String, let line = session.bank[code] else {
+            throw StrawCoreError("查帳檔裡沒有這個代碼")
+        }
+        let bankRow = line.row, out = bankRow.amountMinor < 0
+        let id = "\(bankRow.id)-\(line.accountId)"
+        if transactions.contains(where: { $0.id == id }) || newBankRows([bankRow], accountId: line.accountId).isEmpty {
+            throw StrawCoreError("帳本裡已經有這筆")
+        }
+        let kindText = row["kind"] as? String
+        let kind = kindText.flatMap(TransactionKind.init(rawValue:))
+        if kindText != nil && kind == nil { throw StrawCoreError("看不懂的收支類型") }
+        let own = out ? "account" : "to", other = out ? "to" : "account"
+        let mine = session.accounts.first { $0.value == line.accountId }?.key
+        if let day = row["date"] as? String, day != bankRow.dayKey { throw StrawCoreError("銀行明細的日期、金額、帳戶不能改") }
+        if let value = row["amount"], (value as? NSNumber)?.doubleValue ?? (value as? String).flatMap(Double.init)
+            != abs(Double(bankRow.amountMinor)) / 100 { throw StrawCoreError("銀行明細的日期、金額、帳戶不能改") }
+        if let account = row[kind == .transfer ? own : "account"] as? String, account != mine {
+            throw StrawCoreError("銀行明細的日期、金額、帳戶不能改")
+        }
+        if let kind, kind != .transfer, kind != (out ? .expense : .income) { throw StrawCoreError("收支方向與銀行明細相反") }
+        if bankRow.isTopUp && kind != nil && kind != .transfer { throw StrawCoreError("儲值卡加值只能記成轉帳") }
+
+        var note = row["note"] as? String
+        if note?.contains("＊＊＊＊") == true || note?.isEmpty == true { note = nil }
+        // The bank's words stay: later card lines are matched by them.
+        if let text = note, !text.contains(bankRow.summary) { note = bankRow.summary + " " + text }
+        if kind == .transfer && !bankRow.isTopUp {
+            guard let peerCode = row[other] as? String, let peer = session.accounts[peerCode] else {
+                throw LedgerBookError.notFound("轉入帳戶")
+            }
+            try auditRequireOpen([line.accountId, peer])
+            if accounts.first(where: { $0.id == line.accountId })?.currencyCode != Self.baseCurrency {
+                throw StrawCoreError("銀行明細只能匯入台幣帳戶")
+            }
+            let count = transactions.count
+            var extras = TransactionExtras(time: bankRow.time, note: note ?? bankRow.summary)
+            extras.isReimbursable = false
+            let tx = try saveTransaction(id: id, ledgerId: session.ledgerId, kind: .transfer,
+                                         accountId: out ? line.accountId : peer, peerAccountId: out ? peer : line.accountId,
+                                         amountMajor: abs(Double(bankRow.amountMinor)) / 100, dayKey: bankRow.dayKey,
+                                         extras: extras)
+            logImports(after: count, batch: Self.batchStamp())
+            return tx
+        }
+        // Booked the way sync books it: top-up pairing, the import log and the category guess included.
+        var choices: [String: ImportChoice] = [:]
+        if let categoryCode = row["category"] as? String, !categoryCode.isEmpty, !bankRow.isTopUp {
+            guard let categoryId = session.categories[categoryCode] else { throw StrawCoreError("查帳檔裡沒有這個代碼") }
+            let wanted: CategoryKind = out ? .expense : .income
+            guard categories.contains(where: { $0.id == categoryId && $0.kind == wanted }) else {
+                throw StrawCoreError("分類與收支方向不符")
+            }
+            choices[bankRow.id] = ImportChoice(categoryId: categoryId, reimbursable: false)
+        }
+        _ = try importBankRows([bankRow], ledgerId: session.ledgerId, accountId: line.accountId, choices: choices)
+        guard let index = transactions.firstIndex(where: { $0.id == id }) else { throw StrawCoreError("這筆銀行明細無法補記") }
+        if let note { transactions[index].note = note }
+        return transactions[index]
+    }
+
+    private func auditRequireOpen(_ ids: [String]) throws {
+        if accounts.contains(where: { ids.contains($0.id) && ($0.archived == true || $0.deleted == true) }) {
+            throw StrawCoreError("帳戶已封存或刪除，請重新對應帳戶")
+        }
+    }
+
+    private mutating func auditSave(_ row: [String: Any], session: AuditSession, old: Transaction?,
+                                    id: String) throws -> Transaction {
         func code(_ field: String, _ table: [String: String]) throws -> String? {
             guard let value = row[field] as? String, !value.isEmpty else { return nil }
             guard let found = table[value] else { throw StrawCoreError("查帳檔裡沒有這個代碼") }
@@ -314,39 +487,37 @@ extension LedgerBook {
         }
         let kindText = row["kind"] as? String
         if let kindText, TransactionKind(rawValue: kindText) == nil { throw StrawCoreError("看不懂的收支類型") }
-        let kind = kindText.flatMap(TransactionKind.init(rawValue:)) ?? old?.kind
-            ?? bank.map { $0.row.amountMinor < 0 ? .expense : .income } ?? .expense
-        guard let accountId = try code("account", session.accounts) ?? old?.accountId ?? bank?.accountId else {
+        let kind = kindText.flatMap(TransactionKind.init(rawValue:)) ?? old?.kind ?? .expense
+        guard let accountId = try code("account", session.accounts) ?? old?.accountId else {
             throw LedgerBookError.notFound("帳戶")
         }
         let peer = kind == .transfer ? try code("to", session.accounts) ?? old?.peerAccountId : nil
-        for account in [accountId, peer].compactMap({ $0 }) where account != old?.accountId && account != old?.peerAccountId {
-            if accounts.contains(where: { $0.id == account && ($0.archived == true || $0.deleted == true) }) {
-                throw StrawCoreError("帳戶已封存或刪除，請重新對應帳戶")
-            }
-        }
+        try auditRequireOpen([accountId, peer].compactMap { $0 }.filter { $0 != old?.accountId && $0 != old?.peerAccountId })
         var category = try code("category", session.categories)
         // Switching between income and expense cannot keep the old category.
         if category == nil, old == nil || old?.kind == kind { category = old?.categoryId }
 
         var amount: Double?
         if let value = row["amount"] {
-            amount = (value as? NSNumber)?.doubleValue ?? (value as? String).flatMap(Double.init)
+            let isBool = (value as? NSNumber).map { String(cString: $0.objCType) == "c" } ?? false
+            amount = isBool ? nil : (value as? NSNumber)?.doubleValue ?? (value as? String).flatMap(Double.init)
             guard let amount, amount.isFinite, amount > 0 else { throw StrawCoreError("金額需為正數") }
         }
-        guard let major = amount ?? (old?.amountMinor ?? bank?.row.amountMinor).map({ abs(Double($0)) / 100 }) else {
+        if let old, old.peerAmountMinor != nil, let amount, Int64((amount * 100).rounded()) != abs(old.amountMinor) {
+            throw StrawCoreError("跨幣別轉帳的金額請在帳本裡修改")
+        }
+        guard let major = amount ?? old.map({ abs(Double($0.amountMinor)) / 100 }) else {
             throw StrawCoreError("金額需為正數")
         }
-        guard let day = row["date"] as? String ?? old?.dayKey ?? bank?.row.dayKey,
-              CivilDate(dayKey: day)?.description == day else {
+        guard let day = row["date"] as? String ?? old?.dayKey, CivilDate(dayKey: day)?.description == day else {
             throw LedgerBookError.invalidDay(row["date"] as? String ?? "")
         }
         var note = row["note"] as? String
-        // A masked note handed back unchanged must not replace the real one.
-        if let old, note == Self.auditText(old.note) { note = nil }
+        // A masked note handed back must not replace the real numbers.
+        if let old, let new = note, new == Self.auditText(old.note) || new.contains("＊＊＊＊") { note = nil }
+        if let old, let new = note { note = Self.keepingAddons(of: old.note, in: new) }
 
-        var extras = TransactionExtras(time: old?.time ?? bank?.row.time,
-                                       note: note ?? old?.note ?? bank?.row.summary ?? "")
+        var extras = TransactionExtras(time: old?.time, note: note ?? old?.note ?? "")
         extras.includeInBudget = old?.includeInBudget ?? true
         extras.includeInAnalysis = old?.includeInAnalysis ?? true
         extras.isReimbursable = old?.isReimbursable ?? false
@@ -355,32 +526,32 @@ extension LedgerBook {
                                    dayKey: day, extras: extras, allowNoCategory: true)
     }
 
+    /// The add-on line counts toward amounts, so a new note keeps the old one on its own line.
+    private static func keepingAddons(of old: String, in new: String) -> String {
+        let summary = AddonNote.summary(old)
+        guard !summary.isEmpty else { return new }
+        var text = new
+        if let at = text.range(of: AddonNote.prefix) { text = String(text[..<at.lowerBound]) }
+        text = AddonNote.strip(text).trimmingCharacters(in: .whitespacesAndNewlines)
+        return (text.isEmpty ? "" : text + "\n") + AddonNote.prefix + summary
+    }
+
     // MARK: - Writing
 
     /// Writes the picked changes. All of them go in, or none.
-    public mutating func applyAudit(_ plan: AuditPlan, picked: Set<Int>) throws {
+    public mutating func applyAudit(_ plan: AuditPlan, picked: Set<Int>, today: CivilDate) throws {
+        let chosen = plan.changes.filter { picked.contains($0.id) && $0.problem == nil }
+        let groups = Set(chosen.compactMap(\.group))
+        if plan.changes.contains(where: { $0.group.map(groups.contains) == true && !picked.contains($0.id) }) {
+            throw StrawCoreError("相關的修改要一起套用")
+        }
         var copy = self
-        for change in plan.changes where picked.contains(change.id) && change.problem == nil {
+        for change in chosen.filter({ $0.kind == .delete }) + chosen.filter({ $0.kind != .delete }) {
             if let old = change.before, transactions.first(where: { $0.id == old.id }) != old {
                 throw StrawCoreError("匯出後這筆帳目已經變動")
             }
-            switch change.kind {
-            case .delete:
-                try copy.deleteTransaction(id: change.before!.id)
-            case .add, .edit:
-                let tx = change.after!
-                if change.kind == .add && copy.transactions.contains(where: { $0.id == tx.id }) {
-                    throw StrawCoreError("帳本裡已經有這筆")
-                }
-                var extras = TransactionExtras(time: tx.time, note: tx.note)
-                extras.includeInBudget = tx.includeInBudget ?? true
-                extras.includeInAnalysis = tx.includeInAnalysis ?? true
-                extras.isReimbursable = tx.isReimbursable ?? false
-                _ = try copy.saveTransaction(id: tx.id, ledgerId: tx.ledgerId, kind: tx.kind, accountId: tx.accountId,
-                                             peerAccountId: tx.peerAccountId, categoryId: tx.categoryId,
-                                             amountMajor: Double(abs(tx.amountMinor)) / 100, dayKey: tx.dayKey,
-                                             extras: extras, allowNoCategory: true)
-            }
+            let row = (try? JSONSerialization.jsonObject(with: change.request)) as? [String: Any] ?? [:]
+            _ = try copy.auditPerform(change.kind, row, session: plan.session, before: change.before, today: today)
         }
         self = copy
     }
@@ -396,11 +567,22 @@ extension LedgerBook {
             + (cents == 0 ? "" : "." + (cents < 10 ? "0" : "") + "\(cents)")
     }
 
-    /// One line, no column separators, and no account, card or ID numbers.
+    /// One line, no column separators, and no account, card, phone or ID numbers or e-mail addresses.
     static func auditText(_ text: String) -> String {
         var out = text.split(whereSeparator: \.isNewline).joined(separator: " ").replacingOccurrences(of: "|", with: "／")
-        for pattern in ["[A-Za-z][12][0-9]{8}", "[0-9]{4}(?:[ -][0-9]{4}){2,}", "[0-9]{3}-[0-9]{2,3}-[0-9]{5,}", "[0-9]{8,}"] {
+        out = String(String.UnicodeScalarView(out.unicodeScalars.map {
+            (0xFF10...0xFF19).contains($0.value) ? Unicode.Scalar($0.value - 0xFEE0)! : $0
+        }))
+        for pattern in ["[A-Za-z][12][0-9]{8}", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+"] {
             out = out.replacingOccurrences(of: pattern, with: "＊＊＊＊", options: .regularExpression)
+        }
+        // A run of digits, spaces and hyphens holding 8 digits or more; dates stay.
+        guard let regex = try? NSRegularExpression(pattern: "[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]+(?:[ -](?![0-9]{4}-[0-9]{2}-)[0-9]+)*")
+        else { return out }
+        for match in regex.matches(in: out, range: NSRange(out.startIndex..., in: out)).reversed() {
+            guard let range = Range(match.range, in: out) else { continue }
+            let run = String(out[range])
+            if CivilDate(dayKey: run) == nil && run.filter(\.isNumber).count >= 8 { out.replaceSubrange(range, with: "＊＊＊＊") }
         }
         return out
     }
