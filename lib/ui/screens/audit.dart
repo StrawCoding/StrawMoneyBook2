@@ -2,25 +2,28 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/ledger_book.dart';
+import '../../core/ledger_file.dart';
 import '../scope.dart';
 import '../widgets/kit.dart';
 import '../widgets/report.dart';
 
 const _sessionsFile = 'audit-sessions.json';
 
-/// The last few exports, so that an answer can be matched back to its file. The SwiftUI app wrote a
-/// plain list; side files here are objects, so both shapes are read.
+/// The last few exports, so that an answer can be matched back to its file. A plain list, as the
+/// SwiftUI app wrote it.
 List<AuditSession> _sessions(BuildContext context) {
-  final store = context.store;
-  final json = store.readSide(_sessionsFile);
-  return [
-    for (final s in (json?['sessions'] as List? ?? const [])) AuditSession.fromJson((s as Map).cast<String, dynamic>()),
-  ];
+  try {
+    final list = jsonDecode(File('${context.store.directory}/$_sessionsFile').readAsStringSync()) as List;
+    return [for (final s in list) AuditSession.fromJson((s as Map).cast<String, dynamic>())];
+  } catch (_) {
+    return [];
+  }
 }
 
 class AuditScreen extends StatefulWidget {
@@ -74,9 +77,8 @@ class _AuditScreenState extends State<AuditScreen> {
     try {
       final export = store.book.auditExport(store.activeLedgerId, range, context.services.pending.items, store.today);
       final list = [..._sessions(context).where((s) => s.id != export.session.id), export.session];
-      store.writeSide(_sessionsFile, {
-        'sessions': [for (final s in list.skip(list.length > 10 ? list.length - 10 : 0)) s.toJson()],
-      });
+      LedgerFile.writeAtomically('${store.directory}/$_sessionsFile',
+          jsonEncode([for (final s in list.skip(list.length > 10 ? list.length - 10 : 0)) s.toJson()]));
       await shareBytes(context, 'StrawMB-audit-${range.start}.txt', utf8.encode(export.text));
     } catch (e) {
       if (context.mounted) await alert(context, T('匯出失敗'), L(e is CoreError ? e.message : '$e'));
