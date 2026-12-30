@@ -7,6 +7,7 @@ import '../../app/rate_sync.dart' show currencyCodes;
 import '../../core/ledger_book.dart';
 import '../scope.dart';
 import '../widgets/kit.dart';
+import '../widgets/ledger_switcher.dart';
 import '../widgets/transaction_row.dart';
 import 'cards.dart';
 import 'loans.dart';
@@ -58,6 +59,11 @@ class AccountsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(T('資產')),
+        leadingWidth: 130,
+        leading: const Padding(
+          padding: EdgeInsets.only(left: 12),
+          child: FittedBox(child: LedgerSwitcher()),
+        ),
         actions: [
           TextButton.icon(
             onPressed: () => context.push(const AccountManagementScreen()),

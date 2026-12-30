@@ -9,6 +9,9 @@ import 'analysis.dart';
 import 'features.dart';
 import 'home.dart';
 
+/// Bumped when a flow ends on the home tab.
+final homeRequests = ValueNotifier<int>(0);
+
 class RootScreen extends StatefulWidget {
   const RootScreen({super.key});
 
@@ -19,6 +22,20 @@ class RootScreen extends StatefulWidget {
 class _RootScreenState extends State<RootScreen> {
   var _tab = 0;
   final _built = <int>{0};
+
+  void _goHome() => setState(() => _tab = 0);
+
+  @override
+  void initState() {
+    super.initState();
+    homeRequests.addListener(_goHome);
+  }
+
+  @override
+  void dispose() {
+    homeRequests.removeListener(_goHome);
+    super.dispose();
+  }
 
   static const _pages = [HomeScreen(), AnalysisScreen(), AccountsScreen(), FeaturesScreen()];
 

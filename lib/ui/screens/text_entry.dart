@@ -7,6 +7,7 @@ import '../../core/ledger_book.dart';
 import '../../core/membership.dart';
 import '../scope.dart';
 import '../widgets/kit.dart';
+import 'root.dart';
 
 /// Pops true when everything recognised was saved.
 class TextEntryScreen extends StatefulWidget {
@@ -69,6 +70,7 @@ class _TextEntryScreenState extends State<TextEntryScreen> {
       }
     }
     if (left.isEmpty) {
+      homeRequests.value++;
       Navigator.pop(context, true);
     } else {
       setState(() {

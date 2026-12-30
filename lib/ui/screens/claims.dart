@@ -699,6 +699,21 @@ class _ClaimFormState extends State<ClaimForm> {
         if (_source == 1)
           SmbSection(
             title: T('導入報銷'),
+            trailing: choices.isEmpty
+                ? null
+                : TextButton(
+                    onPressed: () => setState(() {
+                      if (choices.every((t) => _picked.contains(t.id))) {
+                        _picked.clear();
+                        for (final c in _amounts.values) {
+                          c.clear();
+                        }
+                      } else {
+                        _picked.addAll(choices.map((t) => t.id));
+                      }
+                    }),
+                    child: Text(choices.every((t) => _picked.contains(t.id)) ? T('取消全選') : T('全選')),
+                  ),
             children: [
               if (choices.isEmpty) EntryRow(title: T('目前沒有可導入的報銷項目')),
               for (final tx in choices)

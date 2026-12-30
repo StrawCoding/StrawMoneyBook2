@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/ledger_book.dart';
 import '../scope.dart';
 import '../widgets/kit.dart';
+import '../widgets/ledger_switcher.dart';
 import '../widgets/transaction_row.dart';
 import 'budget.dart';
 import 'calendar.dart';
@@ -86,16 +87,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
-          PopupMenuButton<String>(
-            tooltip: T('帳本'),
-            onSelected: store.selectLedger,
-            itemBuilder: (_) => [for (final l in store.book.ledgers) PopupMenuItem(value: l.id, child: Text(l.name))],
-            child: Chip(
-              avatar: Fa('fa-book', size: 14, color: theme.primary),
-              label: Text(store.activeLedgerName),
-              deleteIcon: const Icon(Icons.expand_more, size: 16),
-            ),
-          ),
+          const LedgerSwitcher(),
         ],
       ),
       Stepper2(
