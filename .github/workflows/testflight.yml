@@ -19,6 +19,9 @@ jobs:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+      # 小工具是獨立的 App ID，需要自己的描述檔
+      WIDGET_PROFILE_BASE64: ${{ secrets.APPLE_WIDGET_PROFILE_BASE64 }}
+      WIDGET_PROFILE_NAME: ${{ secrets.APPLE_WIDGET_PROFILE_NAME }}
       BUNDLE_ID: com.strawcoding.strawmoneybook2
     steps:
       - uses: actions/checkout@v4
@@ -27,9 +30,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="$(grep -m1 'CFBundleShortVersionString' project.yml | sed -E 's/.*"([^"]+)".*/\1/')"
+          VERSION="$(sed -nE 's/^version: ([0-9.]+).*/\1/p' pubspec.yaml)"
           if gh release view "v${VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release v${VERSION} already exists. Bump CFBundleShortVersionString in project.yml (SMB convention: every release has a new version)."
+            echo "::error::Release v${VERSION} already exists. Bump version in pubspec.yaml (SMB convention: every release has a new version)."
             exit 1
           fi
           TOP="$(awk '/^## v/{ print; exit }' release-notes.pending.md)"
@@ -38,11 +41,16 @@ jobs:
             exit 1
           fi
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
 
-      - name: Generate Xcode project
-        run: xcodegen generate
+      - name: Test and prepare the Xcode project
+        run: |
+          flutter pub get
+          flutter test
+          flutter build ios --release --config-only --no-codesign --build-number "${{ github.run_number }}"
 
       - name: Install signing certificate and profile
         run: |
@@ -58,6 +66,7 @@ jobs:
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
           echo "$PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/app.mobileprovision"
           cp "$RUNNER_TEMP/app.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/app.mobileprovision"
+          echo "$WIDGET_PROFILE_BASE64" | base64 --decode > "$HOME/Library/MobileDevice/Provisioning Profiles/widget.mobileprovision"
 
       - name: Write ExportOptions.plist
         run: |
@@ -73,6 +82,7 @@ jobs:
             <key>provisioningProfiles</key>
             <dict>
               <key>$BUNDLE_ID</key><string>$PROFILE_NAME</string>
+              <key>$BUNDLE_ID.widget</key><string>$WIDGET_PROFILE_NAME</string>
             </dict>
             <key>uploadSymbols</key><true/>
           </dict>
@@ -81,16 +91,23 @@ jobs:
 
       - name: Archive
         run: |
+          # Each target has its own profile, so it is written into the project for this run only.
+          gem list -i xcodeproj >/dev/null || gem install xcodeproj
+          ruby -e 'require "xcodeproj"
+            project = Xcodeproj::Project.open("ios/Runner.xcodeproj")
+            { "Runner" => ENV["PROFILE_NAME"], "SMBWidget" => ENV["WIDGET_PROFILE_NAME"] }.each do |name, profile|
+              project.targets.find { |t| t.name == name }.build_configurations.each do |c|
+                c.build_settings.merge!("CODE_SIGN_STYLE" => "Manual", "DEVELOPMENT_TEAM" => ENV["DEVELOPMENT_TEAM"],
+                  "CODE_SIGN_IDENTITY" => "Apple Distribution", "PROVISIONING_PROFILE_SPECIFIER" => profile)
+              end
+            end
+            project.save'
           xcodebuild \
-            -project StrawMoneyBook2.xcodeproj \
-            -scheme StrawMoneyBook2 \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/StrawMoneyBook2.xcarchive" \
-            CODE_SIGN_STYLE=Manual \
-            DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
-            CODE_SIGN_IDENTITY="Apple Distribution" \
-            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}.${{ github.run_attempt }}" \
             archive
 
       - name: Export IPA
@@ -102,9 +119,9 @@ jobs:
 
       - name: Name IPA and read version
         run: |
-          VERSION="$(grep -m1 -A0 'CFBundleShortVersionString' project.yml | sed -E 's/.*"([^"]+)".*/\1/')"
+          VERSION="$(sed -nE 's/^version: ([0-9.]+).*/\1/p' pubspec.yaml)"
           BUILD="${{ github.run_number }}"
-          IPA_SRC="$RUNNER_TEMP/export/StrawMoneyBook2.ipa"
+          IPA_SRC="$(ls "$RUNNER_TEMP"/export/*.ipa | head -1)"
           IPA_OUT="$RUNNER_TEMP/StrawMoneyBook2-${VERSION}.ipa"
           cp "$IPA_SRC" "$IPA_OUT"
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"

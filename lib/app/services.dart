@@ -387,6 +387,7 @@ class Services {
     if (native.available) {
       native.onCall((call) async {
         if (call.method == 'cloud.shareAccepted') await cloud.accepted(store);
+        if (call.method == 'store.changed') await membership.refresh();
         return null;
       });
     }

@@ -5,49 +5,31 @@ on:
   pull_request:
 
 jobs:
-  macos:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
+  ios:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
-      - name: Core tests (StrawCore golden parity)
-        run: swift test
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project
-        run: xcodegen generate
-
-      - name: Pick an available iPhone simulator
+      - name: Install Flutter
         run: |
-          # Device names differ between runner images; use the first available iPhone by UDID.
-          UDID="$(xcrun simctl list devices available | grep -E '^ +iPhone ' | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}')"
-          if [ -z "$UDID" ]; then
-            echo "::error::No available iPhone simulator found"
-            xcrun simctl list devices available
-            exit 1
-          fi
-          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
-          echo "Using simulator $UDID"
+          git clone --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
 
-      - name: Build and run UI smoke tests (simulator, unsigned)
-        run: |
-          xcodebuild \
-            -project StrawMoneyBook2.xcodeproj \
-            -scheme StrawMoneyBook2 \
-            -destination "id=$SIM_UDID" \
-            CODE_SIGNING_ALLOWED=NO \
-            -resultBundlePath build/smoke.xcresult \
-            test
+      - run: flutter pub get
 
-      - name: Export UI test screenshots
-        if: always()
-        run: xcrun xcresulttool export attachments --path build/smoke.xcresult --output-path build/screenshots || true
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screenshots
-          path: build/screenshots
-          if-no-files-found: ignore
+      - name: Build (unsigned)
+        run: flutter build ios --release --no-codesign
