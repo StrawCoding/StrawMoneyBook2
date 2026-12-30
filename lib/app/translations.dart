@@ -1316,4 +1316,58 @@ AI 查帳|AI audit|AI 帳簿チェック
 這筆銀行明細無法補記|This bank line cannot be added|この銀行明細は追加できません
 跨幣別轉帳的金額請在帳本裡修改|Change a cross-currency amount in the book itself|通貨をまたぐ振替の金額は帳簿で変更してください
 相關的修改要一起套用|Linked changes must be applied together|関連する変更はまとめて反映してください
+這個功能只在 iPhone 上提供|Only available on iPhone|この機能は iPhone のみ対応です
+Google Drive 回應 {0}|Google Drive responded {0}|Google Drive の応答 {0}
+簽署失敗|Signing failed|署名に失敗しました
+確定|OK|OK
+收|In|収
+支|Out|支
+已記下|Saved|記録しました
+移除|Remove|削除
+時間|Time|時間
+備註、附加項目|Note and extras|メモ・追加項目
+還沒有帳戶|No accounts yet|口座はまだありません
+帳戶排序|Reorder accounts|口座の並べ替え
+群組排序|Reorder groups|グループの並べ替え
+目前餘額 {0}。可刪除的紀錄 {1} 筆；和其他帳戶的轉帳會保留。保留的資料之後可在「備份與匯入 → 進階管理」刪除。刪除後無法復原。|Current balance {0}. {1} entries can be deleted; transfers with other accounts are kept. Kept data can be deleted later in Backup & Import → Advanced. This cannot be undone.|現在の残高 {0}。削除できる記録は {1} 件です。他の口座との振替は残ります。残ったデータは後で「バックアップと取り込み → 詳細管理」で削除できます。元に戻せません。
+還沒有交易紀錄|No transactions yet|取引はまだありません
+還沒有帳單|No bills yet|請求はまだありません
+轉入的帳戶要是存錢筒，請先到「功能 → 存錢筒」建立。|The destination must be a savings jar. Create one in Features → Jars first.|振替先は貯金箱である必要があります。先に「機能 → 貯金箱」で作成してください。
+還沒有分類|No categories yet|カテゴリはまだありません
+可刪除的紀錄 {0} 筆，刪除資料會改變帳戶餘額。保留的資料之後可在「備份與匯入 → 進階管理」刪除。刪除後無法復原。|{0} entries can be deleted; deleting data changes account balances. Kept data can be deleted later in Backup & Import → Advanced. This cannot be undone.|削除できる記録は {0} 件です。データを削除すると口座残高が変わります。残ったデータは後で「バックアップと取り込み → 詳細管理」で削除できます。元に戻せません。
+封存的分類不再出現在選單，舊紀錄保留。|Archived categories no longer appear in menus; past entries are kept.|アーカイブしたカテゴリはメニューに表示されません。過去の記録は残ります。
+使用中|In use|使用中
+切換到這本|Switch to this ledger|この帳簿に切り替える
+收回紀錄（點一下修改）|Money received back (tap to edit)|回収の記録（タップで編集）
+歸還紀錄（點一下修改）|Repayments (tap to edit)|返済の記録（タップで編集）
+剩餘金額不再追討。|The remaining amount will not be pursued.|残額は回収しません。
+刪除這筆紀錄|Delete this entry|この記録を削除
+刪除這筆代收款？|Delete this collected payment?|この預り金を削除しますか？
+成本 {0}|Cost {0}|取得原価 {0}
+辨識結果（按叉號移除）|Recognised items (tap × to remove)|認識結果（×で削除）
+這段期間沒有資料|No data in this period|この期間のデータはありません
+銀行、電子發票、交通卡|Banks, e-invoices, transit cards|銀行・電子レシート・交通系カード
+沒有通知權限|Notifications are not allowed|通知が許可されていません
+請到系統設定允許 StrawMB 傳送通知。|Allow StrawMB to send notifications in system Settings.|本体の設定で StrawMB の通知を許可してください。
+前一天|Previous day|前の日
+後一天|Next day|次の日
+備註或 AI 記帳的文字符合關鍵字時，自動帶入規則設定的欄位。|When a note or AI entry text matches a keyword, the rule's fields are filled in.|メモや AI 入力の文章がキーワードに一致すると、ルールの項目が自動入力されます。
+還沒有規則|No rules yet|ルールはまだありません
+刪除規則|Delete rule|ルールを削除
+依主題|Follow theme|テーマに合わせる
+配色|Colours|配色
+套用|Apply|適用
+會員購買只在 iPhone 上提供|Membership can only be bought on iPhone|メンバー購入は iPhone のみ対応です
+檔案需為 UTF-8 編碼的文字檔|The file must be a UTF-8 text file|ファイルは UTF-8 のテキストである必要があります
+備份|Back up|バックアップ
+點一下刪除 {0} 筆紀錄|Tap to delete {0} entries|タップして {0} 件を削除
+資料夾網址（https://…）|Folder address (https://…)|フォルダの URL（https://…）
+從備份還原（點一下還原）|Restore from backup (tap to restore)|バックアップから復元（タップで復元）
+開啟後最多保留 {0} 份，超過時刪除最舊的。要保留舊備份並開啟嗎？選「取消」可改為從備份恢復。|At most {0} backups are kept; the oldest are deleted. Keep the old backups and turn this on? Choose Cancel to restore from a backup instead.|有効にすると最大 {0} 件を保存し、超えた分は古い順に削除します。古いバックアップを残して有効にしますか？「キャンセル」でバックアップからの復元に切り替えられます。
+設定 {0}|Set {0}|{0} を設定
+長按可刪除|Long press to delete|長押しで削除
+更多|More|その他
+撤回 {0} 筆匯入的紀錄？|Undo {0} imported entries?|取り込んだ {0} 件を取り消しますか？
+不同步|Don't sync|同期しない
+由上往下比對，第一條符合的生效。沒有符合時沿用智慧記帳的關鍵字規則。|Rules are checked from the top; the first match wins. With no match, the smart-entry keyword rules apply.|上から順に照合し、最初に一致したルールを使います。一致しない場合はスマート記帳のキーワードルールを使います。
 ''';
