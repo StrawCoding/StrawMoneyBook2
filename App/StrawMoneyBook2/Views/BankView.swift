@@ -377,6 +377,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         needsStart = false
     }
 
+    /// For now a run reads only the card statement's unposted lines; the account statements and the
+    /// earlier card periods are kept for later steps.
+    private static let cardOnly = true
+
     private var part = 0
     private var collected: [BankRow] = []
 
@@ -500,20 +504,21 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     /// One step of the script per call: fill the login, open the inquiry, query, read.
     func tick() async {
+        let syncing = Automation.sync
         guard let host = view.url?.host, Self.isBank(host), !view.isLoading,
               preview == nil, !needsMapping else { return }
         if let account = queried { return await readResult(account) }
+        if Self.cardOnly, syncing, cardAccount != nil, !finished { return await readCardsOnly() }
         let mapped = mapping
-        let syncing = Automation.sync
         let next = !syncing || needsStart ? nil
             : bankAccounts.first { !(mapped[$0.id] ?? "").isEmpty && !done.contains($0.id) }
         let range = next.map { windows(for: $0.id) }.map { Self.roc($0[min(part, $0.count - 1)]) }
-        if syncing, next == nil, !done.isEmpty, !finished {
+        if syncing, !Self.cardOnly, next == nil, !done.isEmpty, !finished {
             if !cardDone { return await readCards() }
             finished = true
         }
         let step = await send(Self.stepScript + "(cfg)", ["cfg": [
-            "submit": next != nil, "account": next?.id ?? "", "direct": !directOff,
+            "submit": !Self.cardOnly && next != nil, "account": next?.id ?? "", "direct": !directOff,
             "start": range?.start ?? [], "end": range?.end ?? [], "click": syncing && !finished && clicks < 8,
         ] as [String: Any]])
         switch step["state"] as? String {
@@ -555,6 +560,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             if !found.isEmpty, found.allSatisfy({ mapping[$0.id] == nil }), !asked {
                 (asked, needsMapping) = (true, true)   // cancelling does not bring it straight back
             }
+            if Self.cardOnly, !needsStart, !needsMapping, !finished { await readCardsOnly() }
         case "submitted":
             queried = next?.id
             waited = 0
@@ -701,7 +707,27 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         (cardRange, cardSubmitted, cardTries, cardOpens, cardRows, cardDone, cardAccount) = (0, false, 0, 0, [], false, nil)
     }
 
-    /// One step per call: open the statement page, then ask for the unposted lines and three periods.
+    /// Card purchases go to the mapped account that already holds some, else the first mapped one.
+    private func readCardsOnly() async {
+        if cardAccount == nil {
+            let mapped = bankAccounts.filter { !(mapping[$0.id] ?? "").isEmpty }
+            let used = mapped.first { bank in
+                store?.book.transactions.contains {
+                    $0.accountId == mapping[bank.id] && $0.id.hasPrefix("bank-hncb-")
+                        && ($0.note.hasPrefix("刷卡") || $0.note.contains("簽帳扣"))
+                } == true
+            }
+            guard let account = (used ?? mapped.first)?.id else { return }
+            let since = Self.saved("\(Self.lastKey).\(account)").map { $0.addingTimeInterval(-10 * 86400) }
+            let from = picked ?? since ?? Self.saved(Self.firstKey) ?? start
+            cardAccount = (account, Taipei.day(from).description)
+        }
+        if !cardDone { await readCards() }
+        if cardDone { finished = true }
+    }
+
+    /// One step per call: open the statement page, then ask for the unposted lines (and, outside
+    /// `cardOnly`, three periods).
     private func readCards() async {
         guard cardAccount != nil else { cardDone = true; return }
         status = T("讀取簽帳卡刷卡紀錄…")
@@ -750,7 +776,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         cardRows += BankRow.huaNan(tables: tables).filter { $0.summary.hasPrefix("刷卡") }
         (cardSubmitted, cardTries, cardOpens) = (false, 0, 0)
         cardRange += 1
-        if cardRange > 3 { finishCards(complete: true) }
+        if cardRange > (Self.cardOnly ? 0 : 3) { finishCards(complete: true) }
     }
 
     private func finishCards(complete: Bool) {

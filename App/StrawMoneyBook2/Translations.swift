@@ -1316,4 +1316,7 @@ AI 查帳|AI audit|AI 帳簿チェック
 這筆銀行明細無法補記|This bank line cannot be added|この銀行明細は追加できません
 跨幣別轉帳的金額請在帳本裡修改|Change a cross-currency amount in the book itself|通貨をまたぐ振替の金額は帳簿で変更してください
 相關的修改要一起套用|Linked changes must be applied together|関連する変更はまとめて反映してください
+捨棄已選（{0}）|Discard selected ({0})|選択分を破棄（{0}）
+批量修改{0}（{1} 筆）|Edit {0} together ({1})|{0}を一括変更（{1} 件）
+多種分類|Mixed|複数のカテゴリ
 """#

@@ -55,11 +55,13 @@ struct GroupedPicker: View {
     @Binding var selection: String
     let groups: [PickGroup]
     var emptyLabel = T("請選擇")
+    /// Shown on the form row instead of `emptyLabel` when set, without becoming a choice in the list.
+    var placeholder: String? = nil
 
     @State private var showing = false
 
     private var selected: PickOption? { groups.flatMap(\.options).first { $0.id == selection } }
-    private var selectedName: String { selected?.name ?? emptyLabel }
+    private var selectedName: String { selected?.name ?? placeholder ?? emptyLabel }
 
     var body: some View {
         Button { showing = true } label: {

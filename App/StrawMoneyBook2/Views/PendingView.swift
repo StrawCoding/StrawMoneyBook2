@@ -52,6 +52,33 @@ struct PendingView: View {
         picked.intersection(showInvoices ? inbox.items.invoices.map(\.number) : inbox.items.bank.map(\.id))
     }
 
+    private var idsHere: [String] {
+        showInvoices ? inbox.items.invoices.map(\.number) : inbox.items.bank.map(\.id)
+    }
+
+    /// Picked lines that can share one category: same book, same direction.
+    private struct BatchGroup: Identifiable {
+        let ledgerId: String
+        let income: Bool
+        var ids: [String]
+        var id: String { ledgerId + (income ? "-in" : "-out") }
+    }
+
+    private var batchGroups: [BatchGroup] {
+        let lines: [(id: String, ledgerId: String, income: Bool)] = showInvoices
+            ? inbox.items.invoices.map { ($0.number, store.activeLedgerId, false) }
+            : inbox.items.bank.map { ($0.id, ledger(of: $0.accountId), $0.row.amountMinor >= 0) }
+        var groups: [BatchGroup] = []
+        for line in lines where picked.contains(line.id) {
+            if let index = groups.firstIndex(where: { $0.ledgerId == line.ledgerId && $0.income == line.income }) {
+                groups[index].ids.append(line.id)
+            } else {
+                groups.append(BatchGroup(ledgerId: line.ledgerId, income: line.income, ids: [line.id]))
+            }
+        }
+        return groups
+    }
+
     private var accounts: [String] { Set(inbox.items.bank.map(\.accountId)).sorted() }
 
     private func ledger(of accountId: String) -> String {
@@ -70,6 +97,7 @@ struct PendingView: View {
             if showInvoices ? inbox.items.invoices.isEmpty : inbox.items.bank.isEmpty {
                 Text(T("沒有待匯入的明細")).themeColor(\.muted)
             }
+            if !idsHere.isEmpty { batchActions }
             ForEach(showInvoices ? [] : accounts, id: \.self) { accountId in
                 Section {
                     Text(store.name(ofAccount: accountId)).font(.headline)
@@ -108,6 +136,67 @@ struct PendingView: View {
         .onChange(of: showInvoices) { _ in message = nil }
     }
 
+    @ViewBuilder private var batchActions: some View {
+        Section {
+            let allPicked = pickedHere.count == idsHere.count
+            Button(allPicked ? T("取消全選") : T("全選")) {
+                if allPicked { picked.subtract(idsHere) } else { picked.formUnion(idsHere) }
+            }
+            if !pickedHere.isEmpty {
+                ConfirmButton(T("捨棄已選（\(pickedHere.count)）"), action: discardPicked)
+            }
+        }
+        let groups = batchGroups
+        ForEach(groups) { group in
+            Section {
+                batchRows(group)
+            } header: {
+                let kind = group.income ? T("收入") : T("支出")
+                let book = Set(groups.map(\.ledgerId)).count > 1
+                    ? (store.book.ledgers.first { $0.id == group.ledgerId }?.name ?? "") + " · " : ""
+                Text(book + T("批量修改\(kind)（\(group.ids.count) 筆）"))
+            }
+        }
+    }
+
+    @ViewBuilder private func batchRows(_ group: BatchGroup) -> some View {
+        let now = group.ids.map(choice(of:))
+        let shared = Set(now.map(\.categoryId))
+        let kind: CategoryKind = group.income ? .income : .expense
+        // An id no category has, so that "uncategorised" can still be chosen when the lines differ.
+        let mixed = "mixed"
+        GroupedPicker(title: T("分類"), selection: Binding(
+            get: { shared.count == 1 ? shared.first! : mixed },
+            set: { id in change(group.ids) { $0.categoryId = id } }),
+                      groups: categoryGroups(store.book.categories.filter {
+                          $0.ledgerId == group.ledgerId && $0.kind == kind && $0.archived != true
+                      }),
+                      emptyLabel: T("未分類"), placeholder: shared.count == 1 ? nil : T("多種分類"))
+        if !group.income {
+            Toggle(T("可報銷"), isOn: Binding(
+                get: { now.allSatisfy(\.reimbursable) },
+                set: { on in change(group.ids) { $0.reimbursable = on } }))
+        }
+    }
+
+    private func choice(of id: String) -> ImportChoice {
+        edited[id] ?? suggested[id] ?? ImportChoice(categoryId: "", reimbursable: false)
+    }
+
+    private func change(_ ids: [String], _ body: (inout ImportChoice) -> Void) {
+        for id in ids {
+            var next = choice(of: id)
+            body(&next)
+            edited[id] = next
+        }
+    }
+
+    private func discardPicked() {
+        let ids = pickedHere
+        let invoices = showInvoices
+        inbox.change { $0.discard(bank: invoices ? [] : ids, invoices: invoices ? ids : []) }
+    }
+
     private func item(_ id: String, _ title: String, _ day: String, _ amount: String, ledgerId: String, income: Bool,
                       discard: @escaping () -> Void) -> some View {
         Section {
@@ -127,7 +216,7 @@ struct PendingView: View {
                 ChoiceRows(categories: store.book.categories.filter {
                     $0.ledgerId == ledgerId && $0.kind == kind && $0.archived != true
                 }, income: income, choice: Binding(
-                    get: { edited[id] ?? suggested[id] ?? ImportChoice(categoryId: "", reimbursable: false) },
+                    get: { choice(of: id) },
                     set: { edited[id] = $0 }))
             }
             ConfirmButton(T("捨棄"), action: discard)
