@@ -11,7 +11,7 @@ class SceneDelegate: FlutterSceneDelegate {
     if let metadata = connectionOptions.cloudKitShareMetadata { Native.shared.accept(metadata) }
   }
 
-  func windowScene(_ windowScene: UIWindowScene, userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata) {
+  override func windowScene(_ windowScene: UIWindowScene, userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata) {
     Native.shared.accept(cloudKitShareMetadata)
   }
 }
