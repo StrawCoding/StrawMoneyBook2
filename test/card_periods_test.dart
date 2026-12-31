@@ -173,11 +173,25 @@ void main() {
         ('$app.test.ABCDE12345.more', false),
         ('$app.test.widget', false),
         ('other.$app.test', false),
+        // Installed by xtool.
+        ('XTL-ABCDE12345.$app.test', true),
+        ('XTL-ABCDE12345.$app', false),
+        ('XTL-ABCDE12345.$app.ABCDE12345', false),
+        ('XTL-ABCDE12345.$app.test.widget', false),
+        ('XTL-.$app.test', false),
+        ('XTL-abcde.$app.test', false),
+        ('XTL-ABCDE12345$app.test', false),
+        ('XTL-ABCDE12345.other.$app.test', false),
+        ('x.XTL-ABCDE12345.$app.test', false),
       ]) {
         AppIdentity.bundleId = id;
         expect(AppIdentity.testApp.membershipUnlocked, open, reason: id);
         expect(AppIdentity.shipping.membershipUnlocked, isFalse, reason: id);
       }
+    });
+
+    test('the test app never offers Google Drive', () {
+      expect(AppIdentity.testApp.googleDrive, isFalse);
     });
 
     test('iCloud is refused on a copy signed again', () {

@@ -280,7 +280,7 @@ def main():
     (WORK / 'tmp').mkdir(parents=True, exist_ok=True)
     run('flutter', 'pub', 'get')
     # Never package anything that could reach the shipping app's data.
-    run('flutter', 'test', 'test/identity_test.dart')
+    run('flutter', 'test', 'test/identity_test.dart', 'test/card_periods_test.dart')
     identity = xcconfig()
     frameworks = fresh(WORK / 'frameworks')
     xcframework = engine_framework()

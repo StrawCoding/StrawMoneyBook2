@@ -22,8 +22,9 @@ class AppIdentity {
   /// The bundle id the app really runs under, asked from iOS at launch; "" when unknown.
   static String bundleId = '';
 
-  /// The test app's bundle id, alone or with the 10-character Team ID a sideloading tool appends.
-  static final _testBundle = RegExp(r'^com\.strawcoding\.strawmoneybook2\.test(\.[A-Z0-9]{10})?$');
+  /// The test app's bundle id, as built or as an installer renames it: xtool puts `XTL-<team>.`
+  /// in front, sideloading tools append `.<10-character Team ID>`.
+  static final _testBundle = RegExp(r'^(XTL-[0-9A-Z]+\.)?com\.strawcoding\.strawmoneybook2\.test(\.[A-Z0-9]{10})?$');
 
   /// The App Store sells nothing to the test app, so member features are simply open there. Only
   /// under its own bundle id: a build that ships under another one never gives them away.
