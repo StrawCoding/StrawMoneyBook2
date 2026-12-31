@@ -31,7 +31,8 @@ class ImportPreview {
 }
 
 class BankPortal extends ChangeNotifier {
-  BankPortal(this.center, this.store, {this.quiet = false, Future<bool> Function(String)? onConfirm}) {
+  /// [now] is only for tests of the statement page's time limit.
+  BankPortal(this.center, this.store, {this.quiet = false, Future<bool> Function(String)? onConfirm, this.now}) {
     web = PortalWeb(
       allows: (url) => url.scheme == 'https' && _isBank(url.host),
       onError: (message) {
@@ -61,6 +62,7 @@ class BankPortal extends ChangeNotifier {
 
   final SyncCenter center;
   final BookStore store;
+  final DateTime Function()? now;
 
   /// Running behind the app: the site's messages are answered without being shown.
   final bool quiet;
@@ -411,7 +413,12 @@ class BankPortal extends ChangeNotifier {
       // What an invoice seems to have booked waits for the user instead.
       final wanted = {for (final r in pending.items.wanted(found, accountId)) r.id};
       final gone = {for (final r in found) r.id}.difference(wanted);
-      final doubtful = {...store.book.doubtfulRows(found), ...store.book.doubtfulTopUps(found, accountId)};
+      final doubtful = {
+        ...store.book.doubtfulRows(found),
+        ...store.book.doubtfulTopUps(found, accountId),
+        for (final r in found)
+          if (r.maybeRepeat == true) r.id,
+      };
       if (store.run(
         (b) => count = b.importBankRows(
           found,
@@ -462,6 +469,7 @@ class BankPortal extends ChangeNotifier {
     stop: web.stop,
     direct: () => !_directOff,
     directFailed: () => _directOff = true,
+    now: now,
   );
 
   /// Card purchases go to the mapped account that already holds some, else the first mapped one.
@@ -518,6 +526,13 @@ class BankPortal extends ChangeNotifier {
       problem = T('簽帳卡刷卡紀錄沒有讀完，下次同步會再試');
       status = problem!;
     }
+  }
+
+  /// Books what the statement periods read so far; for a run that is being given up.
+  void keepCards() {
+    if (_cards.done) return;
+    _cards.giveUp();
+    _finishCards(_cards);
   }
 
   Future<void> scrapeByHand() async {

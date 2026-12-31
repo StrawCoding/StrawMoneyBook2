@@ -148,6 +148,8 @@ class BackgroundSync extends ChangeNotifier {
         if (unticked > 20 || portal.needsMapping) break;
         await _pause();
       }
+      // Periods already read are not thrown away with the run.
+      if (run == _run) portal.keepCards();
       return (T('華南銀行：需要您開啟「銀行同步」完成'), portal.added);
     } finally {
       portal.dispose();

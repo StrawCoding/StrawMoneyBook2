@@ -111,6 +111,19 @@ jobs:
             -archivePath "$RUNNER_TEMP/StrawMoneyBook2.xcarchive" \
             archive
 
+      - name: Check the keychain group of what was built
+        run: |
+          APP="$RUNNER_TEMP/StrawMoneyBook2.xcarchive/Products/Applications/Runner.app"
+          BUNDLE_ID="$(sed -nE 's/^SMB_BUNDLE_ID *= *([^ ]+).*/\1/p' ios/Flutter/AppIdentity.xcconfig)"
+          for plist in "$APP/Info.plist" "$APP/PlugIns/SMBWidget.appex/Info.plist"; do
+            GROUP="$(/usr/libexec/PlistBuddy -c 'Print :SMBKeychainGroup' "$plist")"
+            # TEAMID.<bundle id>.shared: empty or unexpanded values would leave the widget without data.
+            if [[ ! "$GROUP" =~ ^[A-Z0-9]{10}\. || "${GROUP:11}" != "$BUNDLE_ID.shared" ]]; then
+              echo "::error::SMBKeychainGroup in $plist is '$GROUP'"
+              exit 1
+            fi
+          done
+
       - name: Export IPA
         run: |
           xcodebuild -exportArchive \

@@ -391,6 +391,15 @@ class Services {
   late final SyncCenter sync;
   late final BackgroundSync background;
 
+  /// Before the services are made: what the membership rule needs to know about this install.
+  static Future<void> identify(NativeBridge native) async {
+    try {
+      if (native.available) AppIdentity.bundleId = await native.call<String>('app.bundleId') ?? '';
+    } on CoreError catch (e) {
+      AppLog.write('讀不到 bundle id：${e.message}');
+    }
+  }
+
   /// Once, after the store exists.
   void attach(BookStore store) {
     // A share accepted before buying shows up as soon as the membership starts.

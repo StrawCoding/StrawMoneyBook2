@@ -1207,6 +1207,7 @@ class BankRow {
     required this.summary,
     this.time,
     this.isCardRecord,
+    this.maybeRepeat,
     this.transferFrom,
     this.balance,
   });
@@ -1218,6 +1219,9 @@ class BankRow {
   final String summary;
   String? time;
   bool? isCardRecord;
+
+  /// May be a line already counted (the card pages cannot say): never booked without the user.
+  bool? maybeRepeat;
   String? transferFrom, balance;
 
   /// Money put onto a stored-value card: a transfer, not income.
@@ -1230,6 +1234,7 @@ class BankRow {
     summary: j['summary'],
     time: j['time'],
     isCardRecord: j['isCardRecord'],
+    maybeRepeat: j['maybeRepeat'],
     transferFrom: j['transferFrom'],
     balance: j['balance'],
   );
@@ -1240,6 +1245,7 @@ class BankRow {
     'summary': summary,
     'time': time,
     'isCardRecord': isCardRecord,
+    'maybeRepeat': maybeRepeat,
     'transferFrom': transferFrom,
     'balance': balance,
   });

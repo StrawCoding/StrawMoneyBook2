@@ -386,6 +386,7 @@ AI 記帳|AI bookkeeping|AI 記帳
 這筆交易已有退款，金額不可小於退款金額，也不能改類型|This entry has a refund: it cannot go below the refunded amount or change type|返金があるため、返金額未満や種類の変更はできません
 帳戶已封存或刪除，請重新對應帳戶|The account is archived or deleted; map the bank account again|口座がアーカイブ済みか削除済みです。対応付けし直してください
 可能已記過|May already be recorded|記帳済みの可能性あり
+可能重複|May be a duplicate|重複の可能性あり
 確定嗎？|Are you sure?|よろしいですか？
 確認待匯入（{0}）|Review pending ({0})|取込待ちを確認（{0}）
 目標金額（選填）|Goal amount (optional)|目標金額（任意）

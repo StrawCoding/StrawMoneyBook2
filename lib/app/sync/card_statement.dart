@@ -38,13 +38,19 @@ class CardStatementReader {
 
   /// The period being read.
   int range;
-  final rows = <BankRow>[];
+  /// The card tables of every period read so far.
+  final _read = <List<List<String>>>[];
+
+  List<BankRow> get rows => BankParse.cardPurchases(_read);
   var done = false;
 
   /// Every picked period was read.
   var complete = false;
 
   var _submitted = false, _reload = false;
+
+  /// The wait has been restarted by a send in this try.
+  var _restarted = false;
 
   /// The bank said it is busy: nothing is asked until the page is loaded again.
   var _busy = false;
@@ -65,6 +71,9 @@ class CardStatementReader {
 
   /// Nothing to read: there is no account to put it in.
   void skip() => done = complete = true;
+
+  /// The run is over; what was read is all there will be.
+  void giveUp() => done = true;
 
   /// One step per call: open the statement page, then ask for each picked period.
   Future<void> step() async {
@@ -93,6 +102,12 @@ class CardStatementReader {
       case 'submitted':
         _submitted = true;
         _tries = 0;
+        // The query may follow a load that took most of the wait; it gets its own, once per try,
+        // so that a page refusing again and again still runs out.
+        if (!_restarted) {
+          _restarted = true;
+          _started = _now();
+        }
       case 'busy':
         _hold();
       case 'answer':
@@ -116,7 +131,7 @@ class CardStatementReader {
     if (done) return;
     if (_retries < maxRetries) {
       _retries++;
-      _busy = _same = _submitted = false;
+      _busy = _same = _submitted = _restarted = false;
       _tries = _opens = 0;
       _reload = true;
       _started = _now();
@@ -148,8 +163,8 @@ class CardStatementReader {
 
   /// One period of the statement has been read.
   void _take(List<List<List<String>>> tables) {
-    rows.addAll(BankParse.huaNan(tables).where((r) => r.summary.startsWith('刷卡')));
-    _submitted = _reload = _busy = _same = false;
+    _read.addAll(BankParse.unseenCardTables(_read, tables));
+    _submitted = _reload = _busy = _same = _restarted = false;
     _tries = _opens = _retries = 0;
     _started = null;
     final next = ranges.where((r) => r > range).firstOrNull;

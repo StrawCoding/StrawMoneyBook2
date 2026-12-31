@@ -71,7 +71,9 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final settings = Settings(prefs);
   _moveOldRemoteSettings(prefs);
-  final services = Services(settings, directory);
+  final native = NativeBridge();
+  await Services.identify(native);
+  final services = Services(settings, directory, native);
   final store = BookStore(directory, isMember: () => services.membership.isMember);
   services.attach(store);
   await services.sync.start();

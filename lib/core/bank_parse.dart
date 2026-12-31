@@ -3,6 +3,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math';
 
 import 'dates.dart';
 import 'models.dart';
@@ -139,8 +140,81 @@ abstract final class BankParse {
   }
 
   /// Whether the tables hold the card statement, with or without purchases on it.
-  static bool hasCardStatement(Tables tables) =>
-      tables.any((t) => t.any((r) => column(r, ['消費日']) != null && column(r, _cardAmountNames) != null));
+  static bool hasCardStatement(Tables tables) => tables.any((t) => _cardHeader(t) >= 0);
+
+  /// Where the column names of a card statement are; -1 when the table is not one.
+  static int _cardHeader(List<List<String>> table) =>
+      table.indexWhere((r) => column(r, ['消費日']) != null && column(r, _cardAmountNames) != null);
+
+  /// The card tables of one period's answer without the lines an earlier period already gave (the
+  /// same page again, or an overlap): a line equal in everything but its number is that line.
+  static Tables unseenCardTables(Tables earlier, Tables tables) {
+    String key(List<String> row, int? number) =>
+        [for (var i = 0; i < row.length; i++) if (i != number) _squash(row[i])].join('\u0001');
+    final left = <String, int>{};
+    for (final table in earlier) {
+      final start = _cardHeader(table);
+      if (start < 0) continue;
+      final number = column(table[start], ['No.', '序號']);
+      for (final row in table.skip(start + 1)) {
+        left.update(key(row, number), (n) => n + 1, ifAbsent: () => 1);
+      }
+    }
+    final out = <List<List<String>>>[];
+    for (final table in tables) {
+      final start = _cardHeader(table);
+      if (start < 0) continue;
+      final number = column(table[start], ['No.', '序號']);
+      final kept = table.sublist(0, start + 1);
+      for (final row in table.skip(start + 1)) {
+        final line = key(row, number);
+        if ((left[line] ?? 0) > 0) {
+          left[line] = left[line]! - 1;
+        } else {
+          kept.add(row);
+        }
+      }
+      out.add(kept);
+    }
+    return out;
+  }
+
+  /// The purchases of every period read, parsed together so that equal ones are numbered apart.
+  /// Where one day, amount and shop show both unposted and posted, it may be one purchase that
+  /// posted between the two queries: the extra lines are marked `maybeRepeat`.
+  static List<BankRow> cardPurchases(Tables tables, {CivilDate? today}) {
+    List<BankRow> purchases(Tables t) =>
+        huaNan(t, today: today).where((r) => r.summary.startsWith('刷卡')).toList();
+    String content(BankRow r) => '${r.dayKey}|${r.amountMinor}|${r.summary}';
+    final posted = <String, int>{}, unposted = <String, int>{};
+    for (final table in tables) {
+      final start = _cardHeader(table);
+      if (start < 0) continue;
+      final date = column(table[start], ['入帳日']);
+      for (final line in table.skip(start + 1)) {
+        final row = purchases([
+          [table[start], line],
+        ]).firstOrNull;
+        if (row == null) continue;
+        // A posting date may come without a year; any digit counts.
+        final isPosted = date != null && date < line.length && line[date].contains(RegExp(r'[0-9]'));
+        (isPosted ? posted : unposted).update(content(row), (n) => n + 1, ifAbsent: () => 1);
+      }
+    }
+    final extra = {
+      for (final e in posted.entries)
+        if (unposted[e.key] case final n?) e.key: min(e.value, n),
+    };
+    final rows = purchases(tables);
+    for (final row in rows.reversed) {
+      final count = extra[content(row)] ?? 0;
+      if (count > 0) {
+        row.maybeRepeat = true;
+        extra[content(row)] = count - 1;
+      }
+    }
+    return rows;
+  }
 
   /// 消費日｜入帳日｜消費明細｜…｜新臺幣金額. null when the table is not one.
   static List<BankRow>? _cardStatement(List<List<String>> table, CivilDate today, int Function(String) next) {

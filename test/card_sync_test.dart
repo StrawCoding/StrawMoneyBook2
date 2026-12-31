@@ -20,6 +20,7 @@ class _Page {
   final answers = <Map<String, dynamic>>[];
   var tables = <Object>[];
   var busy = false, stops = 0;
+  void Function(Map<String, Object?> arguments)? onSend;
 
   late final reader = CardStatementReader(
     ranges: [0, 2],
@@ -31,6 +32,7 @@ class _Page {
     },
     send: (call, arguments) async {
       sent.add(arguments);
+      onSend?.call(arguments);
       return answers.isEmpty ? {'state': 'waiting'} : answers.removeAt(0);
     },
     stop: () async => stops++,
@@ -91,6 +93,13 @@ void main() {
   group('reader', () {
     test('reads each picked period and no other', () async {
       final page = _Page()..tables = [_table];
+      page.onSend = (arguments) {
+        if (arguments['range'] == 2) {
+          page.tables = [
+            [_table.first, ['1', '2026/11/02', '2026/11/04', '另一家', '80']],
+          ];
+        }
+      };
       page.answers.addAll([
         {'state': 'opened'},
         {'state': 'submitted'},

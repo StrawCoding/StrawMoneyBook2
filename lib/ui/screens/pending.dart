@@ -103,7 +103,9 @@ class _PendingScreenState extends State<PendingScreen> {
     // What the other source seems to have booked starts unpicked.
     final doubtful = <String>{
       for (final b in items.bank)
-        if (b.row.amountMinor < 0 && book.mayBeBooked(b.row.amountMinor, b.row.dayKey, 'einvoice-')) b.id,
+        if (b.row.maybeRepeat == true ||
+            (b.row.amountMinor < 0 && book.mayBeBooked(b.row.amountMinor, b.row.dayKey, 'einvoice-')))
+          b.id,
       for (final i in items.invoices)
         if (book.mayBeBooked(i.amount * 100, i.dayKey, 'bank-') || book.mayBeBooked(i.amount * 100, i.dayKey, 'card-'))
           i.number,
@@ -125,6 +127,8 @@ class _PendingScreenState extends State<PendingScreen> {
           if (b.accountId == accountId && unsure.contains(b.row.id)) b.id,
       ]);
     }
+    // A line that only now looks doubtful stops being picked; a later tap by the user stays.
+    _picked.removeAll(doubtful.difference(_maybe));
     _maybe = doubtful;
     _picked
       ..retainAll(ids)
@@ -316,7 +320,9 @@ class _PendingScreenState extends State<PendingScreen> {
                   icon: store.categoryIcon(choice.categoryId),
                   title: title,
                   detail: day,
-                  notes: _maybe.contains(id) ? [T('可能已記過')] : const [],
+                  notes: _maybe.contains(id)
+                      ? [items.bank.any((b) => b.id == id && b.row.maybeRepeat == true) ? T('可能重複') : T('可能已記過')]
+                      : const [],
                   noteColor: context.smb.danger,
                   amount: amount,
                   amountColor: income ? context.smb.ok : context.smb.danger,

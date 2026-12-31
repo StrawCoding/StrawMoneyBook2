@@ -35,6 +35,17 @@ class PendingImports {
 
   int get count => bank.length + invoices.length;
 
+  /// Adds what was gathered while the kept list could not be read.
+  void merge(PendingImports other) {
+    final gone = [...discarded, ...other.discarded.where((id) => !discarded.contains(id))];
+    discarded = gone.sublist(gone.length > 500 ? gone.length - 500 : 0);
+    final have = {for (final b in bank) b.id}, numbers = {for (final i in invoices) i.number};
+    bank.addAll(other.bank.where((b) => !have.contains(b.id)));
+    invoices.addAll(other.invoices.where((i) => !numbers.contains(i.number)));
+    bank.removeWhere((b) => gone.contains(b.id));
+    invoices.removeWhere((i) => gone.contains('einvoice-${i.number}'));
+  }
+
   List<BankRow> rows(String accountId) => [
     for (final b in bank)
       if (b.accountId == accountId) b.row,
@@ -56,6 +67,14 @@ class PendingImports {
     final all = rows(accountId);
     final have = {for (final r in all) r.id};
     final gone = discarded.toSet();
+    // A later fetch that doubts a waiting line marks it.
+    final marked = {
+      for (final r in fresh)
+        if (r.maybeRepeat == true) r.id,
+    };
+    for (final r in all) {
+      if (marked.contains(r.id)) r.maybeRepeat = true;
+    }
     all.addAll(fresh.where((r) => !have.contains(r.id) && !gone.contains('${r.id}-$accountId')));
     bank.removeWhere((b) => b.accountId == accountId);
     // Matched against the book as one set, so two equal payments stay two.

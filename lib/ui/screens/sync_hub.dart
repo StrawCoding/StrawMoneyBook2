@@ -434,6 +434,7 @@ class _BankPortalViewState extends State<_BankPortalView> with PortalHost {
               _Menu([
                 (T('自動登入設定'), () => _open(LoginForm(site: 'hncb', fields: huaNanFields))),
                 (_showPage ? T('隱藏網頁') : T('顯示網頁（疑難排解）'), () => setState(() => _showPage = !_showPage)),
+                (T('刷卡查詢期別'), () => _open(const CardRangeScreen())),
                 (T('重設帳戶對應'), portal.resetMapping),
                 (
                   T('匯出簽署紀錄'),

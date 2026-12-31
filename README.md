@@ -74,7 +74,7 @@ SMB_FRONTEND=/path/to/StrawMoneyBook/frontend TZ=Asia/Taipei node tools/export-g
 `flutter/rewrite` 目前建的是獨立的「StrawMB 測試」App，和正式版並存安裝，資料、鑰匙圈、小工具、iCloud 與備份檔互不相通。
 
 - 帳本不會自動接手：在正式版匯出備份檔，再到測試版匯入。覆蓋安裝的接手程式仍保留，只有改回正式身分後才用得到。
-- App Store 內購不適用（商品屬於正式版），測試版直接開放會員功能。
+- App Store 內購不適用（商品屬於正式版），測試版直接開放會員功能（只在實際 bundle id 以 `.test` 結尾時）。Android 的 applicationId 也加了 `.test`。
 - Google Drive 備份停用；WebDAV／SFTP 只讀寫 `StrawMBTest-` 開頭的檔案。
 - 沒有 iCloud 權限的建置（例如側載）：`SMB_ICLOUD_CONTAINER` 留空，iCloud 雲碟、帳本同步與共享會回報不可用。
 - 新的 iCloud 容器要先在 CloudKit Dashboard 部署 schema（`Consent`、`Item`）到 Production，TestFlight 版的帳本同步才能用。
@@ -86,7 +86,7 @@ SMB_FRONTEND=/path/to/StrawMoneyBook/frontend TZ=Asia/Taipei node tools/export-g
 3. `lib/app/identity.dart`：`AppIdentity.current = shipping`。
 4. `.github/workflows/testflight.yml`：secret 名稱拿掉 `TEST_`，Release 標籤改回 `v<版本>`。
 
-`flutter test` 會檢查前三項是否一致。
+另外把 `android/app/build.gradle.kts` 的 applicationId 拿掉 `.test`。`flutter test` 會檢查前三項是否一致。
 
 ## 與 SMB 的差異
 

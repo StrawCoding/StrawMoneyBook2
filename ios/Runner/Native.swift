@@ -88,6 +88,7 @@ final class Native: NSObject, ASWebAuthenticationPresentationContextProviding, U
             throw Failure("iCloud is not set up in this build")
         }
         switch method {
+        case "app.bundleId": return Bundle.main.bundleIdentifier ?? ""
         case "keychain.get": return Keychain.load(try text("account"))
         case "keychain.set": try Keychain.save(try text("value"), account: try text("account")); return nil
         case "keychain.deleteAll": Keychain.deleteAll(); return nil

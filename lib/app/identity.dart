@@ -19,8 +19,12 @@ class AppIdentity {
   /// with the shipping app is safe.
   final String backupPrefix;
 
-  /// The App Store sells nothing to the test app, so member features are simply open there.
-  bool get membershipUnlocked => test;
+  /// The bundle id the app really runs under, asked from iOS at launch; "" when unknown.
+  static String bundleId = '';
+
+  /// The App Store sells nothing to the test app, so member features are simply open there. Only
+  /// under a `.test` bundle id: a build that ships under another one never gives them away.
+  bool get membershipUnlocked => test && bundleId.endsWith('.test');
 
   /// The test app has no Google client of its own, and the shipping app's would reach its backups.
   bool get googleDrive => !test;
