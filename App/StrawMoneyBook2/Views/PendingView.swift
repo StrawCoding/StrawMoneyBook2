@@ -14,23 +14,50 @@ final class PendingInbox: ObservableObject {
         return folder.appendingPathComponent("pending.json")
     }
 
+    /// False while the file cannot be read: it is left as it is.
+    private var loaded = false
+
     private init() {
-        items = (try? JSONDecoder().decode(PendingImports.self, from: Data(contentsOf: Self.url))) ?? PendingImports()
+        items = PendingImports()
+        load()
+    }
+
+    private func load() {
+        let result = PendingImports.load(from: Self.url)
+        if let aside = result.setAside { AppLog.shared.write("暫存清單無法解讀，原檔保留為 \(aside.lastPathComponent)") }
+        guard let found = result.items else { return AppLog.shared.write("暫存清單無法讀取，先不寫入") }
+        loaded = true
+        items = found
     }
 
     func change(_ body: (inout PendingImports) -> Void) {
+        if !loaded { load() }
         var next = items
         body(&next)
         guard next != items else { return }
         items = next
+        if loaded { save() }
+    }
+
+    private func save() {
         do {
-            try JSONEncoder().encode(next).write(to: Self.url, options: [.atomic, .completeFileProtection])
+            try JSONEncoder().encode(items).write(to: Self.url, options: [.atomic, .completeFileProtection])
         } catch {
             AppLog.shared.write("暫存清單無法儲存：\(error.localizedDescription)")
         }
     }
 
-    func clear() { change { $0 = PendingImports() } }
+    /// Asked for by the user, so it is written even over a file that could not be read.
+    func clear() {
+        (items, loaded) = (PendingImports(), true)
+        save()
+        // The lists set aside as unreadable hold the same kind of lines.
+        let folder = Self.url.deletingLastPathComponent()
+        for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        where file.lastPathComponent.hasPrefix(Self.url.lastPathComponent + ".broken-") {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
 }
 
 /// 待匯入清單：勾選、改分類後寫入帳本。

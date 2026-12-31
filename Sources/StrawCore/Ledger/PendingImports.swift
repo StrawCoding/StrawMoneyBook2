@@ -1,3 +1,5 @@
+import Foundation
+
 /// Lines fetched from the bank and the e-invoice platform that wait for the user to book or discard them.
 public struct PendingImports: Codable, Equatable {
     public struct BankLine: Codable, Equatable, Identifiable {
@@ -14,6 +16,18 @@ public struct PendingImports: Codable, Equatable {
     public init() {}
 
     public var count: Int { bank.count + invoices.count }
+
+    /// Reads the kept list; no file is an empty list. A file that cannot be decoded is renamed and
+    /// kept (`setAside`). `items` is nil when the file is there but cannot be read or renamed: it
+    /// must not be written over then.
+    public static func load(from url: URL, now: Date = Date()) -> (items: PendingImports?, setAside: URL?) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return (PendingImports(), nil) }
+        guard let data = try? Data(contentsOf: url) else { return (nil, nil) }
+        if let items = try? JSONDecoder().decode(PendingImports.self, from: data) { return (items, nil) }
+        let aside = url.appendingPathExtension("broken-\(Int(now.timeIntervalSince1970))")
+        do { try FileManager.default.moveItem(at: url, to: aside) } catch { return (nil, nil) }
+        return (PendingImports(), aside)
+    }
 
     public func rows(accountId: String) -> [BankRow] { bank.filter { $0.accountId == accountId }.map(\.row) }
 

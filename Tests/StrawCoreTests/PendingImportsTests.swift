@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 @testable import StrawCore
 
@@ -21,5 +22,47 @@ final class PendingImportsTests: XCTestCase {
         XCTAssertEqual(pending.bank.map(\.row.summary), ["乙"])
         pending.discard(bank: [pending.bank[0].id], invoices: ["AB12345678"])
         XCTAssertEqual(pending.count, 0)
+    }
+}
+
+final class PendingFileTests: XCTestCase {
+    private var folder: URL!
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: folder) }
+
+    func testNoFileIsAnEmptyList() {
+        let result = PendingImports.load(from: folder.appendingPathComponent("pending.json"))
+        XCTAssertEqual(result.items, PendingImports())
+        XCTAssertNil(result.setAside)
+    }
+
+    func testBrokenFileIsKeptAside() throws {
+        let url = folder.appendingPathComponent("pending.json")
+        try Data("{half".utf8).write(to: url)
+        let result = PendingImports.load(from: url, now: Date(timeIntervalSince1970: 5))
+        XCTAssertEqual(result.items, PendingImports())
+        XCTAssertEqual(result.setAside?.lastPathComponent, "pending.json.broken-5")
+        XCTAssertEqual(try String(contentsOf: XCTUnwrap(result.setAside), encoding: .utf8), "{half")
+    }
+
+    func testUnreadableFileIsNotReplacedByAnEmptyList() throws {
+        // A folder in the file's place cannot be read, whoever runs the test.
+        let url = folder.appendingPathComponent("pending.json")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+        XCTAssertNil(PendingImports.load(from: url).items)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testSavedListComesBack() throws {
+        let url = folder.appendingPathComponent("pending.json")
+        var items = PendingImports()
+        items.discard(bank: ["x"], invoices: [])
+        try JSONEncoder().encode(items).write(to: url)
+        XCTAssertEqual(PendingImports.load(from: url).items, items)
     }
 }

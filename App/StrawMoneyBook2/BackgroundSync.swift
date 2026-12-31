@@ -98,6 +98,9 @@ final class BackgroundSync {
             if unticked > 20 || portal.needsMapping { break }
             await pause()
         }
+        // Out of steps with some periods read: they are not left to the next run.
+        portal.keepWhatWasRead()
+        added += portal.added
         return T("華南銀行：需要您開啟「銀行同步」完成")
     }
 

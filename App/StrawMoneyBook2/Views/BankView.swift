@@ -493,20 +493,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     // The debit card statement page, read after the accounts.
-    private var cardRange = BankPortal.cardRanges[0]
-    private var cardSubmitted = false
-    private var cardTries = 0
-    /// When the current try at the card page began; after 30 seconds the page is loaded again, twice at most.
-    private var cardStarted: Date?
-    private var cardRetries = 0
-    private var cardReload = false
-    /// The bank said it is busy: nothing is asked until the page is loaded again.
-    private var cardBusy = false
-    /// The bank refused because the page already shows the period asked for.
-    private var cardSame = false
-    /// Times the statement page was asked for, for the period being read.
-    private var cardOpens = 0
-    private var cardRows: [BankRow] = []
+    private var card = CardSync(ranges: BankPortal.cardRanges)
     private var cardDone = false
     /// Where the card's purchases go, and the first day wanted.
     private var cardAccount: (bank: String, since: String)?
@@ -562,8 +549,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func tick() async {
         let syncing = Automation.sync
         // Checked before waiting on the page, so that one that never finishes loading is retried too.
-        if syncing, !cardDone, preview == nil, !needsMapping,
-           let began = cardStarted, Date().timeIntervalSince(began) > 30 {
+        if syncing, !cardDone, preview == nil, !needsMapping, card.overdue() {
             return await retryCards()
         }
         guard let host = view.url?.host, Self.isBank(host), !view.isLoading,
@@ -765,23 +751,13 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     private func resetCards() {
-        (cardRange, cardSubmitted, cardTries, cardOpens, cardRows, cardDone, cardAccount) = (Self.cardRanges[0], false, 0, 0, [], false, nil)
-        (cardStarted, cardRetries, cardReload) = (nil, 0, false)
-        (cardBusy, cardSame) = (false, false)
+        card = CardSync(ranges: Self.cardRanges)
+        (cardDone, cardAccount) = (false, nil)
     }
 
-    /// Loads the page again in a few seconds, counted as one of the two reloads.
     private func holdCards() {
-        AppLog.shared.write("華南主機忙碌中（期別 \(cardRange)），稍後重新載入")
-        cardBusy = true
-        cardStarted = Date(timeIntervalSinceNow: -25)
-    }
-
-    /// A page that already shows the period has to be loaded afresh before it takes the query.
-    private func reloadShownCards() -> Bool {
-        guard cardSame else { return false }
-        (cardSame, cardSubmitted, cardOpens, cardReload) = (false, false, 0, true)
-        return true
+        AppLog.shared.write("華南主機忙碌中（期別 \(card.range)），稍後重新載入")
+        card.hold()
     }
 
     /// Card purchases go to the mapped account that already holds some, else the first mapped one.
@@ -806,15 +782,15 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private func readCards() async {
         guard cardAccount != nil else { cardDone = true; return }
         status = T("讀取簽帳卡刷卡紀錄…")
-        if cardStarted == nil { cardStarted = Date() }
-        if cardBusy || reloadShownCards() { return }
-        cardTries += 1
-        if cardSubmitted {
+        card.begin()
+        if card.busy || card.reloadShown() { return }
+        card.step()
+        if card.submitted {
             _ = await run("window.__smbFresh = true")
             let tables = await run(Self.tables) as? [[[String]]] ?? []
             var answered = BankRow.hasCardStatement(tables: tables)
             // A period without purchases may come back as a plain "no data" page.
-            if !answered, cardTries > 2 { answered = await run(Self.nothingFound) as? Bool ?? false }
+            if !answered, card.tries > 2 { answered = await run(Self.nothingFound) as? Bool ?? false }
             if answered {
                 takeCards(tables)
                 return
@@ -822,11 +798,11 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             if await run(Self.hostBusy) as? Bool == true { return holdCards() }
         } else {
             let step = await send(Self.cardScript + "(range, open, direct, reload)",
-                                  ["range": cardRange, "open": cardOpens == 0, "direct": !directOff,
-                                   "reload": cardReload])
-            if reloadShownCards() { return }
+                                  ["range": card.range, "open": card.opens == 0, "direct": !directOff,
+                                   "reload": card.reload])
+            if card.reloadShown() { return }
             switch step["state"] as? String {
-            case "submitted": (cardSubmitted, cardTries) = (true, 0)
+            case "submitted": card.sent()
             case "busy": holdCards()
             case "answer":
                 let tables = step["tables"] as? [[[String]]] ?? []
@@ -837,7 +813,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                     AppLog.shared.write("華南直接查詢讀不到刷卡紀錄，表格結構：\(BankRow.layout(tables: tables))")
                 }
                 return
-            case "opened": (cardOpens, cardReload) = (cardOpens + 1, false)
+            case "opened": card.opened()
             case "login": finishCards(complete: false)
             default: break
             }
@@ -846,40 +822,37 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     /// Loads the statement page afresh, or gives up after the second reload.
     private func retryCards() async {
-        if cardRetries < 2 {
-            cardRetries += 1
-            (cardBusy, cardSame) = (false, false)
-            (cardSubmitted, cardTries, cardOpens, cardReload, cardStarted) = (false, 0, 0, true, Date())
+        if card.retry() {
             view.stopLoading()
-            AppLog.shared.write("華南刷卡紀錄沒有結果，重新載入（第 \(cardRetries) 次）")
+            AppLog.shared.write("華南刷卡紀錄沒有結果，重新載入（第 \(card.retries) 次）")
             return
         }
         let tables = await run(Self.tables) as? [[[String]]] ?? []
         let page = await run(Self.cardShape) as? String ?? ""
-        AppLog.shared.write("華南刷卡紀錄讀取失敗（期別 \(cardRange)，已送出 \(cardSubmitted)），頁面：\(page)，表格結構：\(BankRow.layout(tables: tables))")
+        AppLog.shared.write("華南刷卡紀錄讀取失敗（期別 \(card.range)，已送出 \(card.submitted)），頁面：\(page)，表格結構：\(BankRow.layout(tables: tables))")
         finishCards(complete: false)
         finished = true
     }
 
     /// One period of the statement has been read.
     private func takeCards(_ tables: [[[String]]]) {
-        cardRows += BankRow.huaNan(tables: tables).filter { $0.summary.hasPrefix("刷卡") }
-        (cardSubmitted, cardTries, cardOpens) = (false, 0, 0)
-        (cardStarted, cardRetries, cardReload) = (nil, 0, false)
-        (cardBusy, cardSame) = (false, false)
-        if let next = Self.cardRanges.first(where: { $0 > cardRange }) { cardRange = next }
-        else { finishCards(complete: true) }
+        if !card.take(tables) { finishCards(complete: true) }
     }
 
     private func finishCards(complete: Bool) {
         cardDone = true
         guard let target = cardAccount else { return }
-        let found = cardRows.filter { $0.dayKey >= target.since }
-        cardRows = []
+        let found = card.rows(since: target.since)
         if !found.isEmpty { book(found, bankAccount: target.bank, complete: false) }
         else if added == 0 && complete { status = T("刷卡紀錄沒有新明細") }
         if !complete { problem = T("簽帳卡刷卡紀錄沒有讀完，下次同步會再試") }
         if !complete { status = T("簽帳卡刷卡紀錄沒有讀完，下次同步會再試") }
+    }
+
+    /// For a run that is stopped before the last period: what has been read is kept now.
+    func keepWhatWasRead() {
+        guard !cardDone, cardAccount != nil else { return }
+        finishCards(complete: false)
     }
 
     func scrapeByHand() {
@@ -1106,8 +1079,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         // Left open it freezes the page, and there is nothing for the user to decide.
-        if cardStarted != nil, !cardDone, message.contains("查詢結果和查詢條件相符") {
-            cardSame = true
+        if card.started != nil, !cardDone, message.contains("查詢結果和查詢條件相符") {
+            card.pageAlreadyShown()
             return completionHandler()
         }
         present(message, on: webView, actions: [(T("好"), completionHandler)], fallback: completionHandler)

@@ -13,6 +13,9 @@ jobs:
       - name: Core tests (StrawCore golden parity)
         run: swift test
 
+      - name: Web page script tests
+        run: node --test Tests/js/*.test.mjs
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
