@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>StrawMB</string>
+	<string>$(SMB_DISPLAY_NAME)</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>StrawMB</string>
+	<string>$(SMB_DISPLAY_NAME)</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -71,28 +71,32 @@
 		<dict>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>strawmb2</string>
+				<string>$(SMB_URL_SCHEME)</string>
 			</array>
 		</dict>
 	</array>
 	<key>FlutterDeepLinkingEnabled</key>
 	<false/>
 	<key>NSFaceIDUsageDescription</key>
-	<string>用 Face ID 解鎖 StrawMB</string>
+	<string>用 Face ID 解鎖 $(SMB_DISPLAY_NAME)</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>連到你區域網路上的備份伺服器</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>選擇照片作為附件或背景</string>
+	<key>SMBICloudContainer</key>
+	<string>$(SMB_ICLOUD_CONTAINER)</string>
+	<key>SMBKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(SMB_BUNDLE_ID).shared</string>
 	<key>CKSharingSupported</key>
 	<true/>
 	<key>NSUbiquitousContainers</key>
 	<dict>
-		<key>iCloud.com.strawcoding.strawmoneybook2</key>
+		<key>iCloud.com.strawcoding.strawmoneybook2.test</key>
 		<dict>
 			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
 			<true/>
 			<key>NSUbiquitousContainerName</key>
-			<string>StrawMB</string>
+			<string>$(SMB_DISPLAY_NAME)</string>
 			<key>NSUbiquitousContainerSupportedFolderLevels</key>
 			<string>None</string>
 		</dict>

@@ -1,0 +1,6 @@
+// Which app this builds as. These are the values of the separate TEST app, which installs beside the
+// shipping one and shares none of its data. To become the shipping app, see README "測試版".
+SMB_BUNDLE_ID = com.strawcoding.strawmoneybook2.test
+SMB_DISPLAY_NAME = StrawMB 測試
+SMB_URL_SCHEME = strawmb2test
+SMB_ICLOUD_CONTAINER = iCloud.com.strawcoding.strawmoneybook2.test

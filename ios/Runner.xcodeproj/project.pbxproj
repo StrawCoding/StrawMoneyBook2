@@ -492,7 +492,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.strawcoding.strawmoneybook2;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SMB_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -675,7 +675,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.strawcoding.strawmoneybook2;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SMB_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -699,7 +699,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.strawcoding.strawmoneybook2;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SMB_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -709,7 +709,7 @@
 		};
 		9C37C3CD2D2FDAB5405D8123 /* Profile */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = Widget/Widget.entitlements;
@@ -723,7 +723,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
-				PRODUCT_BUNDLE_IDENTIFIER = com.strawcoding.strawmoneybook2.widget;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SMB_BUNDLE_ID).widget";
 				PRODUCT_NAME = SMBWidget;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -735,7 +735,7 @@
 		};
 		C59D6BB1B5C8CEF60FA6AC57 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			baseConfigurationReference = 9740EEB21CF90195004384FC /* Debug.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = Widget/Widget.entitlements;
@@ -749,7 +749,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
-				PRODUCT_BUNDLE_IDENTIFIER = com.strawcoding.strawmoneybook2.widget;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SMB_BUNDLE_ID).widget";
 				PRODUCT_NAME = SMBWidget;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -760,7 +760,7 @@
 		};
 		DCCA9A64DEFC6007E644C839 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = Widget/Widget.entitlements;
@@ -774,7 +774,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
-				PRODUCT_BUNDLE_IDENTIFIER = com.strawcoding.strawmoneybook2.widget;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SMB_BUNDLE_ID).widget";
 				PRODUCT_NAME = SMBWidget;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;

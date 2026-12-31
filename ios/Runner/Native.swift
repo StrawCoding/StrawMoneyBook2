@@ -13,7 +13,8 @@ import WidgetKit
 /// app used, signing, reading picture codes and the widget. One channel, one method per action.
 final class Native: NSObject, ASWebAuthenticationPresentationContextProviding, UICloudSharingControllerDelegate {
     static let shared = Native()
-    static let containerID = "iCloud.com.strawcoding.strawmoneybook2"
+    /// Empty when this build has no iCloud of its own; everything iCloud is then refused.
+    static let containerID = Bundle.main.object(forInfoDictionaryKey: "SMBICloudContainer") as? String ?? ""
 
     struct Failure: LocalizedError {
         let errorDescription: String?
@@ -51,6 +52,7 @@ final class Native: NSObject, ASWebAuthenticationPresentationContextProviding, U
     }
 
     func accept(_ metadata: CKShare.Metadata) {
+        guard !Native.containerID.isEmpty else { return }
         invitation = metadata
         Task { @MainActor in await self.takeInvitation() }
     }
@@ -80,6 +82,10 @@ final class Native: NSObject, ASWebAuthenticationPresentationContextProviding, U
         func bytes(_ key: String) throws -> Data {
             guard let value = args[key] as? FlutterStandardTypedData else { throw Failure("missing \(key)") }
             return value.data
+        }
+        if Native.containerID.isEmpty, method.hasPrefix("cloud.") || method.hasPrefix("icloud.") {
+            if method == "cloud.available" { return false }
+            throw Failure("iCloud is not set up in this build")
         }
         switch method {
         case "keychain.get": return Keychain.load(try text("account"))
@@ -526,22 +532,19 @@ enum ICloudBackup {
 
 /// Today's figures, left in a keychain group the widget is also signed for.
 enum WidgetStore {
-    static func delete() {
-        SecItemDelete([
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "com.strawcoding.strawmoneybook2.widget",
-            kSecAttrAccessGroup as String: "A6W46KPS62.com.strawcoding.strawmoneybook2.shared",
-        ] as CFDictionary)
-    }
+    /// This build's own group; the test app and the shipping one never read each other's figures.
+    private static let base: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "com.strawcoding.strawmoneybook2.widget",
+        kSecAttrAccessGroup as String: Bundle.main.object(forInfoDictionaryKey: "SMBKeychainGroup") as? String ?? "",
+    ]
+
+    static func delete() { SecItemDelete(base as CFDictionary) }
 
     static func save(_ values: [String: Any]) throws {
         let data = try JSONSerialization.data(withJSONObject: values)
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "com.strawcoding.strawmoneybook2.widget",
-            kSecAttrAccount as String: "snapshot",
-            kSecAttrAccessGroup as String: "A6W46KPS62.com.strawcoding.strawmoneybook2.shared",
-        ]
+        var query = base
+        query[kSecAttrAccount as String] = "snapshot"
         if SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecItemNotFound {
             var item = query
             item[kSecValueData as String] = data

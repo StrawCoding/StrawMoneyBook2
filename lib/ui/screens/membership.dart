@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/app_log.dart';
+import '../../app/identity.dart';
 import '../../app/services.dart';
 import '../scope.dart';
 import '../widgets/kit.dart';
@@ -59,6 +60,9 @@ class _MembershipBodyState extends State<MembershipBody> {
       (T('訂閱項目'), T('最多 1 個'), T('無限制')),
     ];
     Future<void> open(String url) => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    if (AppIdentity.current.membershipUnlocked) {
+      return SmbCard(child: Text(T('這是測試版，無法購買；會員功能全部開放供測試。')));
+    }
 
     return ListenableBuilder(
       listenable: membership,

@@ -165,11 +165,14 @@ Map<String, dynamic>? _lastReply(String text) {
   return found;
 }
 
+/// The URL scheme of the app the reply is meant to come back to.
+String auditScheme = 'strawmb2';
+
 /// The JSON inside a link, a code block or a whole chat reply.
 Map<String, dynamic>? auditReply(String input) {
   if (utf8.encode(input).length > 300000) return null;
   // A link wins over any draft JSON written before it.
-  const marker = 'strawmb2://audit?data=';
+  final marker = '$auditScheme://audit?data=';
   final at = input.toLowerCase().lastIndexOf(marker);
   if (at >= 0) {
     final rest = input.substring(at + marker.length);
@@ -315,7 +318,7 @@ extension Audit on LedgerBook {
 
 先用繁體中文列出你發現的問題，最後附上一個匯入連結，放在程式碼區塊裡，格式：
 
-strawmb2://audit?data=<下面這種 JSON，經 URL 編碼>
+$auditScheme://audit?data=<下面這種 JSON，經 URL 編碼>
 
 JSON 格式（t?、a?、c?、b? 要換成本檔實際的代碼，<查帳編號> 換成上面的查帳編號）：
 {"audit":"<查帳編號>","changes":[

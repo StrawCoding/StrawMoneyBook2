@@ -41,10 +41,13 @@ abstract final class SyncThrottle {
 /// Names of backup files: one per backup run, stamped to the second.
 abstract final class BackupFiles {
   static const defaultKeep = 3;
-  static final _stamped = RegExp(r'^StrawMB-\d{4}-\d{2}-\d{2}-\d{6}\.json$');
+  /// What this app's files are called; others in the same folder are never listed or removed.
+  static String prefix = 'StrawMB-';
+  static bool _stamped(String name) =>
+      name.startsWith(prefix) && RegExp(r'^\d{4}-\d{2}-\d{2}-\d{6}\.json$').hasMatch(name.substring(prefix.length));
 
   /// [stamp] is "yyyy-MM-dd-HHmmss".
-  static String name(String stamp) => 'StrawMB-$stamp.json';
+  static String name(String stamp) => '$prefix$stamp.json';
 
   static String stamp(DateTime t) {
     String two(int v) => v.toString().padLeft(2, '0');
@@ -53,13 +56,14 @@ abstract final class BackupFiles {
 
   /// Backup files only, newest first. The "latest" copy from older versions goes last.
   static List<String> sorted(Iterable<String> names) {
-    final all = names.toSet().where((n) => n.startsWith('StrawMB-') && n.endsWith('.json')).toList();
+    final all = names.toSet().where((n) => n.startsWith(prefix) && n.endsWith('.json')).toList();
     String stem(String n) => n.substring(0, n.length - 5);
-    final dated = all.where((n) => n != 'StrawMB-latest.json').toList()..sort((a, b) => stem(b).compareTo(stem(a)));
-    return all.contains('StrawMB-latest.json') ? [...dated, 'StrawMB-latest.json'] : dated;
+    final latest = '${prefix}latest.json';
+    final dated = all.where((n) => n != latest).toList()..sort((a, b) => stem(b).compareTo(stem(a)));
+    return all.contains(latest) ? [...dated, latest] : dated;
   }
 
   /// Files to delete so that [keep] remain. Only stamped files are ever removed.
   static List<String> expired(Iterable<String> names, int keep) =>
-      sorted(names).where(_stamped.hasMatch).skip(max(1, keep)).toList();
+      sorted(names).where(_stamped).skip(max(1, keep)).toList();
 }

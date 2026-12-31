@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import '../core/ledger_book.dart';
 import '../core/sync_timing.dart';
 import 'app_log.dart';
+import 'identity.dart';
 import 'keychain.dart';
 import 'l10n.dart';
 import 'services.dart';
@@ -48,7 +49,7 @@ class BackupService extends ChangeNotifier {
 
   /// iCloud Drive and Google sign-in need the iPhone.
   List<BackupKind> get kinds => [
-    if (native.available) ...[BackupKind.icloud, BackupKind.google],
+    if (native.available) ...[BackupKind.icloud, if (AppIdentity.current.googleDrive) BackupKind.google],
     BackupKind.webdav,
     BackupKind.sftp,
   ];

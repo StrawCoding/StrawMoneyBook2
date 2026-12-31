@@ -1,6 +1,7 @@
 name: TestFlight
 
-# 手動觸發時 Archive 並上傳到 App Store Connect（TestFlight），並建立 GitHub Release v<版本>（附簽名 IPA）。
+# 手動觸發時 Archive 並上傳到 App Store Connect（TestFlight），並建立 GitHub 預發行版 flutter-test-v<版本>（附簽名 IPA）。
+# 目前建的是獨立的「測試版 App」（ios/Flutter/AppIdentity.xcconfig），描述檔用 APPLE_TEST_* secret，不和正式版共用。
 on:
   workflow_dispatch:
 
@@ -14,15 +15,14 @@ jobs:
       DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
       DIST_P12_BASE64: ${{ secrets.APPLE_DIST_P12_BASE64 }}
       DIST_P12_PASSWORD: ${{ secrets.APPLE_DIST_P12_PASSWORD }}
-      PROFILE_BASE64: ${{ secrets.APPLE_APPSTORE_PROFILE_BASE64 }}
-      PROFILE_NAME: ${{ secrets.APPLE_APPSTORE_PROFILE_NAME }}
+      PROFILE_BASE64: ${{ secrets.APPLE_TEST_APPSTORE_PROFILE_BASE64 }}
+      PROFILE_NAME: ${{ secrets.APPLE_TEST_APPSTORE_PROFILE_NAME }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
       # 小工具是獨立的 App ID，需要自己的描述檔
-      WIDGET_PROFILE_BASE64: ${{ secrets.APPLE_WIDGET_PROFILE_BASE64 }}
-      WIDGET_PROFILE_NAME: ${{ secrets.APPLE_WIDGET_PROFILE_NAME }}
-      BUNDLE_ID: com.strawcoding.strawmoneybook2
+      WIDGET_PROFILE_BASE64: ${{ secrets.APPLE_TEST_WIDGET_PROFILE_BASE64 }}
+      WIDGET_PROFILE_NAME: ${{ secrets.APPLE_TEST_WIDGET_PROFILE_NAME }}
     steps:
       - uses: actions/checkout@v4
 
@@ -31,8 +31,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="$(sed -nE 's/^version: ([0-9.]+).*/\1/p' pubspec.yaml)"
-          if gh release view "v${VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release v${VERSION} already exists. Bump version in pubspec.yaml (SMB convention: every release has a new version)."
+          if gh release view "flutter-test-v${VERSION}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release flutter-test-v${VERSION} already exists. Bump version in pubspec.yaml (SMB convention: every release has a new version)."
             exit 1
           fi
           TOP="$(awk '/^## v/{ print; exit }' release-notes.pending.md)"
@@ -70,6 +70,7 @@ jobs:
 
       - name: Write ExportOptions.plist
         run: |
+          BUNDLE_ID="$(sed -nE 's/^SMB_BUNDLE_ID *= *([^ ]+).*/\1/p' ios/Flutter/AppIdentity.xcconfig)"
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -139,13 +140,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v${APP_VERSION}"
+          TAG="flutter-test-v${APP_VERSION}"
           # Notes = newest "## v" section of release-notes.pending.md (SMB convention: version tag, one release per version)
           awk '/^## v/{ if (n++) exit } n' release-notes.pending.md > "$RUNNER_TEMP/notes.md"
           gh release create "$TAG" "$IPA_OUT" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "StrawMoneyBook2 ${APP_VERSION}" \
+            --title "StrawMoneyBook2 Flutter 測試版 ${APP_VERSION}" \
+            --prerelease --latest=false \
             --notes-file "$RUNNER_TEMP/notes.md"
 
       - name: Clean up signing material

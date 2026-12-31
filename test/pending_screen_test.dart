@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:strawmoneybook2/app/identity.dart';
 import 'package:strawmoneybook2/app/services.dart';
 import 'package:strawmoneybook2/app/store.dart';
 import 'package:strawmoneybook2/core/ledger_book.dart';
@@ -106,6 +107,9 @@ void main() {
   });
 
   testWidgets('no statement periods without a membership', (tester) async {
+    // The test app has member features open.
+    AppIdentity.current = AppIdentity.shipping;
+    addTearDown(() => AppIdentity.current = AppIdentity.testApp);
     await open(tester, const AutomationScreen(), member: false);
     await settle(tester);
     expect(find.text('刷卡查詢期別'), findsNothing);

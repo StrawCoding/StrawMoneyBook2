@@ -4,6 +4,9 @@ import Security
 
 private typealias MinorAmount = Int
 
+/// Values that differ between the test app and the shipping one (see Info.plist).
+private func info(_ key: String) -> String { Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "" }
+
 /// What the app leaves for the widget (see Runner/Native.swift).
 private struct WidgetSnapshot: Decodable {
     var day: String
@@ -17,7 +20,7 @@ private struct WidgetSnapshot: Decodable {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "com.strawcoding.strawmoneybook2.widget",
             kSecAttrAccount as String: "snapshot",
-            kSecAttrAccessGroup as String: "A6W46KPS62.com.strawcoding.strawmoneybook2.shared",
+            kSecAttrAccessGroup as String: info("SMBKeychainGroup"),
             kSecReturnData as String: true,
         ]
         var out: CFTypeRef?
@@ -79,7 +82,7 @@ private struct WidgetContent: View {
                     Text("＋ " + data.addLabel).font(.caption.bold()).foregroundColor(.accentColor)
                 }
             } else {
-                Text("打開 StrawMB 後顯示").font(.footnote).foregroundColor(.secondary)
+                Text("打開 \(info("CFBundleDisplayName")) 後顯示").font(.footnote).foregroundColor(.secondary)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -121,9 +124,9 @@ struct SMBWidget: Widget {
         StaticConfiguration(kind: "SMBSummary", provider: Provider()) { entry in
             WidgetContent(entry: entry)
                 .modifier(WidgetBackground())
-                .widgetURL(URL(string: "strawmb2://add"))
+                .widgetURL(URL(string: info("SMBURLScheme") + "://add"))
         }
-        .configurationDisplayName("StrawMB")
+        .configurationDisplayName(info("CFBundleDisplayName"))
         .description("今日支出、本期支出與快速記帳")
         .supportedFamilies([.systemSmall, .systemMedium])
     }

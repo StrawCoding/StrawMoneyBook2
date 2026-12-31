@@ -16,6 +16,8 @@ import 'package:timezone/timezone.dart' as tz;
 import '../core/ledger_book.dart';
 import '../core/membership.dart';
 import 'app_log.dart';
+import '../core/sync_timing.dart';
+import 'identity.dart';
 import 'backup.dart';
 import 'cloud_sync.dart';
 import 'format.dart';
@@ -111,6 +113,10 @@ class MembershipService extends ChangeNotifier {
     // Cached so limits are right before StoreKit answers.
     isMember = settings.flag('membership.member');
     plan = Plan.values.where((p) => p.name == settings.string('membership.plan')).firstOrNull;
+    if (AppIdentity.current.membershipUnlocked) {
+      isMember = true;
+      plan = Plan.lifetime;
+    }
   }
   final Settings settings;
   final NativeBridge native;
@@ -135,8 +141,11 @@ class MembershipService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether the App Store has anything to say about this app.
+  bool get _sold => native.available && !AppIdentity.current.membershipUnlocked;
+
   Future<void> refresh() async {
-    if (!native.available) return;
+    if (!_sold) return;
     try {
       _apply(await native.call<Map<Object?, Object?>>('store.entitlement'));
     } on CoreError catch (e) {
@@ -145,7 +154,7 @@ class MembershipService extends ChangeNotifier {
   }
 
   Future<void> loadProducts() async {
-    if (!native.available) return;
+    if (!_sold) return;
     try {
       final result = await native.call<Map<Object?, Object?>>('store.products', [monthlyId, lifetimeId]);
       products = [
@@ -357,6 +366,8 @@ class AppLock extends ChangeNotifier {
 
 class Services {
   Services(this.settings, this.directory, [NativeBridge? bridge]) : native = bridge ?? NativeBridge() {
+    BackupFiles.prefix = AppIdentity.current.backupPrefix;
+    auditScheme = AppIdentity.current.urlScheme;
     membership = MembershipService(settings, native);
     reminders = Reminders(settings);
     lock = AppLock(settings);

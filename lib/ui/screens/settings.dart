@@ -3,6 +3,7 @@ library;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/identity.dart';
 import '../../app/services.dart';
 import '../../app/version.dart';
 import '../scope.dart';
@@ -127,7 +128,11 @@ class SettingsScreen extends StatelessWidget {
           children: [
             row(T('會員權益'), 'fa-money-check-dollar', MembershipScreen.new),
             row(T('執行紀錄'), 'fa-receipt', LogScreen.new),
-            InfoRow(T('版本資訊'), appVersion, color: theme.muted),
+            InfoRow(
+              T('版本資訊'),
+              AppIdentity.current.test ? '$appVersion ${T('測試版')}' : appVersion,
+              color: theme.muted,
+            ),
           ],
         ),
       ],
