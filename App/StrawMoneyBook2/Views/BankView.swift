@@ -20,6 +20,7 @@ struct SyncHubView: View {
             }
             Section(T("銀行")) {
                 NavigationLink { BankView() } label: { FALabel(T("華南銀行"), "fa-building-columns") }
+                NavigationLink { CardRangeView() } label: { FALabel(T("刷卡查詢期別"), "fa-credit-card") }
                 CustomBankRows()
             }
             Section(T("發票")) {
@@ -35,6 +36,35 @@ struct SyncHubView: View {
             }
         }
         .navigationTitle(T("同步與匯入"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Which periods of the debit card statement a sync asks for (the page's 期別 box).
+struct CardRangeView: View {
+    @State private var picked = BankPortal.cardRanges
+
+    var body: some View {
+        ThemedList {
+            Section {
+                // The values of the page's own options, 0 to 3.
+                ForEach(Array([T("未入帳"), T("本期"), T("上一期"), T("前二期")].enumerated()), id: \.offset) { range, name in
+                    Button {
+                        if !picked.contains(range) { picked.append(range) }
+                        else if picked.count > 1 { picked.removeAll { $0 == range } }
+                        BankPortal.cardRanges = picked
+                    } label: {
+                        HStack {
+                            SelectMark(on: picked.contains(range))
+                            Text(name).themeColor(\.text)
+                        }
+                    }
+                }
+            } footer: {
+                Text(T("查詢簽帳金融卡帳單，不含信用卡。至少選一個。"))
+            }
+        }
+        .navigationTitle(T("刷卡查詢期別"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -114,6 +144,7 @@ private struct BankPortalView: View {
     /// The website shows only when asked for, or when automatic sync is off and it must be used by hand.
     private var hidden: Bool { Automation.sync && !showPage }
     @State private var settingLogin = false
+    @State private var settingRanges = false
     @State private var shared: SharedFile?
 
     private struct SharedFile: Identifiable {
@@ -163,6 +194,7 @@ private struct BankPortalView: View {
                 Button(T("自動登入設定")) { settingLogin = true }
                 Button(showPage ? T("隱藏網頁") : T("顯示網頁（疑難排解）")) { showPage.toggle() }
                 Button(T("重設帳戶對應")) { portal.resetMapping() }
+                Button(T("刷卡查詢期別")) { settingRanges = true }
                 Button(T("匯出簽署紀錄")) { shared = Consent.export().map(SharedFile.init) }
                 Menu(T("撤回同意")) {
                     Button(T("撤回並刪除已存帳密"), role: .destructive) {
@@ -174,6 +206,13 @@ private struct BankPortalView: View {
         }
         .sheet(isPresented: $settingLogin, onDismiss: { portal.restartIfChanged() }) {
             LoginForm(site: BankPortal.site, fields: [(T("身分證字號"), true), (T("使用者代號"), false), (T("網路密碼"), true)])
+        }
+        .sheet(isPresented: $settingRanges, onDismiss: { portal.restartIfChanged() }) {
+            NavigationView {
+                CardRangeView()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T("完成")) { settingRanges = false } } }
+            }
+            .navigationViewStyle(.stack)
         }
         .themedPage()
         .onAppear { portal.restartIfChanged() }
@@ -377,8 +416,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         needsStart = false
     }
 
-    /// For now a run reads only the card statement's unposted lines; the account statements and the
-    /// earlier card periods are kept for later steps.
+    /// For now a run reads only the card statement, for the periods the user picked; the account
+    /// statements are kept for a later step.
     private static let cardOnly = true
 
     private var part = 0
@@ -410,7 +449,17 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var idle = 0
     var seen = BankPortal.settings
 
-    static var settings: String { "\(LoginVault.revision)-\(Automation.login)-\(Automation.sync)" }
+    static var settings: String { "\(LoginVault.revision)-\(Automation.login)-\(Automation.sync)-\(cardRanges)" }
+
+    private static let rangesKey = "bank.hncb.card.ranges"
+    /// Never empty, in the page's order; only the unposted lines until the user picks more.
+    static var cardRanges: [Int] {
+        get {
+            let saved = (UserDefaults.standard.array(forKey: rangesKey) as? [Int] ?? []).filter((0...3).contains).sorted()
+            return saved.isEmpty ? [0] : saved
+        }
+        set { UserDefaults.standard.set(newValue.sorted(), forKey: rangesKey) }
+    }
 
     /// Starts over when the saved login or the switches changed while another screen was up.
     func restartIfChanged() {
@@ -445,7 +494,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     // The debit card statement page, read after the accounts.
-    private var cardRange = 0
+    private var cardRange = BankPortal.cardRanges[0]
     private var cardSubmitted = false
     private var cardTries = 0
     /// When the current try at the card page began; after 30 seconds the page is loaded again, twice at most.
@@ -713,7 +762,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     private func resetCards() {
-        (cardRange, cardSubmitted, cardTries, cardOpens, cardRows, cardDone, cardAccount) = (0, false, 0, 0, [], false, nil)
+        (cardRange, cardSubmitted, cardTries, cardOpens, cardRows, cardDone, cardAccount) = (Self.cardRanges[0], false, 0, 0, [], false, nil)
         (cardStarted, cardRetries, cardReload) = (nil, 0, false)
     }
 
@@ -728,16 +777,14 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 } == true
             }
             guard let account = (used ?? mapped.first)?.id else { return }
-            let since = Self.saved("\(Self.lastKey).\(account)").map { $0.addingTimeInterval(-10 * 86400) }
-            let from = picked ?? since ?? Self.saved(Self.firstKey) ?? start
-            cardAccount = (account, Taipei.day(from).description)
+            // The picked periods say how far back to go; a date set for this run still narrows them.
+            cardAccount = (account, self.picked.map { Taipei.day($0).description } ?? "")
         }
         if !cardDone { await readCards() }
         if cardDone { finished = true }
     }
 
-    /// One step per call: open the statement page, then ask for the unposted lines (and, outside
-    /// `cardOnly`, three periods).
+    /// One step per call: open the statement page, then ask for each picked period.
     private func readCards() async {
         guard cardAccount != nil else { cardDone = true; return }
         status = T("讀取簽帳卡刷卡紀錄…")
@@ -796,8 +843,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         cardRows += BankRow.huaNan(tables: tables).filter { $0.summary.hasPrefix("刷卡") }
         (cardSubmitted, cardTries, cardOpens) = (false, 0, 0)
         (cardStarted, cardRetries, cardReload) = (nil, 0, false)
-        cardRange += 1
-        if cardRange > (Self.cardOnly ? 0 : 3) { finishCards(complete: true) }
+        if let next = Self.cardRanges.first(where: { $0 > cardRange }) { cardRange = next }
+        else { finishCards(complete: true) }
     }
 
     private func finishCards(complete: Bool) {

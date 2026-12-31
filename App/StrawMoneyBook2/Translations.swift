@@ -1319,4 +1319,8 @@ AI 查帳|AI audit|AI 帳簿チェック
 捨棄已選（{0}）|Discard selected ({0})|選択分を破棄（{0}）
 批量修改{0}（{1} 筆）|Edit {0} together ({1})|{0}を一括変更（{1} 件）
 多種分類|Mixed|複数のカテゴリ
+刷卡查詢期別|Card statement periods|カード明細の期間
+未入帳|Unposted|未計上
+前二期|Two periods ago|前々期
+查詢簽帳金融卡帳單，不含信用卡。至少選一個。|Queries the debit card statement, not credit cards. Pick at least one.|デビットカードの明細を照会します（クレジットカードは対象外）。1 つ以上選んでください。
 """#
