@@ -1,8 +1,10 @@
 /// The building blocks every screen is made of.
 library;
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoAlertDialog, CupertinoDialogAction, CupertinoTextField;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoAlertDialog, CupertinoDialogAction;
 
 import '../../app/format.dart';
 import '../../app/l10n.dart';
@@ -11,12 +13,14 @@ import '../../core/models.dart';
 import '../../core/dates.dart';
 import 'icons.dart';
 import 'ios.dart';
+import 'system.dart';
 
 export '../../app/format.dart';
 export '../../app/l10n.dart';
 export '../../app/theme.dart';
 export 'icons.dart';
 export 'ios.dart';
+export 'system.dart';
 
 extension ThemeContext on BuildContext {
   SmbTheme get smb => SmbTheme.of(this);
@@ -43,7 +47,15 @@ class SmbPage extends StatelessWidget {
     this.fab,
     this.bottom,
     this.large = false,
+    this.closes = true,
+    this.form = false,
   });
+
+  /// Off for a sheet that is left by its confirming button only.
+  final bool closes;
+
+  /// Plain text between the rows is a row too.
+  final bool form;
   final String title;
   final List<Widget> children;
   final List<Widget>? actions;
@@ -54,7 +66,7 @@ class SmbPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: SmbNavBar(title: large ? '' : title, actions: actions),
+    appBar: SmbNavBar(title: large ? '' : title, actions: actions, automaticLeading: closes),
     floatingActionButton: fab,
     bottomNavigationBar: bottom,
     body: SafeArea(
@@ -62,6 +74,7 @@ class SmbPage extends StatelessWidget {
       bottom: false,
       child: SmbList(
         padBottom: fab == null ? 24 : 96,
+        form: form,
         children: [
           if (large)
             Semantics(
@@ -78,14 +91,41 @@ class SmbPage extends StatelessWidget {
   );
 }
 
+/// A row of a form. Consecutive ones outside any section share one card, as in SwiftUI's `Form`.
+abstract interface class FormRow {}
+
 class SmbList extends StatelessWidget {
-  const SmbList({super.key, required this.children, this.padBottom = 24});
+  const SmbList({super.key, required this.children, this.padBottom = 24, this.form = false});
   final List<Widget> children;
   final double padBottom;
+
+  /// Plain text between the rows is a row too.
+  final bool form;
+
+  static List<Widget> _grouped(List<Widget> children, bool form) {
+    final out = <Widget>[];
+    var rows = <Widget>[];
+    void flush() {
+      if (rows.isNotEmpty) out.add(SmbSection(children: rows));
+      rows = [];
+    }
+
+    for (final child in children) {
+      if (child is FormRow || (form && (child is Text || child is InfoRow || child is EntryRow))) {
+        rows.add(child);
+      } else {
+        flush();
+        out.add(child);
+      }
+    }
+    flush();
+    return out;
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
+      final children = _grouped(this.children, form);
       final side = box.maxWidth > contentWidth + 32 ? (box.maxWidth - contentWidth) / 2 : 16.0;
       return ListView.separated(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -100,7 +140,7 @@ class SmbList extends StatelessWidget {
 }
 
 class SmbCard extends StatelessWidget {
-  const SmbCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap});
+  const SmbCard({super.key, required this.child, this.padding = const EdgeInsets.all(14), this.onTap});
   final Widget child;
   final EdgeInsets padding;
   final VoidCallback? onTap;
@@ -117,8 +157,10 @@ class SmbCard extends StatelessWidget {
 
 /// A titled card holding whole-row items divided by hairlines.
 class SmbSection extends StatelessWidget {
-  const SmbSection({super.key, this.title, required this.children, this.footer, this.trailing});
-  final String? title, footer;
+  const SmbSection({super.key, this.title, required this.children, this.footer, this.footerError, this.trailing});
+
+  /// A last line of the footer, in red.
+  final String? title, footer, footerError;
   final Widget? trailing;
   final List<Widget> children;
 
@@ -151,7 +193,15 @@ class SmbSection extends StatelessWidget {
               children: [
                 for (var i = 0; i < children.length; i++) ...[
                   if (i > 0) const Divider(indent: 16, endIndent: 16),
-                  children[i],
+                  // Bare content gets the insets of a list row.
+                  children[i] is Text || children[i] is InfoRow
+                      ? Container(
+                          constraints: const BoxConstraints(minHeight: 52),
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          child: children[i],
+                        )
+                      : children[i],
                 ],
               ],
             ),
@@ -159,7 +209,12 @@ class SmbSection extends StatelessWidget {
         if (footer != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-            child: Text(footer!, style: TextStyle(color: theme.muted, fontSize: 12)),
+            child: Text(footer!, style: TextStyle(color: theme.muted, fontSize: 13)),
+          ),
+        if (footerError != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(footerError!, style: TextStyle(color: theme.danger, fontSize: 13)),
           ),
       ],
     );
@@ -179,16 +234,25 @@ class EntryRow extends StatelessWidget {
     this.amount = '',
     this.amountColor,
     this.caption,
+    this.captionColor,
     this.onTap,
     this.onLongPress,
     this.chevron = false,
     this.selected,
+    this.inset = true,
+    this.checked = false,
   });
+
+  /// The tick of the chosen row in a list of options.
+  final bool checked;
+
+  /// Off inside a card, which has its own padding.
+  final bool inset;
   final String? icon, caption;
   final Widget? leading;
   final String title, detail, amount;
   final List<String> notes;
-  final Color? noteColor, amountColor;
+  final Color? noteColor, amountColor, captionColor;
   final VoidCallback? onTap, onLongPress;
   final bool chevron;
 
@@ -206,14 +270,14 @@ class EntryRow extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
+          constraints: BoxConstraints(minHeight: inset ? 52 : 0),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: inset ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8) : EdgeInsets.zero,
             child: Row(
               children: [
                 if (selected != null) ...[
                   Icon(
-                    selected! ? Icons.check_circle : Icons.circle_outlined,
+                    selected! ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
                     color: selected! ? theme.primary : theme.muted,
                   ),
                   const SizedBox(width: 10),
@@ -226,7 +290,8 @@ class EntryRow extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(title, style: TextStyle(color: theme.text, fontSize: 17)),
-                      if (detail.isNotEmpty) Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis, style: small),
+                      if (detail.isNotEmpty || notes.isNotEmpty) const SizedBox(height: 2),
+                      if (detail.isNotEmpty) Text(detail, maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
                       for (final note in notes) Text(note, style: small.copyWith(color: noteColor)),
                     ],
                   ),
@@ -244,12 +309,22 @@ class EntryRow extends StatelessWidget {
                             fit: BoxFit.scaleDown,
                             child: Text(amount, style: amountStyle(amountColor ?? theme.text, 17, FontWeight.w400)),
                           ),
-                        if (caption != null) Text(caption!, maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
+                        if (caption != null)
+                          Text(
+                            caption!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: small.copyWith(color: captionColor),
+                          ),
                       ],
                     ),
                   ),
                 ],
-                if (chevron) ...[const SizedBox(width: 4), Icon(Icons.chevron_right, color: theme.muted)],
+                if (checked) Icon(CupertinoIcons.checkmark_alt, size: 20, color: theme.primary),
+                if (chevron) ...[
+                  const SizedBox(width: 4),
+                  Icon(CupertinoIcons.chevron_right, size: 16, color: theme.muted),
+                ],
               ],
             ),
           ),
@@ -305,7 +380,10 @@ class MenuRow extends StatelessWidget {
                   child: Text(title, style: TextStyle(color: chevron ? theme.text : theme.primary, fontSize: 17)),
                 ),
                 if (detail.isNotEmpty) Text(detail, style: TextStyle(color: theme.muted, fontSize: 17)),
-                if (chevron) ...[const SizedBox(width: 6), Icon(Icons.chevron_right, size: 20, color: theme.muted)],
+                if (chevron) ...[
+                  const SizedBox(width: 6),
+                  Icon(CupertinoIcons.chevron_right, size: 16, color: theme.muted),
+                ],
               ],
             ),
           ),
@@ -320,19 +398,30 @@ TextStyle amountStyle(Color color, double size, [FontWeight weight = FontWeight.
 
 /// A name on the left and its value on the right.
 class InfoRow extends StatelessWidget {
-  const InfoRow(this.title, this.value, {super.key, this.color});
+  const InfoRow(this.title, this.value, {super.key, this.color, this.size = 17});
   final String title, value;
+  final double size;
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Row(
       children: [
-        Text(title, style: TextStyle(color: context.smb.muted)),
+        // A long name wraps instead of pushing its value out.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: box.maxWidth * 0.65),
+          child: Text(
+            title,
+            style: TextStyle(color: context.smb.muted, fontSize: size),
+          ),
+        ),
         const SizedBox(width: 12),
         Expanded(
-          child: Text(value, textAlign: TextAlign.end, style: amountStyle(color ?? context.smb.text, 14.5)),
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: amountStyle(color ?? context.smb.text, size, FontWeight.w400),
+          ),
         ),
       ],
     ),
@@ -350,38 +439,13 @@ class Figure extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(title, style: TextStyle(color: context.smb.muted, fontSize: 12.5)),
+      Text(title, style: TextStyle(color: context.smb.muted, fontSize: 12)),
       FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
         child: Text(value, style: amountStyle(color ?? context.smb.text, size, FontWeight.w700)),
       ),
     ],
-  );
-}
-
-/// What a screen shows before there is anything in it: what it is for and the first step.
-class EmptyState extends StatelessWidget {
-  const EmptyState(this.message, {super.key, this.action, this.onAction, this.icon = 'fa-tag'});
-  final String message, icon;
-  final String? action;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) => SmbCard(
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
-    child: Column(
-      children: [
-        Fa(icon, size: 36, color: context.smb.muted),
-        const SizedBox(height: 12),
-        Text(
-          message,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: context.smb.muted),
-        ),
-        if (action != null) ...[const SizedBox(height: 14), FilledButton(onPressed: onAction, child: Text(action!))],
-      ],
-    ),
   );
 }
 
@@ -403,39 +467,14 @@ class Meter extends StatelessWidget {
           value: ratio.clamp(0, 1).toDouble(),
           minHeight: 8,
           color: color ?? (ratio > 1 ? theme.danger : theme.primary),
-          backgroundColor: theme.muted.withValues(alpha: 0.2),
+          backgroundColor: theme.muted.withValues(alpha: 0.25),
         ),
       ),
     );
   }
 }
 
-/// The wide main button at the bottom of a screen or form.
-class WideButton extends StatelessWidget {
-  const WideButton(this.label, {super.key, required this.onPressed, this.secondary = false, this.destructive = false});
-  final String label;
-  final VoidCallback? onPressed;
-  final bool secondary, destructive;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.smb;
-    return SizedBox(
-      width: double.infinity,
-      child: FilledButton(
-        onPressed: onPressed,
-        style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(50),
-          backgroundColor: secondary || destructive ? theme.button : theme.primary,
-          foregroundColor: destructive ? theme.danger : (secondary ? theme.text : theme.onPrimary),
-          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        child: Text(label),
-      ),
-    );
-  }
-}
-
+/// `confirmationDialog` with one action.
 Future<bool> confirm(
   BuildContext context,
   String title, {
@@ -443,22 +482,9 @@ Future<bool> confirm(
   String? action,
   bool destructive = true,
 }) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => CupertinoAlertDialog(
-        title: Text(title),
-        content: message == null ? null : Text(message),
-        actions: [
-          CupertinoDialogAction(onPressed: () => Navigator.pop(context, false), child: Text(T('取消'))),
-          CupertinoDialogAction(
-            isDestructiveAction: destructive,
-            isDefaultAction: !destructive,
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(action ?? T('確定')),
-          ),
-        ],
-      ),
-    ) ??
+    await actionSheet(context, message == null ? title : '$title\n$message', [
+      (action ?? T('確定'), true, destructive: destructive),
+    ]) ??
     false;
 
 Future<void> alert(BuildContext context, String title, [String? message]) => showDialog<void>(
@@ -470,40 +496,51 @@ Future<void> alert(BuildContext context, String title, [String? message]) => sho
   ),
 );
 
-void toast(BuildContext context, String message) =>
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-
-Future<String?> askText(BuildContext context, String title, {String initial = '', String? hint}) {
-  final controller = TextEditingController(text: initial);
-  return showDialog<String>(
-    context: context,
-    builder: (context) => CupertinoAlertDialog(
-      title: Text(title),
-      content: Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: CupertinoTextField(
-          controller: controller,
-          autofocus: true,
-          placeholder: hint,
-          style: TextStyle(color: context.smb.text),
-          onSubmitted: (v) => Navigator.pop(context, v),
-        ),
+/// An `.alert` with an action and a way out; false when cancelled.
+Future<bool> ask(
+  BuildContext context,
+  String title, {
+  String? message,
+  required String action,
+  String? cancel,
+  bool destructive = false,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => CupertinoAlertDialog(
+        title: Text(title),
+        content: message == null ? null : Text(message),
+        actions: [
+          CupertinoDialogAction(onPressed: () => Navigator.pop(context, false), child: Text(cancel ?? T('取消'))),
+          CupertinoDialogAction(
+            isDestructiveAction: destructive,
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(action),
+          ),
+        ],
       ),
-      actions: [
-        CupertinoDialogAction(onPressed: () => Navigator.pop(context), child: Text(T('取消'))),
-        CupertinoDialogAction(onPressed: () => Navigator.pop(context, controller.text), child: Text(T('好'))),
-      ],
-    ),
-  );
-}
+    ) ??
+    false;
 
 /// A full-screen form. [onSave] returns an error to show, or null to close.
 class FormPage extends StatefulWidget {
-  const FormPage({super.key, required this.title, required this.builder, this.onSave, this.saveLabel});
+  const FormPage({
+    super.key,
+    required this.title,
+    required this.builder,
+    this.onSave,
+    this.saveLabel,
+    this.canSave = true,
+    this.saveInBody = false,
+  });
+  final bool canSave;
+
+  /// The saving button is the form's last row instead of one in the navigation bar.
+  final bool saveInBody;
   final String title;
   final String? saveLabel;
   final List<Widget> Function(BuildContext context) builder;
-  final String? Function()? onSave;
+  final FutureOr<String?> Function()? onSave;
 
   @override
   State<FormPage> createState() => _FormPageState();
@@ -512,9 +549,12 @@ class FormPage extends StatefulWidget {
 class _FormPageState extends State<FormPage> {
   String? _error;
 
-  void _save() {
+  Future<void> _save() async {
     FocusScope.of(context).unfocus();
-    final error = widget.onSave!();
+    final result = widget.onSave!();
+    // Without a wait when there is none, so that a second tap cannot save twice.
+    final error = result is Future<String?> ? await result : result;
+    if (!mounted) return;
     if (error == null) {
       Navigator.of(context).pop(true);
     } else {
@@ -529,28 +569,27 @@ class _FormPageState extends State<FormPage> {
       leading: Glass(
         child: TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(T('取消'))),
       ),
-      actions: widget.onSave == null ? null : [TextButton(onPressed: _save, child: Text(widget.saveLabel ?? T('儲存')))],
+      actions: widget.onSave == null || widget.saveInBody
+          ? null
+          : [TextButton(onPressed: widget.canSave ? _save : null, child: Text(widget.saveLabel ?? T('儲存')))],
     ),
     body: SafeArea(
       top: false,
       bottom: false,
       child: SmbList(
+        form: true,
         children: [
-          if (_error != null)
-            Text(
-              _error!,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: context.smb.danger),
-            ),
           ...widget.builder(context),
+          if (_error != null) Text(_error!, style: TextStyle(color: context.smb.danger)),
+          if (widget.saveInBody) ButtonRow(widget.saveLabel ?? T('儲存'), onPressed: _save),
         ],
       ),
     ),
   );
 }
 
-/// A text field with its label above it.
-class Field extends StatelessWidget {
+/// A text field as a form row; like SwiftUI's `TextField`, its label is the placeholder.
+class Field extends StatelessWidget implements FormRow {
   const Field(
     this.label,
     this.controller, {
@@ -559,6 +598,7 @@ class Field extends StatelessWidget {
     this.number = false,
     this.signed = false,
     this.lines = 1,
+    this.minLines = 1,
     this.obscure = false,
     this.onChanged,
     this.autofocus = false,
@@ -567,49 +607,103 @@ class Field extends StatelessWidget {
   });
   final String label;
   final TextEditingController controller;
+
+  /// Shown in the empty field in place of [label].
   final String? hint;
   final bool number, signed, obscure, autofocus;
 
   /// Typed exactly: logins, host names, addresses. A "corrected" password is a failed sign-in.
   final bool raw, url;
-  final int lines;
+  final int lines, minLines;
   final ValueChanged<String>? onChanged;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-        child: Text(
-          label,
-          style: TextStyle(color: context.smb.muted, fontSize: 17, fontWeight: FontWeight.w600),
-        ),
+  Widget build(BuildContext context) => Semantics(
+    label: label,
+    child: TextField(
+      controller: controller,
+      autofocus: autofocus,
+      obscureText: obscure,
+      maxLines: lines,
+      minLines: minLines,
+      onChanged: onChanged,
+      autocorrect: !raw && !url,
+      enableSuggestions: !raw && !url,
+      textCapitalization: TextCapitalization.none,
+      keyboardType: number
+          ? TextInputType.numberWithOptions(decimal: true, signed: signed)
+          : url
+          ? TextInputType.url
+          : (lines > 1 ? TextInputType.multiline : TextInputType.text),
+      decoration: InputDecoration(
+        hintText: hint ?? label,
+        filled: false,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       ),
-      TextField(
-        controller: controller,
-        autofocus: autofocus,
-        obscureText: obscure,
-        maxLines: lines,
-        minLines: 1,
-        onChanged: onChanged,
-        autocorrect: !raw && !url,
-        enableSuggestions: !raw && !url,
-        textCapitalization: TextCapitalization.none,
-        keyboardType: number
-            ? TextInputType.numberWithOptions(decimal: true, signed: signed)
-            : url
-            ? TextInputType.url
-            : (lines > 1 ? TextInputType.multiline : TextInputType.text),
-        decoration: InputDecoration(hintText: hint),
-      ),
-    ],
+    ),
   );
 }
 
+/// A button among the rows of a form or list: its title in the tint, or red.
+class ButtonRow extends StatelessWidget implements FormRow {
+  const ButtonRow(
+    this.label, {
+    super.key,
+    required this.onPressed,
+    this.destructive = false,
+    this.busy = false,
+    this.icon,
+  });
+
+  /// The symbol of a `Label`.
+  final IconData? icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool destructive, busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.smb;
+    return Semantics(
+      button: true,
+      enabled: onPressed != null,
+      child: InkWell(
+        onTap: onPressed,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 52),
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              if (icon != null) ...[Icon(icon, size: 20, color: theme.primary), const SizedBox(width: 12)],
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: onPressed == null
+                        ? theme.muted.withValues(alpha: 0.6)
+                        : (destructive ? theme.danger : theme.primary),
+                  ),
+                ),
+              ),
+              if (busy) const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A tappable form row showing the current value.
-class ValueRow extends StatelessWidget {
-  const ValueRow(this.title, this.value, {super.key, this.onTap, this.icon});
+class ValueRow extends StatelessWidget implements FormRow {
+  const ValueRow(this.title, this.value, {super.key, this.onTap, this.icon, this.inset = true, this.grouped = false});
+
+  /// Off inside a card, which has its own padding.
+  final bool inset;
+
+  /// Coloured as `GroupedPicker`: the name muted and the value in the text colour.
+  final bool grouped;
   final String title, value;
   final String? icon;
   final VoidCallback? onTap;
@@ -620,12 +714,12 @@ class ValueRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 52),
+        constraints: BoxConstraints(minHeight: inset ? 52 : 0),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: inset ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8) : EdgeInsets.zero,
           child: Row(
             children: [
-              Text(title, style: TextStyle(color: theme.text, fontSize: 17)),
+              Text(title, style: TextStyle(color: grouped ? theme.muted : theme.text, fontSize: 17)),
               const SizedBox(width: 12),
               Expanded(
                 child: Row(
@@ -636,13 +730,13 @@ class ValueRow extends StatelessWidget {
                       child: Text(
                         value,
                         textAlign: TextAlign.end,
-                        style: TextStyle(color: theme.muted, fontSize: 17),
+                        style: TextStyle(color: grouped ? theme.text : theme.muted, fontSize: 17),
                       ),
                     ),
                   ],
                 ),
               ),
-              if (onTap != null) Icon(Icons.unfold_more, size: 18, color: theme.muted),
+              if (onTap != null) Icon(CupertinoIcons.chevron_up_chevron_down, size: 14, color: theme.muted),
             ],
           ),
         ),
@@ -651,8 +745,9 @@ class ValueRow extends StatelessWidget {
   }
 }
 
-class SwitchRow extends StatelessWidget {
-  const SwitchRow(this.title, this.value, {super.key, required this.onChanged, this.detail});
+class SwitchRow extends StatelessWidget implements FormRow {
+  const SwitchRow(this.title, this.value, {super.key, required this.onChanged, this.detail, this.icon});
+  final String? icon;
   final String title;
   final String? detail;
   final bool value;
@@ -660,7 +755,7 @@ class SwitchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SwitchListTile.adaptive(
-    title: Text(title, style: TextStyle(color: context.smb.text, fontSize: 17)),
+    title: icon == null ? Text(title, style: TextStyle(color: context.smb.text, fontSize: 17)) : FaLabel(title, icon!),
     subtitle: detail == null ? null : Text(detail!, style: TextStyle(color: context.smb.muted, fontSize: 12)),
     value: value,
     onChanged: onChanged,
@@ -778,11 +873,9 @@ Future<String?> pickOption(
   Builder(
     builder: (context) {
       Widget row(PickOption o) => EntryRow(
-        icon: o.icon,
+        leading: o.icon == null ? null : IconBadge(o.icon, size: 30),
         title: o.name,
-        leading: null,
-        amount: o.id == selected ? '✓' : '',
-        amountColor: context.smb.primary,
+        checked: o.id == selected,
         onTap: () => Navigator.pop(context, o.id),
       );
       return SmbPage(
@@ -798,7 +891,7 @@ Future<String?> pickOption(
 );
 
 /// A form row that opens a list with group titles (SMB `CustomSelect`).
-class PickerRow extends StatelessWidget {
+class PickerRow extends StatelessWidget implements FormRow {
   const PickerRow(
     this.title,
     this.value,
@@ -807,7 +900,15 @@ class PickerRow extends StatelessWidget {
     required this.onChanged,
     this.emptyLabel,
     this.placeholder,
+    this.inset = true,
+    this.grouped = true,
   });
+
+  /// Off inside a card, which has its own padding.
+  final bool inset;
+
+  /// Off where Swift uses the system's `Picker` instead of `GroupedPicker`.
+  final bool grouped;
   final String title, value;
   final List<PickGroup> groups;
   final ValueChanged<String> onChanged;
@@ -823,6 +924,8 @@ class PickerRow extends StatelessWidget {
       title,
       selected?.name ?? placeholder ?? emptyLabel ?? T('請選擇'),
       icon: selected?.icon,
+      inset: inset,
+      grouped: grouped,
       onTap: () async {
         final picked = await pickOption(context, title, groups, selected: value, emptyLabel: emptyLabel);
         if (picked != null) onChanged(picked);
@@ -842,26 +945,63 @@ Future<CivilDate?> pickDay(BuildContext context, CivilDate initial) async {
   return picked == null ? null : CivilDate.fromDateTime(picked);
 }
 
-class DayRow extends StatelessWidget {
+/// The value button of the system's compact date picker.
+class DateChip extends StatelessWidget {
+  const DateChip(this.text, {super.key, required this.onTap});
+  final String text;
+  final VoidCallback onTap;
+
+  /// As the system writes a date in the app's language.
+  static String day(BuildContext context, CivilDate day) => AppLanguage.current == AppLanguage.en
+      ? MaterialLocalizations.of(context).formatShortDate(DayKeys.date(day))
+      : '${day.year}年${day.month}月${day.day}日';
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: onTap,
+    style: TextButton.styleFrom(
+      backgroundColor: context.smb.muted.withValues(alpha: 0.16),
+      foregroundColor: context.smb.text,
+      minimumSize: const Size(0, 36),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      shape: const StadiumBorder(),
+    ),
+    child: Text(text),
+  );
+}
+
+/// SwiftUI's `DatePicker` for a day.
+class DayRow extends StatelessWidget implements FormRow {
   const DayRow(this.title, this.day, {super.key, required this.onChanged});
   final String title;
   final CivilDate day;
   final ValueChanged<CivilDate> onChanged;
 
   @override
-  Widget build(BuildContext context) => ValueRow(
-    title,
-    '$day',
-    onTap: () async {
-      final picked = await pickDay(context, day);
-      if (picked != null) onChanged(picked);
-    },
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 52),
+    padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+    child: Row(
+      children: [
+        Expanded(child: Text(title)),
+        DateChip(
+          DateChip.day(context, day),
+          onTap: () async {
+            final picked = await pickDay(context, day);
+            if (picked != null) onChanged(picked);
+          },
+        ),
+      ],
+    ),
   );
 }
 
 /// A month title with arrows either side.
 class Stepper2 extends StatelessWidget {
-  const Stepper2(this.title, {super.key, required this.onStep, this.onTitle});
+  const Stepper2(this.title, {super.key, required this.onStep, this.onTitle, this.labels});
+
+  /// What the arrows are called; the previous and next period when not given.
+  final (String, String)? labels;
   final String title;
   final ValueChanged<int>? onStep;
   final VoidCallback? onTitle;
@@ -870,9 +1010,10 @@ class Stepper2 extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       IconButton(
-        tooltip: T('上一期'),
+        tooltip: labels?.$1 ?? T('上一期'),
         onPressed: onStep == null ? null : () => onStep!(-1),
-        icon: Icon(Icons.chevron_left, color: context.smb.primary),
+        icon: const Icon(CupertinoIcons.chevron_left, size: 20),
+        color: context.smb.primary,
       ),
       Expanded(
         child: TextButton(
@@ -887,15 +1028,19 @@ class Stepper2 extends StatelessWidget {
                   style: TextStyle(color: context.smb.text, fontWeight: FontWeight.w600, fontSize: 17),
                 ),
               ),
-              if (onTitle != null) Icon(Icons.expand_more, size: 18, color: context.smb.muted),
+              if (onTitle != null) ...[
+                const SizedBox(width: 6),
+                Icon(CupertinoIcons.chevron_down, size: 12, color: context.smb.text),
+              ],
             ],
           ),
         ),
       ),
       IconButton(
-        tooltip: T('下一期'),
+        tooltip: labels?.$2 ?? T('下一期'),
         onPressed: onStep == null ? null : () => onStep!(1),
-        icon: Icon(Icons.chevron_right, color: context.smb.primary),
+        icon: const Icon(CupertinoIcons.chevron_right, size: 20),
+        color: context.smb.primary,
       ),
     ],
   );

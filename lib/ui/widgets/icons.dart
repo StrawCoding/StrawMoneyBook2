@@ -51,7 +51,7 @@ class _FaPainter extends CustomPainter {
 
 /// A bundled Font Awesome icon, tinted like a system one.
 class Fa extends StatelessWidget {
-  const Fa(this.name, {super.key, this.size = 20, this.color});
+  const Fa(this.name, {super.key, this.size = 19, this.color});
   final String name;
   final double size;
   final Color? color;
@@ -74,7 +74,7 @@ final _images = <String, MemoryImage>{};
 /// A category or account icon: an SMB Font Awesome name, or "img:<base64 PNG>" for an imported picture.
 /// The picture lives in the item itself, so backup and sync carry it along.
 class CategoryIcon extends StatelessWidget {
-  const CategoryIcon(this.icon, {super.key, this.size = 20, this.color});
+  const CategoryIcon(this.icon, {super.key, this.size = 19, this.color});
   final String? icon;
   final double size;
   final Color? color;
@@ -87,7 +87,7 @@ class CategoryIcon extends StatelessWidget {
         final image = _images.putIfAbsent(value, () => MemoryImage(base64Decode(value.substring(4))));
         return ClipRRect(
           borderRadius: BorderRadius.circular(4),
-          child: Image(image: image, width: size, height: size, fit: BoxFit.contain),
+          child: Image(image: image, width: 22, height: 22, fit: BoxFit.contain),
         );
       } on FormatException {
         return Fa('fa-tag', size: size, color: color);
@@ -99,7 +99,7 @@ class CategoryIcon extends StatelessWidget {
 
 /// A category or account icon in its tinted circle.
 class IconBadge extends StatelessWidget {
-  const IconBadge(this.icon, {super.key, this.size = 32});
+  const IconBadge(this.icon, {super.key, this.size = 36});
   final String? icon;
   final double size;
 
@@ -112,7 +112,7 @@ class IconBadge extends StatelessWidget {
         height: size,
         alignment: Alignment.center,
         decoration: BoxDecoration(color: theme.primary.withValues(alpha: 0.14), shape: BoxShape.circle),
-        child: CategoryIcon(icon, size: size * 0.5, color: theme.primary),
+        child: CategoryIcon(icon, color: theme.primary),
       ),
     );
   }

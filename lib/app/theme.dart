@@ -190,6 +190,12 @@ class SmbTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: bg,
       splashFactory: InkRipple.splashFactory,
+      // SwiftUI's `body`: what text and buttons without a font of their own are set in.
+      textTheme: const TextTheme(
+        bodyLarge: TextStyle(fontSize: 17, letterSpacing: 0),
+        bodyMedium: TextStyle(fontSize: 17, letterSpacing: 0),
+        labelLarge: TextStyle(fontSize: 17, letterSpacing: 0, fontWeight: FontWeight.w400),
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: bg,
         foregroundColor: text,

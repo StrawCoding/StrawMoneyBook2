@@ -8,34 +8,22 @@ import '../scope.dart';
 import '../widgets/kit.dart';
 
 /// The guessed category and claim mark of one line in a confirmation list, both changeable.
-class ChoiceRows extends StatelessWidget {
-  const ChoiceRows({
-    super.key,
-    required this.categories,
-    required this.income,
-    required this.choice,
-    required this.onChanged,
-  });
-  final List<LedgerCategory> categories;
-  final bool income;
-  final ImportChoice choice;
-  final ValueChanged<ImportChoice> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      PickerRow(
-        T('分類'),
-        choice.categoryId,
-        categoryGroups(categories),
-        emptyLabel: T('未分類'),
-        onChanged: (v) => onChanged(ImportChoice(v, choice.reimbursable)),
-      ),
-      if (!income)
-        SwitchRow(T('可報銷'), choice.reimbursable, onChanged: (v) => onChanged(ImportChoice(choice.categoryId, v))),
-    ],
-  );
-}
+List<Widget> choiceRows({
+  required List<LedgerCategory> categories,
+  required bool income,
+  required ImportChoice choice,
+  required ValueChanged<ImportChoice> onChanged,
+}) => [
+  PickerRow(
+    T('分類'),
+    choice.categoryId,
+    categoryGroups(categories),
+    emptyLabel: T('未分類'),
+    onChanged: (v) => onChanged(ImportChoice(v, choice.reimbursable)),
+  ),
+  if (!income)
+    SwitchRow(T('可報銷'), choice.reimbursable, onChanged: (v) => onChanged(ImportChoice(choice.categoryId, v))),
+];
 
 class PendingScreen extends StatefulWidget {
   const PendingScreen({super.key});
@@ -140,10 +128,7 @@ class _PendingScreenState extends State<PendingScreen> {
 
   ImportChoice _choiceOf(String id) => _edited[id] ?? _suggested[id] ?? const ImportChoice('', false);
 
-  Future<void> _discard({Set<String> bank = const {}, Set<String> invoices = const {}, String? title}) async {
-    // Discarded lines are left out of every later sync.
-    if (!await confirm(context, title ?? T('捨棄這筆明細？'), message: T('之後同步不會再匯入它。'), action: T('捨棄'))) return;
-    if (!mounted) return;
+  void _discard({Set<String> bank = const {}, Set<String> invoices = const {}}) {
     context.services.sync.pending.change((d) => d.discard(bank, invoices));
     setState(_refresh);
   }
@@ -235,19 +220,15 @@ class _PendingScreenState extends State<PendingScreen> {
     return [
       SmbSection(
         children: [
-          TextButton(
+          ButtonRow(
+            all ? T('取消全選') : T('全選'),
             onPressed: () => setState(() => all ? _picked.removeAll(onScreen) : _picked.addAll(onScreen)),
-            child: Text(all ? T('取消全選') : T('全選')),
           ),
           if (pickedHere.isNotEmpty)
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: context.smb.danger),
-              onPressed: () => _discard(
-                bank: showInvoices ? const {} : pickedHere,
-                invoices: showInvoices ? pickedHere : const {},
-                title: T('捨棄已選（{0}）', [pickedHere.length]),
-              ),
-              child: Text(T('捨棄已選（{0}）', [pickedHere.length])),
+            ConfirmButton(
+              T('捨棄已選（{0}）', [pickedHere.length]),
+              onConfirmed: () =>
+                  _discard(bank: showInvoices ? const {} : pickedHere, invoices: showInvoices ? pickedHere : const {}),
             ),
         ],
       ),
@@ -312,74 +293,71 @@ class _PendingScreenState extends State<PendingScreen> {
           VoidCallback discard,
         ) {
           final choice = _choiceOf(id);
-          return SmbCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                EntryRow(
-                  icon: store.categoryIcon(choice.categoryId),
-                  title: title,
-                  detail: day,
-                  notes: _maybe.contains(id)
-                      ? [items.bank.any((b) => b.id == id && b.row.maybeRepeat == true) ? T('可能重複') : T('可能已記過')]
-                      : const [],
-                  noteColor: context.smb.danger,
-                  amount: amount,
-                  amountColor: income ? context.smb.ok : context.smb.danger,
-                  selected: _picked.contains(id),
-                  onTap: () => setState(() => _picked.contains(id) ? _picked.remove(id) : _picked.add(id)),
+          return SmbSection(
+            children: [
+              EntryRow(
+                leading: SelectMark(_picked.contains(id)),
+                icon: store.categoryIcon(choice.categoryId),
+                title: title,
+                detail: day,
+                notes: _maybe.contains(id)
+                    ? [items.bank.any((b) => b.id == id && b.row.maybeRepeat == true) ? T('可能重複') : T('可能已記過')]
+                    : const [],
+                noteColor: context.smb.danger,
+                amount: amount,
+                amountColor: income ? context.smb.ok : context.smb.danger,
+                onTap: () => setState(() => _picked.contains(id) ? _picked.remove(id) : _picked.add(id)),
+              ),
+              if (_picked.contains(id))
+                ...choiceRows(
+                  categories: [
+                    for (final c in store.book.categoriesOf(
+                      ledgerId,
+                      income ? CategoryKind.income : CategoryKind.expense,
+                    ))
+                      if (c.archived != true && c.deleted != true) c,
+                  ],
+                  income: income,
+                  choice: choice,
+                  onChanged: (v) => setState(() => _edited[id] = v),
                 ),
-                if (_picked.contains(id))
-                  ChoiceRows(
-                    categories: [
-                      for (final c in store.book.categoriesOf(
-                        ledgerId,
-                        income ? CategoryKind.income : CategoryKind.expense,
-                      ))
-                        if (c.archived != true && c.deleted != true) c,
-                    ],
-                    income: income,
-                    choice: choice,
-                    onChanged: (v) => setState(() => _edited[id] = v),
-                  ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(onPressed: discard, child: Text(T('捨棄'))),
-                ),
-              ],
-            ),
+              ConfirmButton(T('捨棄'), onConfirmed: discard),
+            ],
           );
         }
 
         return SmbPage(
           title: T('待匯入清單'),
-          bottom: onScreen.isEmpty
-              ? null
-              : Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: WideButton(
-                    T('寫入 {0} 筆', [pickedHere.length]),
-                    onPressed: pickedHere.isEmpty ? null : () => _write(pickedHere),
-                  ),
-                ),
-          children: [
-            Segments(
-              [
-                (false, T('銀行（{0}）', [items.bank.length])),
-                (true, T('電子發票（{0}）', [items.invoices.length])),
-              ],
-              showInvoices,
-              onChanged: (v) => setState(() {
-                _showInvoices = v;
-                _message = null;
-              }),
+          form: true,
+          actions: [
+            TextButton(
+              onPressed: pickedHere.isEmpty ? null : () => _write(pickedHere),
+              child: Text(T('寫入 {0} 筆', [pickedHere.length])),
             ),
-            if (_message != null) Text(_message!, style: TextStyle(color: context.smb.danger)),
-            if (onScreen.isEmpty) EmptyState(T('沒有待匯入的明細')),
+          ],
+          children: [
+            SmbSection(
+              children: [
+                SegmentRow(
+                  [
+                    (false, T('銀行（{0}）', [items.bank.length])),
+                    (true, T('電子發票（{0}）', [items.invoices.length])),
+                  ],
+                  showInvoices,
+                  onChanged: (v) => setState(() {
+                    _showInvoices = v;
+                    _message = null;
+                  }),
+                ),
+              ],
+            ),
+            if (onScreen.isEmpty) Text(T('沒有待匯入的明細'), style: TextStyle(color: context.smb.muted)),
             if (onScreen.isNotEmpty) ..._batchActions(showInvoices, onScreen, pickedHere),
             if (!showInvoices)
               for (final accountId in {for (final b in items.bank) b.accountId}.toList()..sort()) ...[
-                Text(store.accountName(accountId), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                SmbSection(
+                  children: [Text(store.accountName(accountId), style: const TextStyle(fontWeight: FontWeight.w600))],
+                ),
                 for (final line in items.bank.where((b) => b.accountId == accountId))
                   item(
                     line.id,
@@ -416,6 +394,7 @@ class _PendingScreenState extends State<PendingScreen> {
                   () => _discard(invoices: {invoice.number}),
                 ),
             ],
+            if (_message != null) Text(_message!, style: TextStyle(color: context.smb.danger)),
           ],
         );
       },
@@ -435,16 +414,9 @@ class _ImportLogScreenState extends State<ImportLogScreen> {
   var _byDay = false, _picking = false;
   final _picked = <String>{};
 
-  Future<void> _revoke(Set<String> ids) async {
-    final store = context.store;
-    if (!await confirm(context, T('撤回 {0} 筆匯入的紀錄？', [ids.length]), action: T('撤回'))) return;
-    if (!store.run((b) => b.revokeImports(ids)) && mounted) await alert(context, T('錯誤'), store.takeError());
-    if (mounted) {
-      setState(() {
-        _picked.clear();
-        _picking = false;
-      });
-    }
+  void _revoke(Set<String> ids) {
+    context.store.run((b) => b.revokeImports(ids));
+    setState(_picked.clear);
   }
 
   @override
@@ -464,36 +436,34 @@ class _ImportLogScreenState extends State<ImportLogScreen> {
       final entry = record.entry;
       final category = store.book.category(entry.categoryId)?.name ?? T('未分類');
       final selectable = _picking && !record.revoked;
-      return Opacity(
-        opacity: record.revoked ? 0.45 : 1,
-        child: Row(
-          children: [
-            Expanded(
-              child: EntryRow(
-                icon: store.categoryIcon(entry.categoryId),
-                title: entry.note.isEmpty ? category : entry.note,
-                detail: '${entry.dayKey} $category${record.revoked ? ' · ${T('已撤回')}' : ''}',
-                amount: MoneyFormat.text(entry.amountMinor, signed: true),
-                amountColor: entry.amountMinor < 0 ? context.smb.danger : context.smb.ok,
-                selected: selectable ? _picked.contains(record.id) : null,
-                onTap: selectable
-                    ? () => setState(
-                        () => _picked.contains(record.id) ? _picked.remove(record.id) : _picked.add(record.id),
-                      )
-                    : null,
-              ),
-            ),
-            if (!_picking && record.pairedWith == null)
-              record.revoked
-                  ? TextButton(onPressed: () => store.run((b) => b.restoreImports({record.id})), child: Text(T('重新匯入')))
-                  : TextButton(onPressed: () => _revoke({record.id}), child: Text(T('撤回'))),
-          ],
+      return SwipeActions(
+        key: ValueKey(record.id),
+        actions: [
+          if (record.pairedWith == null)
+            record.revoked
+                ? (T('重新匯入'), () => store.run((b) => b.restoreImports({record.id})), destructive: false)
+                : (T('撤回'), () => _revoke({record.id}), destructive: true),
+        ],
+        child: Opacity(
+          opacity: record.revoked ? 0.4 : 1,
+          child: EntryRow(
+            leading: selectable ? SelectMark(_picked.contains(record.id)) : null,
+            icon: store.categoryIcon(entry.categoryId),
+            title: entry.note.isEmpty ? category : entry.note,
+            detail: '${entry.dayKey} $category${record.revoked ? ' · ${T('已撤回')}' : ''}',
+            amount: MoneyFormat.text(entry.amountMinor, signed: true),
+            amountColor: entry.amountMinor < 0 ? context.smb.danger : context.smb.ok,
+            onTap: selectable
+                ? () => setState(() => _picked.contains(record.id) ? _picked.remove(record.id) : _picked.add(record.id))
+                : null,
+          ),
         ),
       );
     }
 
     return SmbPage(
       title: T('匯入紀錄'),
+      form: true,
       actions: [
         TextButton(
           onPressed: () => setState(() {
@@ -505,27 +475,41 @@ class _ImportLogScreenState extends State<ImportLogScreen> {
       ],
       bottom: !_picking
           ? null
-          : Padding(
-              padding: const EdgeInsets.all(12),
-              child: WideButton(
-                T('撤回所選（{0}）', [_picked.length]),
-                onPressed: _picked.isEmpty ? null : () => _revoke({..._picked}),
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Center(
+                  heightFactor: 1,
+                  child: TextLink(
+                    T('撤回所選（{0}）', [_picked.length]),
+                    onTap: _picked.isEmpty
+                        ? null
+                        : () {
+                            _revoke({..._picked});
+                            setState(() => _picking = false);
+                          },
+                  ),
+                ),
               ),
             ),
       children: [
-        Segments([(false, T('按同步批次')), (true, T('按交易日期'))], _byDay, onChanged: (v) => setState(() => _byDay = v)),
-        if (records.isEmpty) EmptyState(T('還沒有同步匯入的紀錄')),
+        SegmentRow([(false, T('按同步批次')), (true, T('按交易日期'))], _byDay, onChanged: (v) => setState(() => _byDay = v)),
+        if (records.isEmpty) Text(T('還沒有同步匯入的紀錄'), style: TextStyle(color: context.smb.muted)),
         for (final key in keys)
           SmbSection(
             title: key,
             trailing: _picking || groups[key]!.every((r) => r.revoked)
                 ? null
-                : TextButton(
-                    onPressed: () => _revoke({
-                      for (final r in groups[key]!)
-                        if (!r.revoked) r.id,
-                    }),
-                    child: Text(T('整批撤回')),
+                : TextLink(
+                    T('整批撤回'),
+                    color: context.smb.danger,
+                    onTap: () async {
+                      if (!await confirm(context, T('確定嗎？'), action: T('整批撤回'))) return;
+                      _revoke({
+                        for (final r in groups[key]!)
+                          if (!r.revoked) r.id,
+                      });
+                    },
                   ),
             children: [
               for (final record

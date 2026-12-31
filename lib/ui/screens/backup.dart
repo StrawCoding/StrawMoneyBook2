@@ -98,15 +98,17 @@ class _BackupScreenState extends State<BackupScreen> {
     final store = context.store;
     final data = await context.services.backups.download(_kind, name);
     if (!mounted) return;
-    if (await confirm(context, T('還原會取代目前所有資料'), message: name, action: T('取代並還原'))) {
+    if (await confirm(context, T('還原會取代目前所有資料'), action: T('取代並還原'))) {
       if (!store.restore(utf8.decode(data))) _message = store.takeError();
     }
   });
 
-  Widget _option(String title, int value, List<int> choices, String Function(int) label, String key) =>
-      PickerRow(title, '$value', [
-        PickGroup(title, [for (final c in choices) PickOption('$c', label(c))]),
-      ], onChanged: (v) => setState(() => context.services.backups.setOption(_kind, key, int.parse(v))));
+  Widget _option(String title, int value, List<int> choices, String Function(int) label, String key) => MenuPicker(
+    title,
+    value,
+    [for (final c in choices) (c, label(c))],
+    onChanged: (v) => setState(() => context.services.backups.setOption(_kind, key, v)),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -132,116 +134,123 @@ class _BackupScreenState extends State<BackupScreen> {
     );
 
     final last = backups.lastBackup(_kind);
+    final off = _busy || !_ready;
     return SmbPage(
       title: _kind.title,
+      large: true,
+      form: true,
       children: [
-        if (_server) ...[
-          field('address', _kind == BackupKind.webdav ? T('資料夾網址（https://…）') : T('主機名稱')),
-          if (_kind == BackupKind.sftp) ...[field('port', T('連接埠'), number: true), field('folder', T('資料夾（可空白）'))],
-          field('user', T('帳號')),
-          field('password', T('密碼'), obscure: true),
-        ],
-        if (_kind == BackupKind.google) ...[
-          Text(
-            T('備份存放在 Google Drive 的 App 專屬資料夾；StrawMB 看不到你的其他檔案。'),
-            style: TextStyle(color: theme.muted, fontSize: 12.5),
-          ),
-          if (_signedIn)
-            WideButton(
-              T('登出 Google'),
-              destructive: true,
-              onPressed: () => _run(() async {
-                await backups.google.signOut();
-                _signedIn = false;
-                _files = [];
-              }),
-            )
-          else
-            WideButton(
-              T('登入 Google'),
-              onPressed: () => _run(() async {
-                await backups.google.signIn();
-                _signedIn = true;
-                await _refresh();
-              }),
-            ),
-        ],
-        if (!widget.restoreOnly && _ready) ...[
+        if (_server)
           SmbSection(
-            title: T('自動備份'),
-            footer: [
-              T('App 開啟時執行。每次備份存成一個檔案，超過保留份數時刪除最舊的；舊版的每日備份不會刪除。'),
-              if (last != null) T('上次備份：{0}', ['${DayKeys.date(CivilDate.fromDateTime(last))} ${DayKeys.time(last)}']),
-              if (backups.lastError(_kind).isNotEmpty) T('上次失敗：{0}', [backups.lastError(_kind)]),
-            ].join('\n'),
+            title: T('伺服器'),
             children: [
-              SwitchRow(
-                T('啟用自動備份'),
-                backups.autoEnabled(_kind),
-                onChanged: (v) => setState(() => backups.setOption(_kind, 'enabled', v)),
-              ),
-              if (backups.autoEnabled(_kind)) ...[
-                _option(
-                  T('自動備份間隔'),
-                  backups.intervalHours(_kind),
-                  [6, 12, 24, 72, 168],
-                  (h) => h < 24 ? T('{0} 小時', [h]) : T('{0} 天', [h ~/ 24]),
-                  'interval',
-                ),
-                SwitchRow(
-                  T('資料更動後自動備份'),
-                  backups.onChange(_kind),
-                  onChanged: (v) => setState(() => backups.setOption(_kind, 'onChange', v)),
-                ),
-              ],
-              _option(T('保留份數'), backups.keep(_kind), [1, 3, 5, 10, 30], (n) => T('{0} 份', [n]), 'keep'),
+              field('address', _kind == BackupKind.webdav ? 'https://example.com/dav/backup/' : T('主機名稱')),
+              if (_kind == BackupKind.sftp) ...[field('port', T('連接埠'), number: true), field('folder', T('資料夾（可空白）'))],
+              field('user', T('帳號')),
+              field('password', T('密碼'), obscure: true),
             ],
           ),
-          WideButton(
-            T('立即備份'),
-            onPressed: _busy
-                ? null
-                : () => _run(() async {
-                    await backups.upload(_kind, store.backupText());
-                    await _refresh();
-                    _message = T('備份完成');
+        if (_kind == BackupKind.google)
+          SmbSection(
+            footer: T('備份存放在 Google Drive 的 App 專屬資料夾；StrawMB 看不到你的其他檔案。'),
+            children: [
+              if (_signedIn)
+                ButtonRow(
+                  T('登出 Google'),
+                  destructive: true,
+                  onPressed: () => _run(() async {
+                    await backups.google.signOut();
+                    _signedIn = false;
+                    _files = [];
                   }),
+                )
+              else
+                ButtonRow(
+                  T('登入 Google'),
+                  onPressed: () => _run(() async {
+                    await backups.google.signIn();
+                    _signedIn = true;
+                    await _refresh();
+                  }),
+                ),
+              if (!_signedIn && _message != null) Text(_message!),
+            ],
           ),
-        ],
-        if (_ready) ...[
-          WideButton(T('重新讀取備份清單'), secondary: true, onPressed: _busy ? null : () => _run(_refresh)),
+        if (_kind != BackupKind.google || _signedIn) ...[
+          if (!widget.restoreOnly)
+            SmbSection(
+              title: T('自動備份'),
+              footer: [
+                T('App 開啟時執行。每次備份存成一個檔案，超過保留份數時刪除最舊的；舊版的每日備份不會刪除。'),
+                if (last != null)
+                  T('上次備份：{0}', ['${DayKeys.date(CivilDate.fromDateTime(last))} ${DayKeys.time(last)}']),
+              ].join('\n'),
+              footerError: backups.lastError(_kind).isEmpty ? null : T('上次失敗：{0}', [backups.lastError(_kind)]),
+              children: [
+                SwitchRow(
+                  T('啟用自動備份'),
+                  backups.autoEnabled(_kind),
+                  onChanged: (v) => setState(() => backups.setOption(_kind, 'enabled', v)),
+                ),
+                if (backups.autoEnabled(_kind)) ...[
+                  _option(
+                    T('自動備份間隔'),
+                    backups.intervalHours(_kind),
+                    [6, 12, 24, 72, 168],
+                    (h) => h < 24 ? T('{0} 小時', [h]) : T('{0} 天', [h ~/ 24]),
+                    'interval',
+                  ),
+                  SwitchRow(
+                    T('資料更動後自動備份'),
+                    backups.onChange(_kind),
+                    onChanged: (v) => setState(() => backups.setOption(_kind, 'onChange', v)),
+                  ),
+                ],
+                _option(T('保留份數'), backups.keep(_kind), [1, 3, 5, 10, 30], (n) => T('{0} 份', [n]), 'keep'),
+              ],
+            ),
           SmbSection(
-            title: T('從備份還原（點一下還原）'),
             children: [
-              if (_files.isEmpty) EntryRow(title: T('還沒有備份')),
+              if (!widget.restoreOnly)
+                ButtonRow(
+                  T('立即備份'),
+                  onPressed: off
+                      ? null
+                      : () => _run(() async {
+                          await backups.upload(_kind, store.backupText());
+                          await _refresh();
+                          _message = T('備份完成');
+                        }),
+                ),
+              ButtonRow(T('重新讀取備份清單'), onPressed: off ? null : () => _run(_refresh)),
+            ],
+          ),
+          SmbSection(
+            title: T('從備份還原（點一下還原，左滑刪除）'),
+            children: [
+              if (_files.isEmpty) Text(T('還沒有備份'), style: TextStyle(color: theme.muted)),
               for (final name in _files)
-                Row(
-                  children: [
-                    Expanded(
-                      child: EntryRow(title: name, onTap: _busy ? null : () => _restore(name)),
-                    ),
-                    IconButton(
-                      tooltip: T('刪除'),
-                      onPressed: _busy
-                          ? null
-                          : () async {
-                              if (await confirm(context, T('刪除這個備份？無法復原。'), message: name, action: T('刪除'))) {
-                                await _run(() async {
-                                  await backups.delete(_kind, name);
-                                  await _refresh();
-                                });
-                              }
-                            },
-                      icon: Icon(Icons.delete_outline, color: theme.danger),
-                    ),
-                  ],
+                SwipeActions(
+                  key: ValueKey(name),
+                  fullSwipe: false,
+                  actions: [if (!off) (T('刪除'), () => _delete(name), destructive: true)],
+                  child: ButtonRow(name, onPressed: off ? null : () => _restore(name)),
                 ),
             ],
           ),
+          if (_busy) const ProgressRow(),
+          if (_message != null) Text(_message!),
         ],
-        if (_busy) const Center(child: CircularProgressIndicator()),
-        if (_message != null) Text(_message!),
       ],
     );
+  }
+
+  Future<void> _delete(String name) async {
+    final backups = context.services.backups;
+    if (!await ask(context, T('刪除這個備份？無法復原。'), message: name, action: T('刪除'), destructive: true)) return;
+    await _run(() async {
+      await backups.delete(_kind, name);
+      await _refresh();
+    });
   }
 }

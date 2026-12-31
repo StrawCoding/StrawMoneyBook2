@@ -38,23 +38,13 @@ class _ReimbursementScreenState extends State<ReimbursementScreen> {
     final store = context.store;
     final settled = store.book.reimbursement(tx.id)?.settled == true;
     if (_done && !settled) return alert(context, store.titleOf(tx), T('這筆是由請款單收款，請到請款單取消。'));
-    final choice = await showDialog<int>(
-      context: context,
-      builder: (dialog) => SimpleDialog(
-        title: Text(store.titleOf(tx)),
-        children: [
-          if (!_done) ...[
-            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, 1), child: Text(T('標記已報銷'))),
-            SimpleDialogOption(onPressed: () => Navigator.pop(dialog, 2), child: Text(T('設定報銷金額'))),
-          ] else
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(dialog, 3),
-              child: Text(T('取消報銷'), style: TextStyle(color: context.smb.danger)),
-            ),
-          SimpleDialogOption(onPressed: () => Navigator.pop(dialog), child: Text(T('取消'))),
-        ],
-      ),
-    );
+    final choice = await actionSheet(context, store.titleOf(tx), [
+      if (!_done) ...[
+        (T('標記已報銷'), 1, destructive: false),
+        (T('設定報銷金額'), 2, destructive: false),
+      ] else
+        (T('取消報銷'), 3, destructive: true),
+    ]);
     if (!mounted) return;
     if (choice == 1) await context.push(SettleForm([tx.id]), dialog: true);
     if (choice == 2) await context.push(TargetForm(tx), dialog: true);
@@ -81,7 +71,7 @@ class _ReimbursementScreenState extends State<ReimbursementScreen> {
               tooltip: T('選取'),
               onPressed: () => setState(() => _picked.contains(tx.id) ? _picked.remove(tx.id) : _picked.add(tx.id)),
               icon: Icon(
-                _picked.contains(tx.id) ? Icons.check_circle : Icons.circle_outlined,
+                _picked.contains(tx.id) ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
                 color: _picked.contains(tx.id) ? context.smb.primary : context.smb.muted,
               ),
             ),
@@ -105,7 +95,7 @@ class _ReimbursementScreenState extends State<ReimbursementScreen> {
     return SmbPage(
       title: T('報銷'),
       children: [
-        Segments(
+        SegmentRow(
           [(false, T('待報銷')), (true, T('已報銷'))],
           _done,
           onChanged: (v) => setState(() {
@@ -113,53 +103,56 @@ class _ReimbursementScreenState extends State<ReimbursementScreen> {
             _picked.clear();
           }),
         ),
-        if (items.isEmpty)
-          EmptyState(_done ? T('沒有已報銷的支出') : T('記帳時在附加資訊開啟「報銷」，就會出現在這裡'), icon: 'fa-receipt')
-        else
-          SmbSection(title: T('合計 {0}', [MoneyFormat.text(total)]), children: [for (final tx in items) row(tx)]),
-        if (!_done && items.isNotEmpty) ...[
-          WideButton(
-            _picked.length == items.length ? T('取消全選') : T('全選'),
-            secondary: true,
-            onPressed: () {
-              setState(() {
-                if (_picked.length == items.length) {
-                  _picked.clear();
-                } else {
-                  _picked.addAll(items.map((t) => t.id));
-                }
-              });
-            },
+        SmbSection(
+          title: T('合計 {0}', [MoneyFormat.text(total)]),
+          children: [
+            if (items.isEmpty)
+              Text(
+                _done ? T('沒有已報銷的支出') : T('記帳時在附加資訊開啟「報銷」，就會出現在這裡'),
+                style: TextStyle(color: context.smb.muted, fontSize: 13),
+              ),
+            for (final tx in items) row(tx),
+          ],
+        ),
+        if (!_done && items.isNotEmpty)
+          SmbSection(
+            children: [
+              ButtonRow(
+                _picked.length == items.length ? T('取消全選') : T('全選'),
+                onPressed: () => setState(() {
+                  if (_picked.length == items.length) {
+                    _picked.clear();
+                  } else {
+                    _picked.addAll(items.map((t) => t.id));
+                  }
+                }),
+              ),
+              ButtonRow(
+                T('批次報銷（{0}）', [_picked.length]),
+                onPressed: _picked.isEmpty ? null : () => context.push(SettleForm(_picked.toList()), dialog: true),
+              ),
+              ButtonRow(
+                T('加入請款單（{0}）', [_picked.length]),
+                onPressed: _picked.isEmpty
+                    ? null
+                    : () => context.push(ClaimForm(preselected: _picked.toList()), dialog: true),
+              ),
+            ],
           ),
-          WideButton(
-            T('批次報銷（{0}）', [_picked.length]),
-            onPressed: _picked.isEmpty ? null : () => context.push(SettleForm(_picked.toList()), dialog: true),
-          ),
-          WideButton(
-            T('加入請款單（{0}）', [_picked.length]),
-            secondary: true,
-            onPressed: _picked.isEmpty
-                ? null
-                : () => context.push(ClaimForm(preselected: _picked.toList()), dialog: true),
-          ),
-        ],
         SmbSection(
           title: T('代收款（收款時可沖銷）'),
           children: [
             for (final a in advances)
-              EntryRow(
-                title: a.note.isEmpty ? T('代收') : a.note,
-                detail: '${a.dayKey} · ${store.accountName(a.accountId)}',
-                amount: T('剩 {0}', [MoneyFormat.text(a.availableMinor)]),
-                onTap: () async {
-                  if (await confirm(context, T('刪除這筆代收款？'), action: T('刪除'))) store.run((b) => b.deleteAdvance(a.id));
-                },
+              SwipeDelete(
+                key: ValueKey(a.id),
+                onDelete: () => store.run((b) => b.deleteAdvance(a.id)),
+                child: EntryRow(
+                  title: a.note.isEmpty ? T('代收') : a.note,
+                  detail: '${a.dayKey} · ${store.accountName(a.accountId)}',
+                  amount: T('剩 {0}', [MoneyFormat.text(a.availableMinor)]),
+                ),
               ),
-            EntryRow(
-              leading: const Icon(Icons.add),
-              title: T('新增代收款'),
-              onTap: () => context.push(const AdvanceForm(), dialog: true),
-            ),
+            ButtonRow(T('新增代收款'), onPressed: () => context.push(const AdvanceForm(), dialog: true)),
           ],
         ),
       ],
@@ -221,17 +214,13 @@ class _SettleFormState extends State<SettleForm> {
       builder: (context) => [
         Text(T('{0} 筆，待報銷 {1}', [chosen.length, MoneyFormat.text(total)])),
         if (widget.ids.length == 1) Field(T('金額（空白＝全部）'), _amount, number: true),
-        SmbSection(
-          children: [
-            PickerRow(
-              T('收款帳戶'),
-              _account,
-              accountGroups(store.activeAccounts),
-              onChanged: (v) => setState(() => _account = v),
-            ),
-            DayRow(T('日期'), day, onChanged: (v) => setState(() => _day = v)),
-          ],
+        PickerRow(
+          T('收款帳戶'),
+          _account,
+          accountGroups(store.activeAccounts),
+          onChanged: (v) => setState(() => _account = v),
         ),
+        DayRow(T('日期'), day, onChanged: (v) => setState(() => _day = v)),
         if (others.isNotEmpty)
           SmbSection(
             title: T('同步記一筆支出到其他帳本'),
@@ -338,17 +327,13 @@ class _AdvanceFormState extends State<AdvanceForm> {
       builder: (context) => [
         Field(T('金額'), _amount, number: true),
         Field(T('退回金額（選填，不可沖銷）'), _back, number: true),
-        SmbSection(
-          children: [
-            PickerRow(
-              T('入帳帳戶'),
-              _account,
-              accountGroups(store.activeAccounts),
-              onChanged: (v) => setState(() => _account = v),
-            ),
-            DayRow(T('日期'), day, onChanged: (v) => setState(() => _day = v)),
-          ],
+        PickerRow(
+          T('入帳帳戶'),
+          _account,
+          accountGroups(store.activeAccounts),
+          onChanged: (v) => setState(() => _account = v),
         ),
+        DayRow(T('日期'), day, onChanged: (v) => setState(() => _day = v)),
         Field(T('備註'), _note),
       ],
     );
@@ -376,6 +361,18 @@ String claimSourceLabel(ClaimItem i) => switch (i.source) {
 };
 String claimItemTitle(ClaimItem i) => i.title.isEmpty ? T('未命名項目') : i.title;
 
+class _Badge extends StatelessWidget {
+  const _Badge(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: ShapeDecoration(color: Colors.grey.withValues(alpha: 0.18), shape: const StadiumBorder()),
+    child: Text(text, style: TextStyle(color: context.smb.muted, fontSize: 11)),
+  );
+}
+
 class ClaimsScreen extends StatefulWidget {
   const ClaimsScreen({super.key});
 
@@ -393,40 +390,99 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
     final open = store.claims
         .where((c) => c.paidDay == null && c.status != 'rejected')
         .fold<int>(0, (s, c) => s + store.book.claimRemaining(c));
-    void add() => context.push(const ClaimForm(), dialog: true);
+    final theme = context.smb;
+    final small = TextStyle(color: theme.muted, fontSize: 12);
+
+    Widget row(ClaimSheet sheet) {
+      final paid = store.book.claimPaid(sheet), remaining = store.book.claimRemaining(sheet);
+      return InkWell(
+        onTap: () => context.push(ClaimScreen(sheet.id)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 6,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      spacing: 4,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                sheet.title.isEmpty ? T('未命名請款單') : sheet.title,
+                                style: const TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            Text(
+                              MoneyFormat.text(store.book.claimTotal(sheet)),
+                              style: amountStyle(theme.text, 17, FontWeight.w400),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          spacing: 6,
+                          children: [
+                            Flexible(child: _Badge(claimStatusLabel(sheet, store.book))),
+                            Flexible(child: Text(T('{0} 項', [store.book.claimItems(sheet).length]), style: small)),
+                            Expanded(
+                              child: Text(
+                                sheet.counterparty ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: small,
+                              ),
+                            ),
+                            Text(sheet.updatedDay ?? sheet.createdDay, style: small),
+                          ],
+                        ),
+                        if (paid > 0 && remaining > 0) InfoRow(T('剩餘未收'), MoneyFormat.text(remaining), size: 12),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(CupertinoIcons.chevron_right, size: 16, color: theme.muted),
+                ],
+              ),
+              if (sheet.paidDay == null && sheet.status != 'rejected' && remaining > 0)
+                TextButton(
+                  style: TextButton.styleFrom(backgroundColor: theme.primary.withValues(alpha: 0.16)),
+                  onPressed: () => context.push(PayClaimForm(sheet), dialog: true),
+                  child: Text(T('入帳')),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return SmbPage(
       title: T('請款單'),
-      actions: [IconButton(tooltip: T('新增請款單'), onPressed: add, icon: const Icon(Icons.add))],
       children: [
-        SmbCard(child: InfoRow(T('待完成請款'), MoneyFormat.text(open))),
-        WideButton(T('新增請款單'), onPressed: add),
-        Segments([(false, T('進行中')), (true, T('已完成'))], _completed, onChanged: (v) => setState(() => _completed = v)),
-        if (sheets.isEmpty) EmptyState(_completed ? T('目前沒有已完成請款單') : T('目前沒有請款單'), icon: 'fa-file-invoice-dollar'),
-        for (final sheet in sheets)
-          () {
-            final remaining = store.book.claimRemaining(sheet);
-            return SmbSection(
-              children: [
-                EntryRow(
-                  title: sheet.title.isEmpty ? T('未命名請款單') : sheet.title,
-                  detail: [
-                    claimStatusLabel(sheet, store.book),
-                    T('{0} 項', [store.book.claimItems(sheet).length]),
-                    ?sheet.counterparty,
-                    sheet.updatedDay ?? sheet.createdDay,
-                  ].join(' · '),
-                  amount: MoneyFormat.text(store.book.claimTotal(sheet)),
-                  caption: store.book.claimPaid(sheet) > 0 && remaining > 0
-                      ? T('剩 {0}', [MoneyFormat.text(remaining)])
-                      : null,
-                  chevron: true,
-                  onTap: () => context.push(ClaimScreen(sheet.id)),
-                ),
-                if (sheet.paidDay == null && sheet.status != 'rejected' && remaining > 0)
-                  TextButton(onPressed: () => context.push(PayClaimForm(sheet), dialog: true), child: Text(T('入帳'))),
-              ],
-            );
-          }(),
+        SmbSection(
+          children: [
+            InfoRow(T('待完成請款'), MoneyFormat.text(open)),
+            ButtonRow(
+              T('新增請款單'),
+              icon: CupertinoIcons.plus,
+              onPressed: () => context.push(const ClaimForm(), dialog: true),
+            ),
+          ],
+        ),
+        SmbSection(
+          children: [
+            SegmentRow(
+              [(false, T('進行中')), (true, T('已完成'))],
+              _completed,
+              onChanged: (v) => setState(() => _completed = v),
+            ),
+            if (sheets.isEmpty) Text(_completed ? T('目前沒有已完成請款單') : T('目前沒有請款單'), style: TextStyle(color: theme.muted)),
+            for (final sheet in sheets) row(sheet),
+          ],
+        ),
       ],
     );
   }
@@ -454,87 +510,154 @@ class ClaimScreen extends StatelessWidget {
     final paid = store.book.claimPaid(sheet);
     final rejected = sheet.status == 'rejected';
     final payments = sheet.payments ?? const <ClaimPayment>[];
+    const title3 = TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
+    final small = TextStyle(color: context.smb.muted, fontSize: 12);
+
+    Widget itemRow(ClaimItem item) {
+      final category = switch (item.source) {
+        ClaimItemSource.advance => T('代收'),
+        ClaimItemSource.loan => T('導入借出'),
+        _ => item.categoryId == null ? T('未分類') : store.categoryName(item.categoryId!),
+      };
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            IconBadge(switch (item.source) {
+              ClaimItemSource.advance => 'fa-hand-holding-dollar',
+              ClaimItemSource.loan => 'fa-handshake',
+              _ => item.categoryId == null ? 'fa-tag' : store.categoryIcon(item.categoryId!),
+            }),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  Text(claimItemTitle(item)),
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      _Badge(category),
+                      if (claimTypeLabel(item) != category) _Badge(claimTypeLabel(item)),
+                      _Badge(claimSourceLabel(item)),
+                    ],
+                  ),
+                  if (item.dayKey case final day?) Text(day, style: small),
+                  if (item.settledMinor > 0) Text(T('已回寫 {0}', [MoneyFormat.text(item.settledMinor)]), style: small),
+                  if (item.note.isNotEmpty) Text(item.note, style: small),
+                ],
+              ),
+            ),
+            Text(MoneyFormat.text(item.amountMinor)),
+          ],
+        ),
+      );
+    }
+
     return SmbPage(
       title: T('請款單明細'),
       children: [
-        SmbCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(sheet.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-              Text(claimStatusLabel(sheet, store.book), style: TextStyle(color: context.smb.primary)),
-              const SizedBox(height: 6),
-              InfoRow(T('淨額'), MoneyFormat.text(store.book.claimTotal(sheet))),
-              InfoRow(T('已入帳'), MoneyFormat.text(paid)),
-              InfoRow(T('剩餘未收'), MoneyFormat.text(store.book.claimRemaining(sheet))),
-              InfoRow(T('項目數'), '${items.length}'),
-              if (sheet.counterparty case final name?) InfoRow(T('請款對象'), name),
-              InfoRow(T('更新時間'), sheet.updatedDay ?? sheet.createdDay),
-              if (sheet.note case final note?) Text(note),
-            ],
-          ),
+        SmbSection(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [
+                        Text(sheet.title, style: title3),
+                        _Badge(claimStatusLabel(sheet, store.book)),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    spacing: 2,
+                    children: [
+                      Text(MoneyFormat.text(store.book.claimTotal(sheet)), style: title3),
+                      Text(T('淨額'), style: small),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            InfoRow(T('已入帳'), MoneyFormat.text(paid)),
+            InfoRow(T('剩餘未收'), MoneyFormat.text(store.book.claimRemaining(sheet))),
+            InfoRow(T('項目數'), '${items.length}'),
+            if (sheet.counterparty case final name?) InfoRow(T('請款對象'), name),
+            InfoRow(T('更新時間'), sheet.updatedDay ?? sheet.createdDay),
+            if (sheet.note case final note?) Text(note, style: const TextStyle(fontSize: 16)),
+          ],
         ),
-        if (sheet.paidDay == null && !rejected) ...[
-          WideButton(T('入帳'), onPressed: () => context.push(PayClaimForm(sheet), dialog: true)),
-          WideButton(T('編輯'), secondary: true, onPressed: () => context.push(ClaimForm(sheet: sheet), dialog: true)),
-        ],
-        if (rejected)
-          WideButton(T('改回草稿'), secondary: true, onPressed: () => store.run((b) => b.setClaimStatus(claimId, 'draft'))),
-        if (paid > 0)
-          WideButton(
-            T('還原請款'),
-            secondary: true,
-            onPressed: () async {
-              if (await confirm(context, T('確定要將請款單「{0}」還原成未完成？', [sheet.title]), action: T('還原請款'))) {
-                store.run((b) => b.setClaimStatus(claimId, 'draft'));
-              }
-            },
-          ),
-        WideButton(T('匯出'), secondary: true, onPressed: () => _export(context, sheet)),
-        WideButton(
-          T('刪除'),
-          destructive: true,
-          onPressed: () async {
-            if (!await confirm(context, T('確定要刪除請款單「{0}」？', [sheet.title]), action: T('刪除'))) return;
-            if (!context.mounted) return;
-            final navigator = Navigator.of(context);
-            if (store.run((b) => b.deleteClaim(claimId))) navigator.pop();
-          },
+        SmbSection(
+          children: [
+            if (sheet.paidDay == null && !rejected) ...[
+              ButtonRow(T('入帳'), onPressed: () => context.push(PayClaimForm(sheet), dialog: true)),
+              ButtonRow(T('編輯'), onPressed: () => context.push(ClaimForm(sheet: sheet), dialog: true)),
+            ],
+            if (rejected) ButtonRow(T('改回草稿'), onPressed: () => store.run((b) => b.setClaimStatus(claimId, 'draft'))),
+            if (paid > 0)
+              ButtonRow(
+                T('還原請款'),
+                onPressed: () async {
+                  if (await confirm(context, T('確定要將請款單「{0}」還原成未完成？', [sheet.title]), action: T('還原請款'))) {
+                    store.run((b) => b.setClaimStatus(claimId, 'draft'));
+                  }
+                },
+              ),
+            ButtonRow(T('匯出'), onPressed: () => _export(context, sheet)),
+            ButtonRow(
+              T('刪除'),
+              destructive: true,
+              onPressed: () async {
+                if (!await confirm(context, T('確定要刪除請款單「{0}」？', [sheet.title]), action: T('刪除'))) return;
+                if (!context.mounted) return;
+                final navigator = Navigator.of(context);
+                if (store.run((b) => b.deleteClaim(claimId))) navigator.pop();
+              },
+            ),
+          ],
         ),
         SmbSection(
           title: T('{0} 項', [items.length]),
           children: [
-            if (items.isEmpty) EntryRow(title: T('尚未加入項目')),
-            for (final item in items)
-              EntryRow(
-                icon: switch (item.source) {
-                  ClaimItemSource.advance => 'fa-hand-holding-dollar',
-                  ClaimItemSource.loan => 'fa-handshake',
-                  _ => item.categoryId == null ? 'fa-tag' : store.categoryIcon(item.categoryId!),
-                },
-                title: claimItemTitle(item),
-                detail: {claimTypeLabel(item), claimSourceLabel(item), ?item.dayKey}.join(' · '),
-                notes: [
-                  if (item.settledMinor > 0) T('已回寫 {0}', [MoneyFormat.text(item.settledMinor)]),
-                  if (item.note.isNotEmpty) item.note,
-                ],
-                amount: MoneyFormat.text(item.amountMinor),
-              ),
+            if (items.isEmpty) Text(T('尚未加入項目'), style: TextStyle(color: context.smb.muted)),
+            for (final item in items) itemRow(item),
           ],
         ),
         SmbSection(
           title: T('入帳紀錄'),
-          footer: payments.isEmpty ? null : T('點一筆紀錄可修改或刪除'),
           children: [
-            if (payments.isEmpty) EntryRow(title: T('尚未入帳')),
+            if (payments.isEmpty) Text(T('尚未入帳'), style: TextStyle(color: context.smb.muted)),
             for (final p in payments)
-              EntryRow(
-                title: p.dayKey,
-                detail: store.accountName(p.accountId),
-                amount: MoneyFormat.text(p.amountMinor),
-                chevron: true,
+              InkWell(
                 onTap: () => context.push(ClaimPaymentForm(claimId: claimId, payment: p), dialog: true),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 2,
+                          children: [
+                            Text(p.dayKey),
+                            if (store.accountName(p.accountId) case final name when name.isNotEmpty) _Badge(name),
+                          ],
+                        ),
+                      ),
+                      Text(MoneyFormat.text(p.amountMinor)),
+                    ],
+                  ),
+                ),
               ),
+            if (payments.isNotEmpty) Text(T('點一筆紀錄可修改或刪除'), style: TextStyle(color: context.smb.muted, fontSize: 13)),
           ],
         ),
       ],
@@ -542,7 +665,7 @@ class ClaimScreen extends StatelessWidget {
   }
 }
 
-/// Creating or editing a claim sheet: basics, then imported expenses, loans and manual lines.
+/// Creating is SMB's three steps (基本資料 → 項目 → 確認); editing shows everything on one page.
 class ClaimForm extends StatefulWidget {
   const ClaimForm({super.key, this.sheet, this.preselected = const []});
   final ClaimSheet? sheet;
@@ -557,6 +680,7 @@ class _ClaimFormState extends State<ClaimForm> {
   late final _title = TextEditingController(text: _sheet?.title ?? '');
   late final _counterparty = TextEditingController(text: _sheet?.counterparty ?? '');
   late final _note = TextEditingController(text: _sheet?.note ?? '');
+  late var _step = _sheet == null ? 1 : 0;
   late var _source = widget.preselected.isEmpty ? 0 : 1;
   late final _picked = <String>{...?_sheet?.transactionIds, ...widget.preselected};
 
@@ -608,197 +732,255 @@ class _ClaimFormState extends State<ClaimForm> {
         )
         .toList();
 
-    Future<void> editLine(ClaimLine? line) async {
-      final result = await context.push<(ClaimLine?,)>(ClaimLineForm(line: line), dialog: true);
-      if (result == null) return;
-      setState(() {
-        final at = line == null ? -1 : _lines.indexWhere((l) => l.id == line.id);
-        final changed = result.$1;
-        if (changed == null) {
-          if (at >= 0) _lines.removeAt(at);
-        } else if (at >= 0) {
-          _lines[at] = changed;
-        } else {
-          _lines.add(changed);
-        }
-      });
-    }
+    void editLine(ClaimLine? line) => context.push(
+      ClaimLineForm(
+        line: line,
+        save: (changed) => setState(() {
+          final at = _lines.indexWhere((l) => l.id == changed.id);
+          at >= 0 ? _lines[at] = changed : _lines.add(changed);
+        }),
+        remove: (id) => setState(() => _lines.removeWhere((l) => l.id == id)),
+      ),
+      dialog: true,
+    );
+
+    final titleHint = _title.text.trim().isEmpty ? T('請填寫請款標題') : null;
+    final itemHint = count == 0
+        ? T('請至少加入一項（手動或匯入）')
+        : _lines.any((l) => l.loanId == null && l.isAdvance != true && l.categoryId == null)
+        ? T('手動項目請選擇分類')
+        : chosen.any((t) => _amountOf(store.book, t) == null)
+        ? T('請確認各項目金額')
+        : null;
+    final hint = _step == 1 ? titleHint : (_step == 0 ? titleHint ?? itemHint : itemHint);
 
     return FormPage(
       title: _sheet == null ? T('新增請款單') : T('編輯請款單'),
-      onSave: () {
-        if (_title.text.trim().isEmpty) return T('請填寫請款標題');
-        if (count == 0) return T('請至少加入一項（手動或匯入）');
-        if (_lines.any((l) => l.loanId == null && l.isAdvance != true && l.categoryId == null)) {
-          return T('手動項目請選擇分類');
-        }
-        if (chosen.any((t) => _amountOf(store.book, t) == null)) return T('請確認各項目金額');
-        final ids = [
-          for (final t in store.book.transactions)
-            if (_picked.contains(t.id)) t.id,
-        ];
-        final overrides = {for (final t in chosen) t.id: _amountOf(store.book, t)!};
-        final sheet = _sheet;
-        final ok = store.run((b) {
-          if (sheet != null) {
-            b.updateClaim(
-              id: sheet.id,
-              title: _title.text,
-              transactionIds: ids,
-              lines: _lines,
-              counterparty: _counterparty.text,
-              note: _note.text,
-              amounts: overrides,
-              day: '${store.today}',
-            );
-          } else {
-            b.createClaim(
-              ledgerId: ledgerId,
-              title: _title.text,
-              transactionIds: ids,
-              lines: _lines,
-              day: '${store.today}',
-              counterparty: _counterparty.text,
-              note: _note.text,
-              amounts: overrides,
-            );
-          }
-        });
-        return ok ? null : store.takeError();
-      },
+      canSave: titleHint == null && itemHint == null,
+      onSave: _step == 1 || _step == 2
+          ? null
+          : () {
+              final ids = [
+                for (final t in store.book.transactions)
+                  if (_picked.contains(t.id)) t.id,
+              ];
+              final overrides = {for (final t in chosen) t.id: _amountOf(store.book, t)!};
+              final sheet = _sheet;
+              final ok = store.run((b) {
+                if (sheet != null) {
+                  b.updateClaim(
+                    id: sheet.id,
+                    title: _title.text,
+                    transactionIds: ids,
+                    lines: _lines,
+                    counterparty: _counterparty.text,
+                    note: _note.text,
+                    amounts: overrides,
+                    day: '${store.today}',
+                  );
+                } else {
+                  b.createClaim(
+                    ledgerId: ledgerId,
+                    title: _title.text,
+                    transactionIds: ids,
+                    lines: _lines,
+                    day: '${store.today}',
+                    counterparty: _counterparty.text,
+                    note: _note.text,
+                    amounts: overrides,
+                  );
+                }
+              });
+              return ok ? null : store.takeError();
+            },
       builder: (context) => [
-        Field(T('標題'), _title, hint: T('例如：三月請款單')),
-        Field(T('請款對象'), _counterparty, hint: T('例如：公司')),
-        Field(T('備註'), _note, hint: T('可選填')),
-        SmbCard(
-          child: Column(
+        if (_step > 0)
+          SmbSection(
             children: [
-              InfoRow(T('已選 {0} 項', [count]), ''),
-              InfoRow(T('請款淨額'), MoneyFormat.text(total)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                child: LinearProgressIndicator(value: _step / 3, borderRadius: BorderRadius.circular(2)),
+              ),
             ],
           ),
-        ),
-        Segments([(0, T('手動')), (1, T('匯入報銷')), (2, T('匯借'))], _source, onChanged: (v) => setState(() => _source = v)),
-        if (_source == 0)
+        if (_step < 2) ...[
           SmbSection(
-            title: T('手動項目'),
+            title: T('標題'),
+            children: [Field(T('例如：三月請款單'), _title, onChanged: (_) => setState(() {}))],
+          ),
+          SmbSection(title: T('請款對象'), children: [Field(T('例如：公司'), _counterparty)]),
+          SmbSection(title: T('備註'), children: [Field(T('可選填'), _note)]),
+        ],
+        if (_step == 0 || _step == 2) ...[
+          SmbSection(
             children: [
-              for (final line in _lines.where((l) => l.loanId == null))
-                EntryRow(
-                  icon: line.isAdvance == true
-                      ? 'fa-hand-holding-dollar'
-                      : (line.categoryId == null ? 'fa-tag' : store.categoryIcon(line.categoryId!)),
-                  title: line.title,
-                  detail: line.isAdvance == true ? T('代收') : (line.isIncome == true ? T('收入') : T('支出')),
-                  amount: MoneyFormat.text(line.amountMinor),
-                  onTap: () => editLine(line),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(T('已選 {0} 項', [count]), style: TextStyle(color: theme.muted)),
+                    ),
+                    Text(T('請款淨額'), style: TextStyle(color: theme.muted)),
+                    const SizedBox(width: 8),
+                    Text(MoneyFormat.text(total)),
+                  ],
                 ),
-              EntryRow(leading: const Icon(Icons.add), title: T('新增項目'), onTap: () => editLine(null)),
+              ),
+              SegmentRow(
+                [(0, T('手動')), (1, T('匯入報銷')), (2, T('匯借'))],
+                _source,
+                onChanged: (v) => setState(() => _source = v),
+              ),
             ],
           ),
-        if (_source == 1)
-          SmbSection(
-            title: T('導入報銷'),
-            trailing: choices.isEmpty
-                ? null
-                : TextButton(
+          if (_source == 0)
+            SmbSection(
+              title: T('手動項目'),
+              children: [
+                for (final line in _lines.where((l) => l.loanId == null))
+                  EntryRow(
+                    icon: line.isAdvance == true
+                        ? 'fa-hand-holding-dollar'
+                        : (line.categoryId == null ? 'fa-tag' : store.categoryIcon(line.categoryId!)),
+                    title: line.title,
+                    detail: line.isAdvance == true ? T('代收') : (line.isIncome == true ? T('收入') : T('支出')),
+                    amount: MoneyFormat.text(line.amountMinor),
+                    onTap: () => editLine(line),
+                  ),
+                ButtonRow(T('新增項目'), icon: CupertinoIcons.plus, onPressed: () => editLine(null)),
+              ],
+            ),
+          if (_source == 1)
+            SmbSection(
+              title: T('導入報銷'),
+              children: [
+                if (choices.isEmpty)
+                  Text(T('目前沒有可導入的報銷項目'), style: TextStyle(color: theme.muted))
+                else
+                  ButtonRow(
+                    choices.every((t) => _picked.contains(t.id)) ? T('取消全選') : T('全選'),
                     onPressed: () => setState(() {
                       if (choices.every((t) => _picked.contains(t.id))) {
                         _picked.clear();
-                        for (final c in _amounts.values) {
-                          c.clear();
-                        }
                       } else {
                         _picked.addAll(choices.map((t) => t.id));
                       }
                     }),
-                    child: Text(choices.every((t) => _picked.contains(t.id)) ? T('取消全選') : T('全選')),
                   ),
-            children: [
-              if (choices.isEmpty) EntryRow(title: T('目前沒有可導入的報銷項目')),
-              for (final tx in choices)
-                Column(
-                  children: [
-                    EntryRow(
-                      selected: _picked.contains(tx.id),
-                      title: store.titleOf(tx),
-                      detail: [tx.dayKey, tx.note].where((s) => s.isNotEmpty).join(' · '),
-                      amount: MoneyFormat.text(store.book.claimableMinor(tx)),
-                      onTap: () => setState(() {
-                        if (!_picked.remove(tx.id)) {
-                          _picked.add(tx.id);
-                        } else {
-                          _amounts[tx.id]?.clear();
-                        }
-                      }),
-                    ),
-                    if (_picked.contains(tx.id))
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                        child: Row(
-                          children: [
-                            Text(T('本次請款金額'), style: TextStyle(color: theme.muted, fontSize: 12.5)),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: TextField(
-                                controller: _amounts.putIfAbsent(tx.id, TextEditingController.new),
-                                textAlign: TextAlign.end,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                onChanged: (_) => setState(() {}),
-                                decoration: InputDecoration(
-                                  hintText: MoneyFormat.editable(store.book.claimableMinor(tx)),
+                for (final tx in choices)
+                  Column(
+                    children: [
+                      EntryRow(
+                        selected: _picked.contains(tx.id),
+                        title: store.titleOf(tx),
+                        detail: [tx.dayKey, tx.note].where((s) => s.isNotEmpty).join(' · '),
+                        amount: MoneyFormat.text(store.book.claimableMinor(tx)),
+                        onTap: () => setState(() {
+                          if (!_picked.remove(tx.id)) {
+                            _picked.add(tx.id);
+                          } else {
+                            _amounts[tx.id]?.clear();
+                          }
+                        }),
+                      ),
+                      if (_picked.contains(tx.id))
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                          child: Row(
+                            children: [
+                              Text(T('本次請款金額'), style: TextStyle(color: theme.muted, fontSize: 12)),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  controller: _amounts.putIfAbsent(tx.id, TextEditingController.new),
+                                  textAlign: TextAlign.end,
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: InputDecoration(
+                                    hintText: MoneyFormat.editable(store.book.claimableMinor(tx)),
+                                    filled: false,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-            ],
-          ),
-        if (_source == 2)
-          SmbSection(
-            title: T('導入借出'),
-            children: [
-              if (loans.isEmpty) EntryRow(title: T('目前沒有可導入的未完成借出')),
-              for (final loan in loans)
-                () {
-                  final included = _lines.any((l) => l.loanId == loan.id);
-                  return EntryRow(
-                    selected: included,
-                    title: loan.counterparty,
-                    detail: loan.dayKey,
-                    amount: MoneyFormat.text(loan.remainingMinor),
-                    onTap: () => setState(() {
-                      if (included) {
-                        _lines.removeWhere((l) => l.loanId == loan.id);
-                      } else {
-                        _lines.add(
-                          ClaimLine(
-                            id: newId(),
-                            title: loan.counterparty,
-                            amountMinor: loan.remainingMinor,
-                            loanId: loan.id,
-                            isIncome: true,
-                            dayKey: loan.dayKey,
+                            ],
                           ),
-                        );
-                      }
-                    }),
-                  );
-                }(),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          if (_source == 2)
+            SmbSection(
+              title: T('導入借出'),
+              children: [
+                if (loans.isEmpty) Text(T('目前沒有可導入的未完成借出'), style: TextStyle(color: theme.muted)),
+                for (final loan in loans)
+                  () {
+                    final included = _lines.any((l) => l.loanId == loan.id);
+                    return EntryRow(
+                      selected: included,
+                      title: loan.counterparty,
+                      detail: loan.dayKey,
+                      amount: MoneyFormat.text(loan.remainingMinor),
+                      onTap: () => setState(() {
+                        if (included) {
+                          _lines.removeWhere((l) => l.loanId == loan.id);
+                        } else {
+                          _lines.add(
+                            ClaimLine(
+                              id: newId(),
+                              title: loan.counterparty,
+                              amountMinor: loan.remainingMinor,
+                              loanId: loan.id,
+                              isIncome: true,
+                              dayKey: loan.dayKey,
+                            ),
+                          );
+                        }
+                      }),
+                    );
+                  }(),
+              ],
+            ),
+        ],
+        if (_step == 3) ...[
+          SmbSection(
+            children: [
+              Text(_title.text, style: const TextStyle(fontWeight: FontWeight.w600)),
+              if (_counterparty.text.isNotEmpty) Text(_counterparty.text),
+              if (_note.text.isNotEmpty) Text(_note.text, style: TextStyle(color: theme.muted)),
+              InfoRow(T('請款淨額'), MoneyFormat.text(total)),
             ],
           ),
+          SmbSection(
+            title: T('{0} 項', [count]),
+            children: [
+              for (final tx in chosen) InfoRow(store.titleOf(tx), MoneyFormat.text(_amountOf(store.book, tx) ?? 0)),
+              for (final line in _lines) InfoRow(line.title, MoneyFormat.text(line.amountMinor)),
+            ],
+          ),
+        ],
+        if (hint != null) Text(hint, style: TextStyle(color: theme.muted, fontSize: 13)),
+        if (_step > 0) ...[
+          if (_step < 3)
+            ButtonRow(
+              T('下一步'),
+              onPressed: (_step == 1 ? titleHint : itemHint) != null ? null : () => setState(() => _step++),
+            ),
+          if (_step > 1) ButtonRow(T('上一步'), onPressed: () => setState(() => _step--)),
+        ],
       ],
     );
   }
 }
 
-/// One manual line. Pops `(line,)` when saved and `(null,)` when deleted.
+/// One manual line.
 class ClaimLineForm extends StatefulWidget {
-  const ClaimLineForm({super.key, this.line});
+  const ClaimLineForm({super.key, this.line, required this.save, required this.remove});
   final ClaimLine? line;
+  final ValueChanged<ClaimLine> save;
+  final ValueChanged<String> remove;
 
   @override
   State<ClaimLineForm> createState() => _ClaimLineFormState();
@@ -810,7 +992,6 @@ class _ClaimLineFormState extends State<ClaimLineForm> {
   late var _category = _line?.categoryId ?? '';
   late final _title = TextEditingController(text: _line?.title ?? '');
   late final _amount = TextEditingController(text: _line == null ? '' : MoneyFormat.editable(_line.amountMinor));
-  String? _error;
 
   @override
   void dispose() {
@@ -819,66 +1000,61 @@ class _ClaimLineFormState extends State<ClaimLineForm> {
     super.dispose();
   }
 
-  void _done() {
-    final value = positiveMinor(_amount.text);
-    if (value == null) return setState(() => _error = T('金額格式錯誤'));
-    if (_type != 'advance' && _category.isEmpty) return setState(() => _error = T('請選擇分類'));
+  String? _done() {
     final fallback = _type == 'advance' ? T('代收項目') : (_type == 'income' ? T('收入項目') : T('支出項目'));
     final name = _title.text.trim();
-    Navigator.pop(context, (
+    widget.save(
       ClaimLine(
         id: _line?.id ?? newId(),
         title: name.isEmpty ? fallback : name,
-        amountMinor: value,
+        amountMinor: positiveMinor(_amount.text)!,
         loanId: _line?.loanId,
         isAdvance: _type == 'advance' ? true : null,
         isIncome: _type == 'income' ? true : null,
         categoryId: _type == 'advance' ? null : _category,
         dayKey: _line?.dayKey ?? '${context.store.today}',
       ),
-    ));
+    );
+    return null;
   }
 
   @override
-  Widget build(BuildContext context) {
-    final store = context.store;
-    return Scaffold(
-      appBar: SmbNavBar(title: T('編輯項目')),
-      body: SafeArea(
-        child: SmbList(
-          children: [
-            Segments(
-              [('expense', T('支出')), ('income', T('收入')), ('advance', T('代收'))],
-              _type,
-              onChanged: (v) => setState(() {
-                _type = v;
-                _category = '';
-              }),
-            ),
-            if (_type == 'advance')
-              Text(T('代收項目會在完成請款後建立代收紀錄'), style: TextStyle(color: context.smb.muted, fontSize: 12.5))
-            else
-              SmbSection(
-                children: [
-                  PickerRow(
-                    T('分類'),
-                    _category,
-                    categoryGroups(store.categories(_type == 'income' ? CategoryKind.income : CategoryKind.expense)),
-                    onChanged: (v) => setState(() => _category = v),
-                  ),
-                ],
-              ),
-            Field(T('項目描述'), _title),
-            Field(T('金額'), _amount, number: true),
-            if (_error != null) Text(_error!, style: TextStyle(color: context.smb.danger)),
-            WideButton(T('完成'), onPressed: _done),
-            if (_line != null)
-              WideButton(T('刪除'), destructive: true, onPressed: () => Navigator.pop(context, (null as ClaimLine?,))),
-          ],
-        ),
+  Widget build(BuildContext context) => FormPage(
+    title: T('編輯項目'),
+    saveLabel: T('完成'),
+    canSave: positiveMinor(_amount.text) != null && (_type == 'advance' || _category.isNotEmpty),
+    onSave: _done,
+    builder: (context) => [
+      SegmentRow(
+        [('expense', T('支出')), ('income', T('收入')), ('advance', T('代收'))],
+        _type,
+        onChanged: (v) => setState(() {
+          _type = v;
+          _category = '';
+        }),
       ),
-    );
-  }
+      if (_type == 'advance')
+        Text(T('代收項目會在完成請款後建立代收紀錄'), style: TextStyle(color: context.smb.muted, fontSize: 13))
+      else
+        PickerRow(
+          T('分類'),
+          _category,
+          categoryGroups(context.store.categories(_type == 'income' ? CategoryKind.income : CategoryKind.expense)),
+          onChanged: (v) => setState(() => _category = v),
+        ),
+      Field(T('項目描述'), _title),
+      Field(T('金額'), _amount, number: true, onChanged: (_) => setState(() {})),
+      if (_line case final line?)
+        ButtonRow(
+          T('刪除'),
+          destructive: true,
+          onPressed: () {
+            widget.remove(line.id);
+            Navigator.pop(context);
+          },
+        ),
+    ],
+  );
 }
 
 class PayClaimForm extends StatefulWidget {
@@ -916,6 +1092,7 @@ class _PayClaimFormState extends State<PayClaimForm> {
     final day = _day ?? store.today;
     return FormPage(
       title: T('入帳'),
+      saveInBody: true,
       saveLabel: value == remaining ? T('確認完成') : T('確認入帳'),
       onSave: () {
         if (value == null) return T('金額格式錯誤');
@@ -933,31 +1110,29 @@ class _PayClaimFormState extends State<PayClaimForm> {
         return ok ? null : store.takeError();
       },
       builder: (context) => [
-        SmbCard(
-          child: Column(
-            children: [
-              InfoRow(T('請款單'), sheet.title),
-              if (sheet.counterparty case final name?) InfoRow(T('請款對象'), name),
-              InfoRow(T('淨額'), MoneyFormat.text(store.book.claimTotal(sheet))),
-              InfoRow(T('已入帳'), MoneyFormat.text(store.book.claimPaid(sheet))),
-              InfoRow(T('剩餘未收'), MoneyFormat.text(remaining)),
-            ],
-          ),
+        SmbSection(
+          children: [
+            InfoRow(T('請款單'), sheet.title),
+            if (sheet.counterparty case final name?) InfoRow(T('請款對象'), name),
+            InfoRow(T('淨額'), MoneyFormat.text(store.book.claimTotal(sheet))),
+            InfoRow(T('已入帳'), MoneyFormat.text(store.book.claimPaid(sheet))),
+            InfoRow(T('剩餘未收'), MoneyFormat.text(remaining)),
+          ],
         ),
-        Field(
-          T('本次入帳金額'),
-          _amount,
-          number: true,
-          hint: MoneyFormat.editable(remaining),
-          onChanged: (_) => setState(() {}),
+        SmbSection(
+          title: T('本次入帳金額'),
+          children: [Field(MoneyFormat.editable(remaining), _amount, number: true, onChanged: (_) => setState(() {}))],
         ),
         if (usable.isNotEmpty)
           SmbSection(
             title: T('用代收款沖銷'),
-            footer: _advances.isNotEmpty && offsettable <= 0
-                ? T('這張請款單沒有可供代收抵扣的匯入報銷項目。')
-                : (cash == 0 && value != null ? T('本次將全額以代收抵扣，不再建立新的入帳交易。') : null),
-            children: _advanceRows(usable, _advances, () => setState(() {})),
+            children: [
+              ..._advanceRows(usable, _advances, () => setState(() {})),
+              if (_advances.isNotEmpty && offsettable <= 0)
+                Text(T('這張請款單沒有可供代收抵扣的匯入報銷項目。'), style: TextStyle(color: context.smb.muted, fontSize: 13)),
+              if (cash == 0 && value != null)
+                Text(T('本次將全額以代收抵扣，不再建立新的入帳交易。'), style: TextStyle(color: context.smb.muted, fontSize: 13)),
+            ],
           ),
         SmbSection(
           children: [
@@ -968,9 +1143,9 @@ class _PayClaimFormState extends State<PayClaimForm> {
               onChanged: (v) => setState(() => _account = v),
             ),
             DayRow(T('日期'), day, onChanged: (v) => setState(() => _day = v)),
+            Field(T('例如：三月請款入帳'), _note),
           ],
         ),
-        Field(T('入帳備註'), _note, hint: T('例如：三月請款入帳')),
       ],
     );
   }
@@ -1014,7 +1189,7 @@ class _ClaimPaymentFormState extends State<ClaimPaymentForm> {
         return ok ? null : store.takeError();
       },
       builder: (context) => [
-        Field(T('入帳金額'), _amount, number: true),
+        SmbSection(title: T('入帳金額'), children: [Field(T('金額'), _amount, number: true)]),
         SmbSection(
           children: [
             PickerRow(
@@ -1024,10 +1199,10 @@ class _ClaimPaymentFormState extends State<ClaimPaymentForm> {
               onChanged: (v) => setState(() => _account = v),
             ),
             DayRow(T('日期'), day, onChanged: (v) => setState(() => _day = v)),
+            Field(T('入帳備註'), note),
           ],
         ),
-        Field(T('入帳備註'), note),
-        WideButton(
+        ButtonRow(
           T('刪除這筆入帳'),
           destructive: true,
           onPressed: () async {

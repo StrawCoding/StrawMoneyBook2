@@ -6,7 +6,6 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/backup.dart';
-import '../../app/rate_sync.dart' show currencyCodes;
 import '../../core/sync_timing.dart';
 import '../scope.dart';
 import '../widgets/kit.dart';
@@ -20,7 +19,7 @@ class _Badge extends StatelessWidget {
   final String icon;
 
   @override
-  Widget build(BuildContext context) => Center(
+  Widget build(BuildContext context) => ExcludeSemantics(
     child: Container(
       width: 88,
       height: 88,
@@ -32,12 +31,13 @@ class _Badge extends StatelessWidget {
 }
 
 class _Steps extends StatelessWidget {
-  const _Steps(this.count, this.current);
+  const _Steps(this.count, this.current, this.label);
   final int count, current;
+  final String label;
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: T('第 {0} / {1} 步', [current + 1, count]),
+    label: label,
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -56,21 +56,27 @@ class _Steps extends StatelessWidget {
   );
 }
 
-Widget _title(BuildContext context, String title, String detail) => Column(
-  children: [
-    Text(
-      title,
-      textAlign: TextAlign.center,
-      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+/// The column of these screens: centred, and no wider than 480.
+class _Page extends StatelessWidget {
+  const _Page({required this.children, this.spacing = 20, this.padding = const EdgeInsets.all(24)});
+  final List<Widget> children;
+  final double spacing;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Padding(
+          padding: padding,
+          child: Column(spacing: spacing, children: children),
+        ),
+      ),
     ),
-    const SizedBox(height: 8),
-    Text(
-      detail,
-      textAlign: TextAlign.center,
-      style: TextStyle(color: context.smb.muted),
-    ),
-  ],
-);
+  );
+}
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -118,52 +124,122 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     }
   }
 
+  Widget _card(List<Widget> children) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(color: context.smb.card, borderRadius: BorderRadius.circular(context.smb.radius)),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: children),
+  );
+
+  Widget _field(String title, String placeholder, TextEditingController controller) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 6,
+    children: [
+      Text(title, style: TextStyle(color: context.smb.muted, fontSize: 12)),
+      Semantics(
+        label: title,
+        child: TextField(
+          controller: controller,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            hintText: placeholder,
+            filled: false,
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(vertical: 4),
+          ),
+        ),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final settings = context.services.settings;
     return Scaffold(
       body: SafeArea(
-        child: SmbList(
+        child: _Page(
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
           children: [
-            const SizedBox(height: 12),
             const _Badge('fa-wallet'),
-            _title(context, T('歡迎使用 StrawMB'), T('兩個步驟完成初始化：建立帳本、建立帳戶。')),
-            _Steps(2, _step),
-            if (_step == 0) ...[
-              Field(T('帳本名稱'), _ledger, onChanged: (_) => setState(() {})),
-              SmbSection(
+            Column(
+              spacing: 8,
+              children: [
+                Text(
+                  T('歡迎使用 StrawMB'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  T('兩個步驟完成初始化：建立帳本、建立帳戶。'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: context.smb.muted, fontSize: 15),
+                ),
+              ],
+            ),
+            _Steps(2, _step, T('步驟 {0} / 2', [_step + 1])),
+            if (_step == 0)
+              Column(
+                spacing: 16,
                 children: [
-                  PickerRow(
-                    T('語言'),
-                    settings.language.name,
-                    [
-                      PickGroup(T('語言'), [for (final l in AppLanguage.values) PickOption(l.name, l.title)]),
-                    ],
-                    onChanged: (v) => setState(() {
-                      settings.language = AppLanguage.values.byName(v);
-                      _ledger.text = T('個人');
-                      _group.text = T('現金');
-                      _account.text = T('錢包');
-                    }),
+                  _card([
+                    _field(T('帳本名稱'), T('請輸入帳本名稱'), _ledger),
+                    const Divider(),
+                    MenuPicker(
+                      T('語言'),
+                      settings.language,
+                      [for (final l in AppLanguage.values) (l, l.title)],
+                      inset: false,
+                      onChanged: (v) => setState(() {
+                        settings.language = v;
+                        _ledger.text = T('個人');
+                        _group.text = T('現金');
+                        _account.text = T('錢包');
+                      }),
+                    ),
+                  ]),
+                  PrimaryButton(
+                    T('下一步'),
+                    onPressed: _ledger.text.trim().isEmpty
+                        ? null
+                        : () => setState(() {
+                            _step = 1;
+                            _message = null;
+                          }),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: TextLink(T('從備份恢復'), onTap: () => context.push(const RestoreScreen())),
                   ),
                 ],
-              ),
-              WideButton(T('下一步'), onPressed: _ledger.text.trim().isEmpty ? null : () => setState(() => _step = 1)),
-              WideButton(T('從備份恢復'), secondary: true, onPressed: () => context.push(const RestoreScreen())),
-            ] else ...[
-              Field(T('群組'), _group, hint: T('群組名稱（例如：現金 / 銀行）')),
-              Field(T('第一個帳戶'), _account, onChanged: (_) => setState(() {})),
-              SmbSection(
+              )
+            else
+              Column(
+                spacing: 16,
                 children: [
-                  PickerRow(T('帳戶幣別'), _currency, [
-                    PickGroup(T('幣別'), [for (final c in currencyCodes) PickOption(c, c)]),
-                  ], onChanged: (v) => setState(() => _currency = v)),
+                  _card([
+                    _field(T('群組'), T('群組名稱（例如：現金 / 銀行）'), _group),
+                    const Divider(),
+                    _field(T('第一個帳戶'), T('帳戶名稱（例如：錢包）'), _account),
+                    const Divider(),
+                    MenuPicker(
+                      T('帳戶幣別'),
+                      _currency,
+                      [
+                        for (final c in ['TWD', 'USD', 'JPY', 'CNY', 'HKD', 'EUR']) (c, c),
+                      ],
+                      inset: false,
+                      onChanged: (v) => setState(() => _currency = v),
+                    ),
+                  ]),
+                  PrimaryButton(T('開始使用'), onPressed: _account.text.trim().isEmpty ? null : _finish),
+                  TextLink(T('上一步'), onTap: () => setState(() => _step = 0)),
                 ],
               ),
-              WideButton(T('開始使用'), onPressed: _account.text.trim().isEmpty ? null : _finish),
-              WideButton(T('上一步'), secondary: true, onPressed: () => setState(() => _step = 0)),
-            ],
-            if (_message != null) Text(_message!, style: TextStyle(color: context.smb.danger)),
+            if (_message != null)
+              Text(
+                _message!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: context.smb.danger, fontSize: 13),
+              ),
           ],
         ),
       ),
@@ -172,26 +248,37 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 }
 
 /// 歡迎畫面的「從備份恢復」：雲端、伺服器或檔案。
-class RestoreScreen extends StatelessWidget {
+class RestoreScreen extends StatefulWidget {
   const RestoreScreen({super.key});
 
-  Future<void> _file(BuildContext context) async {
+  @override
+  State<RestoreScreen> createState() => _RestoreScreenState();
+}
+
+class _RestoreScreenState extends State<RestoreScreen> {
+  String? _message;
+
+  void _fail(String message) {
+    if (mounted) setState(() => _message = message);
+  }
+
+  Future<void> _file() async {
     final store = context.store;
     final navigator = Navigator.of(context);
     final String? text;
     try {
       text = await pickTextFile(['json']);
-    } catch (_) {
-      if (context.mounted) await alert(context, T('讀取失敗'));
-      return;
+    } catch (e) {
+      return _fail(T('讀取失敗：{0}', [L('$e')]));
     }
     if (text == null) return;
     // Either a StrawMB full backup or an SMB JSON export.
     if (_isFullBackup(text)) {
-      if (!store.restore(text) && context.mounted) return alert(context, T('錯誤'), store.takeError());
+      if (!store.restore(text)) return _fail(store.takeError());
     } else if (store.importSMB(text) == null) {
-      if (context.mounted) return alert(context, T('錯誤'), store.takeError());
-      return;
+      return _fail(store.takeError());
+    } else {
+      store.announce(T('備份還原成功'));
     }
     if (navigator.mounted) navigator.popUntil((r) => r.isFirst);
   }
@@ -210,18 +297,17 @@ class RestoreScreen extends StatelessWidget {
     final backups = context.services.backups;
     return SmbPage(
       title: T('從備份恢復'),
+      large: true,
+      form: true,
       children: [
         SmbSection(
           children: [
             for (final kind in backups.kinds)
-              EntryRow(
-                title: kind.title,
-                chevron: true,
-                onTap: () => context.push(BackupScreen(kind, restoreOnly: true)),
-              ),
-            EntryRow(title: T('從檔案選取（StrawMB 或 SMB）'), onTap: () => _file(context)),
+              LinkRow(onTap: () => context.push(BackupScreen(kind, restoreOnly: true)), child: Text(kind.title)),
+            ButtonRow(T('從檔案選取（StrawMB 或 SMB）'), onPressed: _file),
           ],
         ),
+        if (_message != null) Text(_message!, style: TextStyle(color: context.smb.danger)),
       ],
     );
   }
@@ -265,17 +351,15 @@ class _IntroScreenState extends State<IntroScreen> {
         await _enable(kind);
       } else if (mounted) {
         // Old-file cleanup would eat into what is already there, so ask first.
-        final keep = await confirm(
+        final choice = await actionSheet(
           context,
-          T('這裡已經有備份'),
-          message: T('開啟後最多保留 {0} 份，超過時刪除最舊的。要保留舊備份並開啟嗎？選「取消」可改為從備份恢復。', [BackupFiles.defaultKeep]),
-          action: T('保留舊備份並開啟'),
-          destructive: false,
+          '${T('這裡已經有備份')}\n${T('開啟後最多保留 {0} 份，超過時刪除最舊的。', [BackupFiles.defaultKeep])}',
+          [(T('改為從備份恢復'), 0, destructive: false), (T('保留舊備份並開啟'), 1, destructive: false)],
         );
-        if (keep) {
+        if (choice == 1) {
           backups.setOption(kind, 'keep', BackupFiles.defaultKeep);
           await _enable(kind);
-        } else if (mounted) {
+        } else if (choice == 0 && mounted) {
           await context.push(BackupScreen(kind, restoreOnly: true));
         }
       }
@@ -289,41 +373,127 @@ class _IntroScreenState extends State<IntroScreen> {
   Widget build(BuildContext context) {
     final backups = context.services.backups;
     final enabled = backups.kinds.where(backups.autoEnabled).toList();
-    final children = switch (_page) {
-      0 => [
-        const _Badge('fa-grip'),
-        _title(context, T('特色功能介紹'), T('底部「功能」頁可以打開信用卡、訂閱、存錢筒、借貸、請款與證券。')),
-        WideButton(T('下一步'), onPressed: () => setState(() => _page = 1)),
-      ],
-      1 => [
-        const _Badge('fa-database'),
-        _title(context, T('開啟自動備份'), T('換手機或刪掉 App 時，可以用備份恢復帳本。')),
-        for (final kind in backups.kinds)
-          if (kind == BackupKind.icloud || kind == BackupKind.google)
-            WideButton(
-              enabled.contains(kind) ? T('{0} 已開啟', [kind.title]) : T('用 {0} 備份', [kind.title]),
-              onPressed: _busy || enabled.contains(kind) ? null : () => _choose(kind),
+    final theme = context.smb;
+    const title = TextStyle(fontSize: 22, fontWeight: FontWeight.w700);
+    final page = switch (_page) {
+      0 => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        spacing: 20,
+                        children: [
+                          const _Badge('fa-grip'),
+                          Text(T('特色功能介紹'), style: title, textAlign: TextAlign.center),
+                          Text(
+                            T('底部「功能」頁可以打開信用卡、訂閱、存錢筒、借貸、請款與證券。'),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: theme.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                PrimaryButton(T('下一步'), onPressed: () => setState(() => _page = 1)),
+              ],
             ),
-        for (final kind in [BackupKind.webdav, BackupKind.sftp])
-          WideButton(
-            T('設定 {0}', [kind.title]),
-            secondary: true,
-            onPressed: () async {
-              await context.push(BackupScreen(kind));
-              if (mounted) setState(() {});
-            },
           ),
-        if (_busy) const Center(child: CircularProgressIndicator()),
-        if (_message != null) Text(_message!, style: TextStyle(color: context.smb.danger)),
-        WideButton(enabled.isEmpty ? T('暫不開啟') : T('下一步'), secondary: true, onPressed: _busy ? null : _afterBackup),
-      ],
-      _ => [
-        const MembershipBody(),
-        WideButton(context.services.membership.isMember ? T('開始使用') : T('略過'), onPressed: _finish),
-      ],
+        ),
+      ),
+      1 => _Page(
+        spacing: 12,
+        children: [
+          const Padding(padding: EdgeInsets.only(top: 20), child: _Badge('fa-database')),
+          Text(T('開啟自動備份'), style: title, textAlign: TextAlign.center),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              T('換手機或刪掉 App 時，可以用備份恢復帳本。'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: theme.muted),
+            ),
+          ),
+          for (final kind in backups.kinds)
+            if (kind == BackupKind.icloud || kind == BackupKind.google)
+              PrimaryButton(
+                enabled.contains(kind) ? T('{0} 已開啟', [kind.title]) : T('用 {0} 備份', [kind.title]),
+                onPressed: _busy || enabled.contains(kind) ? null : () => _choose(kind),
+              ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: TextLink(
+              T('WebDAV／SFTP 伺服器'),
+              onTap: () async {
+                await context.push(const _ServersScreen());
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+          if (_busy) const CircularProgressIndicator(),
+          if (_message != null)
+            Text(
+              _message!,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: theme.danger, fontSize: 13),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: TextLink(enabled.isEmpty ? T('暫不開啟') : T('下一步'), onTap: _busy ? null : _afterBackup),
+          ),
+        ],
+      ),
+      _ => Column(
+        children: [
+          Expanded(
+            child: SmbList(
+              children: [
+                Text(T('會員權益'), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
+                const MembershipBody(),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            child: ListenableBuilder(
+              listenable: context.services.membership,
+              builder: (context, _) =>
+                  PrimaryButton(context.services.membership.isMember ? T('開始使用') : T('略過'), onPressed: _finish),
+            ),
+          ),
+        ],
+      ),
     };
     return Scaffold(
-      body: SafeArea(child: SmbList(children: [_Steps(3, _page), const SizedBox(height: 12), ...children])),
+      body: SafeArea(
+        child: Column(
+          children: [
+            const SizedBox(height: 16),
+            _Steps(3, _page, T('第 {0} / {1} 步', [_page + 1, 3])),
+            Expanded(child: page),
+          ],
+        ),
+      ),
     );
   }
+}
+
+class _ServersScreen extends StatelessWidget {
+  const _ServersScreen();
+
+  @override
+  Widget build(BuildContext context) => SmbPage(
+    title: '',
+    children: [
+      for (final kind in [BackupKind.webdav, BackupKind.sftp])
+        LinkRow(onTap: () => context.push(BackupScreen(kind)), child: Text(kind.title)),
+    ],
+  );
 }

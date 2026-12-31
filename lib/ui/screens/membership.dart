@@ -71,131 +71,199 @@ class _MembershipBodyState extends State<MembershipBody> {
         final monthly = membership.product(MembershipService.monthlyId);
         final lifetime = membership.product(MembershipService.lifetimeId);
 
-        Widget buy(String title, String price, String unit, String note, {required bool filled, required String id}) {
-          final color = filled ? theme.onPrimary : theme.primary;
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Material(
-              color: filled ? theme.primary : theme.primary.withValues(alpha: 0.08),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: theme.primary, width: 1.5),
-              ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: membership.busy ? null : () => membership.buy(id),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            SmbSection(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   child: Row(
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              style: TextStyle(color: color, fontSize: 17, fontWeight: FontWeight.w700),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(note, style: TextStyle(color: color, fontSize: 12.5)),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text('$price$unit', style: amountStyle(color, 20, FontWeight.w700)),
+                      Expanded(child: Text(T('目前方案'))),
+                      Text(switch (plan) {
+                        Plan.lifetime => T('永久會員'),
+                        Plan.monthly => T('會員'),
+                        null => T('免費版'),
+                      }, style: TextStyle(color: theme.muted)),
                     ],
                   ),
                 ),
-              ),
+              ],
             ),
-          );
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SmbCard(
-              child: InfoRow(T('目前方案'), switch (plan) {
-                Plan.lifetime => T('永久會員'),
-                Plan.monthly => T('會員'),
-                null => T('免費版'),
-              }),
-            ),
-            const SizedBox(height: 12),
             SmbSection(
               title: T('方案對比（免費版 / 會員）'),
-              footer: T('帳戶數含封存帳戶；各項上限（帳本除外）以每本帳本計；借貸與報銷含已結清的。小工具、備份、匯出、預算與分析免費使用。'),
               children: [
                 for (final (name, free, member) in comparison)
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                     child: Row(
+                      spacing: 8,
                       children: [
-                        Expanded(flex: 2, child: Text(name)),
-                        Expanded(
-                          child: Text(
-                            free,
-                            textAlign: TextAlign.end,
-                            style: TextStyle(color: theme.muted, fontSize: 12.5),
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(member, textAlign: TextAlign.end, style: const TextStyle(fontSize: 12.5)),
-                        ),
+                        Expanded(child: Text(name)),
+                        Text(free, style: TextStyle(color: theme.muted, fontSize: 12)),
+                        Text(member, style: const TextStyle(fontSize: 12)),
                       ],
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            if (!native) Text(T('會員購買只在 iPhone 上提供'), style: TextStyle(color: theme.muted)),
-            if (native && plan != Plan.lifetime) ...[
-              if (monthly != null && plan != Plan.monthly)
-                buy(
-                  T('1 個月會員'),
-                  monthly.price,
-                  T('／月'),
-                  membership.trialEligible ? T('首次 3 天免費，之後自動續訂') : T('自動續訂，可隨時取消'),
-                  filled: false,
-                  id: monthly.id,
-                ),
-              if (lifetime != null) buy(T('永久會員'), lifetime.price, '', T('付一次，永久使用'), filled: true, id: lifetime.id),
-              if (membership.products.isEmpty)
-                WideButton(T('讀取商店價格'), secondary: true, onPressed: membership.loadProducts),
-              Text(
-                plan == Plan.monthly ? T('改買永久會員不會停止月訂閱，請另外到「管理訂閱」取消。') : T('月訂閱到期前 24 小時自動續訂，可隨時在 Apple ID 的訂閱項目取消。'),
-                style: TextStyle(color: theme.muted, fontSize: 12.5),
-              ),
-            ],
-            const SizedBox(height: 12),
             SmbSection(
               children: [
-                if (native) ...[
-                  EntryRow(title: T('恢復購買'), onTap: membership.busy ? null : membership.restore),
-                  EntryRow(title: T('優惠代碼兌換'), onTap: membership.redeemCode),
-                  EntryRow(
-                    title: T('管理訂閱'),
-                    chevron: true,
-                    onTap: () => open('https://apps.apple.com/account/subscriptions'),
-                  ),
-                ],
-                EntryRow(
-                  title: T('使用條款'),
-                  chevron: true,
-                  onTap: () => open('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/'),
-                ),
-                EntryRow(
-                  title: T('隱私權政策'),
-                  chevron: true,
-                  onTap: () => open('https://github.com/StrawCoding/StrawMoneyBook2/blob/main/PRIVACY.md'),
+                Text(
+                  T('帳戶數含封存帳戶；各項上限（帳本除外）以每本帳本計；借貸與報銷含已結清的。小工具、備份、匯出、預算與分析免費使用。'),
+                  style: TextStyle(color: theme.muted, fontSize: 13),
                 ),
               ],
             ),
-            if (membership.message != null)
-              Padding(padding: const EdgeInsets.only(top: 10), child: Text(membership.message!)),
+            if (!native) Text(T('會員購買只在 iPhone 上提供'), style: TextStyle(color: theme.muted)),
+            if (native && plan != Plan.lifetime) ...[
+              if (monthly != null && plan != Plan.monthly)
+                _PlanButton(
+                  title: T('1 個月會員'),
+                  price: monthly.price,
+                  unit: T('／月'),
+                  note: membership.trialEligible ? T('首次 3 天免費，之後自動續訂') : T('自動續訂，可隨時取消'),
+                  badge: membership.trialEligible ? T('3 天免費') : null,
+                  filled: false,
+                  onTap: membership.busy ? null : () => membership.buy(monthly.id),
+                ),
+              if (lifetime != null)
+                _PlanButton(
+                  title: T('永久會員'),
+                  price: lifetime.price,
+                  note: T('付一次，永久使用'),
+                  badge: T('一次買斷'),
+                  filled: true,
+                  onTap: membership.busy ? null : () => membership.buy(lifetime.id),
+                ),
+              if (membership.products.isEmpty)
+                Center(
+                  child: TextButton(
+                    style: TextButton.styleFrom(backgroundColor: theme.primary.withValues(alpha: 0.16)),
+                    onPressed: membership.busy ? null : membership.loadProducts,
+                    child: Text(T('讀取商店價格')),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  plan == Plan.monthly
+                      ? T('改買永久會員不會停止月訂閱，請另外到「管理訂閱」取消。')
+                      : T('月訂閱到期前 24 小時自動續訂，可隨時在 Apple ID 的訂閱項目取消。'),
+                  style: TextStyle(color: theme.muted, fontSize: 13),
+                ),
+              ),
+            ],
+            SmbSection(
+              children: [
+                if (native) ...[
+                  ButtonRow(T('恢復購買'), onPressed: membership.busy ? null : membership.restore),
+                  ButtonRow(T('優惠代碼兌換'), onPressed: membership.busy ? null : membership.redeemCode),
+                  ButtonRow(T('管理訂閱'), onPressed: () => open('https://apps.apple.com/account/subscriptions')),
+                ],
+                ButtonRow(
+                  T('使用條款'),
+                  onPressed: () => open('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/'),
+                ),
+                ButtonRow(
+                  T('隱私權政策'),
+                  onPressed: () => open('https://github.com/StrawCoding/StrawMoneyBook2/blob/main/PRIVACY.md'),
+                ),
+              ],
+            ),
+            if (membership.message case final message?) SmbSection(children: [Text(message)]),
           ],
         );
       },
+    );
+  }
+}
+
+/// A purchase card: what it is, what it costs, and one clear tap target.
+class _PlanButton extends StatelessWidget {
+  const _PlanButton({
+    required this.title,
+    required this.price,
+    this.unit = '',
+    required this.note,
+    this.badge,
+    required this.filled,
+    required this.onTap,
+  });
+  final String title, price, unit, note;
+  final String? badge;
+  final bool filled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.smb;
+    final color = filled ? theme.onPrimary : theme.primary;
+    return Material(
+      color: filled ? theme.primary : theme.primary.withValues(alpha: 0.08),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: filled ? BorderSide.none : BorderSide(color: theme.primary, width: 1.5),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 76),
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            spacing: 12,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 6,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(color: color, fontWeight: FontWeight.w600),
+                        ),
+                        if (badge != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: ShapeDecoration(
+                              color: color.withValues(alpha: filled ? 0.18 : 0.15),
+                              shape: const StadiumBorder(),
+                            ),
+                            child: Text(
+                              badge!,
+                              style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                      ],
+                    ),
+                    Text(note, style: TextStyle(color: color.withValues(alpha: 0.8), fontSize: 12)),
+                  ],
+                ),
+              ),
+              Text.rich(
+                TextSpan(
+                  text: price,
+                  style: TextStyle(color: color, fontSize: 22, fontWeight: FontWeight.w700),
+                  children: [
+                    if (unit.isNotEmpty)
+                      TextSpan(
+                        text: ' $unit',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -219,13 +287,12 @@ class _LogScreenState extends State<LogScreen> {
   @override
   Widget build(BuildContext context) => SmbPage(
     title: T('執行紀錄'),
-    large: true,
     actions: [
       Builder(
         builder: (context) => IconButton(
           tooltip: T('分享'),
           onPressed: _text.isEmpty ? null : () => shareBytes(context, 'StrawMB-log.txt', utf8.encode(AppLog.read())),
-          icon: const Icon(Icons.share),
+          icon: const Icon(CupertinoIcons.share),
         ),
       ),
       IconButton(
@@ -234,13 +301,13 @@ class _LogScreenState extends State<LogScreen> {
           AppLog.clear();
           setState(() => _text = '');
         },
-        icon: const Icon(Icons.delete_outline),
+        icon: const Icon(CupertinoIcons.trash),
       ),
     ],
     children: [
       SelectableText(
         _text.isEmpty ? T('目前沒有紀錄') : _text,
-        style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5),
+        style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
       ),
     ],
   );

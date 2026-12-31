@@ -26,30 +26,31 @@ class ThemeScreen extends StatelessWidget {
 
         void save() => settings.set('theme.custom', custom.encode());
 
-        Widget dot(Color color, {double side = 22}) => Container(
+        Widget dot(Color color, {double side = 18}) => Container(
           width: side,
           height: side,
           decoration: BoxDecoration(
             color: color,
             shape: BoxShape.circle,
-            border: Border.all(color: theme.muted.withValues(alpha: 0.5)),
+            border: Border.all(color: Colors.grey.withValues(alpha: 0.4)),
           ),
         );
 
-        Widget colorRow(String title, int? value, Color current, void Function(int?) assign) => InkWell(
+        Widget colorRow(String title, Color current, void Function(int) assign) => InkWell(
           onTap: () async {
-            final picked = await showDialog<int>(context: context, builder: (_) => _ColorDialog(title, value));
+            final picked = await showDialog<int>(
+              context: context,
+              builder: (_) => _ColorDialog(title, current.toARGB32() & 0xffffff),
+            );
             if (picked == null) return;
-            assign(picked < 0 ? null : picked);
+            assign(picked);
             save();
           },
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: [
                 Expanded(child: Text(title)),
-                if (value == null) Text(T('依主題'), style: TextStyle(color: theme.muted, fontSize: 12.5)),
-                const SizedBox(width: 10),
                 dot(current, side: 28),
               ],
             ),
@@ -64,7 +65,7 @@ class ThemeScreen extends StatelessWidget {
               title: T('預覽'),
               children: [
                 Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
                   child: Container(
                     width: double.infinity,
                     color: theme.bg,
@@ -76,10 +77,10 @@ class ThemeScreen extends StatelessWidget {
                         decoration: BoxDecoration(color: theme.card, borderRadius: BorderRadius.circular(theme.radius)),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 6,
                           children: [
                             Text(T('本月'), style: TextStyle(color: theme.muted, fontSize: 13)),
                             Text('12,345', style: amountStyle(theme.text, 22, FontWeight.w700)),
-                            const SizedBox(height: 6),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                               decoration: ShapeDecoration(color: theme.primary, shape: const StadiumBorder()),
@@ -114,7 +115,7 @@ class ThemeScreen extends StatelessWidget {
                         save();
                       },
                       child: Padding(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                         child: Row(
                           children: [
                             for (final c in [t.bg, t.card, t.primary, t.text])
@@ -122,7 +123,8 @@ class ThemeScreen extends StatelessWidget {
                             Expanded(
                               child: Text(L(t.name), style: TextStyle(color: theme.text, fontSize: 17)),
                             ),
-                            if (t.id == settings.themeId) Icon(Icons.check, color: theme.primary),
+                            if (t.id == settings.themeId)
+                              Icon(CupertinoIcons.checkmark_alt, size: 20, color: theme.primary),
                           ],
                         ),
                       ),
@@ -133,35 +135,49 @@ class ThemeScreen extends StatelessWidget {
             SmbSection(
               title: T('自訂顏色'),
               children: [
-                colorRow(T('主色'), custom.primary, theme.primary, (v) => custom.primary = v),
-                colorRow(T('背景'), custom.bg, theme.bg, (v) => custom.bg = v),
-                colorRow(T('卡片'), custom.card, theme.card, (v) => custom.card = v),
-                colorRow(T('文字'), custom.text, theme.text, (v) => custom.text = v),
+                colorRow(T('主色'), theme.primary, (v) => custom.primary = v),
+                colorRow(T('背景'), theme.bg, (v) => custom.bg = v),
+                colorRow(T('卡片'), theme.card, (v) => custom.card = v),
+                colorRow(T('文字'), theme.text, (v) => custom.text = v),
               ],
             ),
-            Text(T('字體大小')),
-            Segments<int>(
-              [(0, T('跟隨系統')), (1, T('小')), (2, T('標準')), (3, T('大')), (4, T('特大'))],
-              custom.font ?? 0,
-              onChanged: (v) {
-                custom.font = v == 0 ? null : v;
-                save();
-              },
+            SmbSection(
+              title: T('字體與版面'),
+              children: [
+                MenuPicker(
+                  T('字體大小'),
+                  custom.font ?? 0,
+                  [(0, T('跟隨系統')), (1, T('小')), (2, T('標準')), (3, T('大')), (4, T('特大'))],
+                  onChanged: (v) {
+                    custom.font = v == 0 ? null : v;
+                    save();
+                  },
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(T('卡片圓角')),
+                      Slider(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        value: theme.radius.clamp(0, 28),
+                        max: 28,
+                        divisions: 14,
+                        semanticFormatterCallback: (v) => '${T('卡片圓角')} ${v.round()}',
+                        onChanged: (v) {
+                          custom.radius = v;
+                          save();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            Text(T('卡片圓角')),
-            Slider(
-              value: theme.radius.clamp(0, 28),
-              max: 28,
-              divisions: 14,
-              label: '${theme.radius.round()}',
-              onChanged: (v) {
-                custom.radius = v;
-                save();
-              },
-            ),
-            WideButton(
+            ButtonRow(
               T('還原預設主題'),
-              secondary: true,
+              destructive: true,
               onPressed: () {
                 settings.set('theme', SmbTheme.defaultId);
                 settings.set('theme.custom', null);
@@ -174,18 +190,18 @@ class ThemeScreen extends StatelessWidget {
   }
 }
 
-/// Pops 0xRRGGBB, or -1 to follow the scheme.
+/// The system's `ColorPicker`. Pops 0xRRGGBB.
 class _ColorDialog extends StatefulWidget {
   const _ColorDialog(this.title, this.value);
   final String title;
-  final int? value;
+  final int value;
 
   @override
   State<_ColorDialog> createState() => _ColorDialogState();
 }
 
 class _ColorDialogState extends State<_ColorDialog> {
-  late final _hex = TextEditingController(text: widget.value?.toRadixString(16).padLeft(6, '0') ?? '');
+  late final _hex = TextEditingController(text: widget.value.toRadixString(16).padLeft(6, '0'));
 
   @override
   void dispose() {
@@ -240,7 +256,6 @@ class _ColorDialogState extends State<_ColorDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, -1), child: Text(T('依主題'))),
         TextButton(onPressed: () => Navigator.pop(context), child: Text(T('取消'))),
         TextButton(onPressed: typed == null ? null : () => Navigator.pop(context, typed), child: Text(T('套用'))),
       ],

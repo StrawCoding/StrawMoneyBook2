@@ -86,64 +86,60 @@ class _TextEntryScreenState extends State<TextEntryScreen> {
     final theme = context.smb;
     return SmbPage(
       title: T('AI 記帳'),
+      form: true,
       children: [
-        Field(T('輸入內容'), _text, lines: 6),
-        Text(T('例：昨天午餐120 現金。一行一筆。在本機依規則辨識，內容不會傳出手機。'), style: TextStyle(color: theme.muted, fontSize: 12.5)),
-        WideButton(T('辨識'), onPressed: _recognise),
-        if (_message != null) Text(_message!, style: TextStyle(color: theme.muted)),
-        if (_drafts.isNotEmpty) ...[
+        SmbSection(
+          title: T('輸入內容'),
+          footer: T('例：昨天午餐120 現金。一行一筆。在本機依規則辨識，內容不會傳出手機。'),
+          children: [
+            Field(T('輸入內容'), _text, lines: 12, minLines: 4, hint: ''),
+            ButtonRow(T('辨識'), onPressed: _recognise),
+          ],
+        ),
+        if (_drafts.isNotEmpty)
           SmbSection(
-            title: T('辨識結果（按叉號移除）'),
+            title: T('辨識結果（左滑移除）'),
             children: [
               for (final d in _drafts)
-                Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: EntryRow(
-                            icon: d.kind == TransactionKind.transfer
-                                ? 'fa-arrow-right-arrow-left'
-                                : store.categoryIcon(d.categoryId),
-                            title: switch (d.kind) {
-                              TransactionKind.transfer => T('轉帳 → {0}', [store.accountName(d.peerAccountId)]),
-                              TransactionKind.income => T('收入 · {0}', [store.categoryName(d.categoryId)]),
-                              _ => T('支出 · {0}', [store.categoryName(d.categoryId)]),
-                            },
-                            detail: '${d.dayKey} · ${store.accountName(d.accountId)}',
-                            amount: MoneyFormat.text(d.amountMinor),
-                            amountColor: d.kind == TransactionKind.transfer
-                                ? theme.muted
-                                : (d.kind == TransactionKind.expense ? theme.danger : theme.ok),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: T('移除'),
-                          onPressed: () => setState(() => _drafts.remove(d)),
-                          icon: const Icon(Icons.close),
-                        ),
-                      ],
-                    ),
-                    if (d.kind == TransactionKind.expense)
-                      SwitchRow(
-                        T('可報銷'),
-                        d.isReimbursable,
-                        onChanged: (on) {
-                          setState(() {
+                SwipeDelete(
+                  key: ObjectKey(d),
+                  onDelete: () => setState(() => _drafts.remove(d)),
+                  child: Column(
+                    children: [
+                      EntryRow(
+                        icon: d.kind == TransactionKind.transfer
+                            ? 'fa-arrow-right-arrow-left'
+                            : store.categoryIcon(d.categoryId),
+                        title: switch (d.kind) {
+                          TransactionKind.transfer => T('轉帳 → {0}', [store.accountName(d.peerAccountId)]),
+                          TransactionKind.income => T('收入 · {0}', [store.categoryName(d.categoryId)]),
+                          _ => T('支出 · {0}', [store.categoryName(d.categoryId)]),
+                        },
+                        detail: '${d.dayKey} · ${store.accountName(d.accountId)}',
+                        amount: MoneyFormat.text(d.amountMinor),
+                        amountColor: d.kind == TransactionKind.transfer
+                            ? theme.muted
+                            : (d.kind == TransactionKind.expense ? theme.danger : theme.ok),
+                      ),
+                      if (d.kind == TransactionKind.expense)
+                        SwitchRow(
+                          T('可報銷'),
+                          d.isReimbursable,
+                          onChanged: (on) => setState(() {
                             final category = store.book.category(d.categoryId);
                             final profile = category == null ? null : CategoryProfile.of(category);
                             d.isReimbursable = on;
                             d.includeInBudget = !on && (profile?.defaultInBudget ?? true);
                             d.includeInAnalysis = !on && (profile?.defaultInAnalysis ?? true);
-                          });
-                        },
-                      ),
-                  ],
+                          }),
+                        ),
+                    ],
+                  ),
                 ),
+              ButtonRow(T('建立 {0} 筆', [_drafts.length]), onPressed: _create),
             ],
           ),
-          WideButton(T('建立 {0} 筆', [_drafts.length]), onPressed: _create),
-        ],
+        if (_message != null) Text(_message!, style: TextStyle(color: theme.muted)),
       ],
     );
   }

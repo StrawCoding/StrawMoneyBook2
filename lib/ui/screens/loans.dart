@@ -27,10 +27,9 @@ class _LoansScreenState extends State<LoansScreen> {
     for (final loan in store.loans.where((l) => l.isLend == _lend && (l.status == LoanStatus.settled) == _finished)) {
       (names[loan.counterparty] ??= []).add(loan);
     }
-    void add() => context.push(LoanForm(isLend: _lend), dialog: true);
     return SmbPage(
       title: T('借貸清單'),
-      actions: [IconButton(tooltip: T('新增借貸'), onPressed: add, icon: const Icon(Icons.add))],
+      actions: [AddButton(T('新增借貸'), onPressed: () => context.push(LoanForm(isLend: _lend), dialog: true))],
       children: [
         SmbSection(
           title: T('概覽'),
@@ -41,40 +40,28 @@ class _LoansScreenState extends State<LoansScreen> {
         ),
         SmbSection(
           children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Segments([(true, T('借出')), (false, T('借入'))], _lend, onChanged: (v) => setState(() => _lend = v)),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Segments(
-                [(false, T('進行中')), (true, T('已結束'))],
-                _finished,
-                onChanged: (v) => setState(() => _finished = v),
-              ),
+            SegmentRow([(true, T('借出')), (false, T('借入'))], _lend, onChanged: (v) => setState(() => _lend = v)),
+            SegmentRow(
+              [(false, T('進行中')), (true, T('已結束'))],
+              _finished,
+              onChanged: (v) => setState(() => _finished = v),
             ),
           ],
         ),
-        if (names.isEmpty)
-          EmptyState(
-            _finished ? T('目前沒有已結束借貸') : T('目前沒有進行中借貸'),
-            icon: 'fa-hand-holding-dollar',
-            action: _finished ? null : T('新增借貸'),
-            onAction: add,
-          )
-        else
-          SmbSection(
-            children: [
-              for (final MapEntry(key: name, value: mine) in names.entries)
-                EntryRow(
-                  title: name,
-                  detail: T('{0} 筆', [mine.length]),
-                  amount: MoneyFormat.text(mine.fold<int>(0, (s, l) => s + l.remainingMinor)),
-                  chevron: true,
-                  onTap: () => context.push(CounterpartyScreen(name: name, isLend: _lend)),
-                ),
-            ],
-          ),
+        SmbSection(
+          children: [
+            if (names.isEmpty)
+              Text(_finished ? T('目前沒有已結束借貸') : T('目前沒有進行中借貸'), style: TextStyle(color: context.smb.muted)),
+            for (final MapEntry(key: name, value: mine) in names.entries)
+              EntryRow(
+                title: name,
+                detail: T('{0} 筆', [mine.length]),
+                amount: MoneyFormat.text(mine.fold<int>(0, (s, l) => s + l.remainingMinor)),
+                chevron: true,
+                onTap: () => context.push(CounterpartyScreen(name: name, isLend: _lend)),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -105,20 +92,23 @@ class CounterpartyScreen extends StatelessWidget {
     return SmbPage(
       title: name,
       actions: [
-        IconButton(
-          tooltip: T('新增借貸'),
+        AddButton(
+          T('新增借貸'),
           onPressed: () => context.push(LoanForm(isLend: isLend, name: name), dialog: true),
-          icon: const Icon(Icons.add),
         ),
       ],
       children: [
-        SmbCard(child: InfoRow(isLend ? T('該人欠你') : T('你欠該人'), MoneyFormat.text(remaining))),
-        if (remaining > 0)
-          WideButton(
-            isLend ? T('批量收回') : T('批量歸還'),
-            onPressed: () =>
-                context.push(RepayForm.batch(name: name, isLend: isLend, remaining: remaining), dialog: true),
-          ),
+        SmbSection(
+          children: [
+            EntryRow(title: isLend ? T('該人欠你') : T('你欠該人'), amount: MoneyFormat.text(remaining)),
+            if (remaining > 0)
+              ButtonRow(
+                isLend ? T('批量收回') : T('批量歸還'),
+                onPressed: () =>
+                    context.push(RepayForm.batch(name: name, isLend: isLend, remaining: remaining), dialog: true),
+              ),
+          ],
+        ),
         if (open.isNotEmpty) SmbSection(title: T('進行中'), children: [for (final l in open) row(l)]),
         if (done.isNotEmpty) SmbSection(title: T('已結束'), children: [for (final l in done) row(l)]),
       ],
@@ -134,89 +124,87 @@ class LoanScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     final loan = store.loans.where((l) => l.id == loanId).firstOrNull;
-    if (loan == null) return SmbPage(title: T('借貸明細'), children: [EmptyState(T('找不到借貸資料'))]);
+    if (loan == null) {
+      return SmbPage(
+        title: T('借貸明細'),
+        children: [
+          Text(
+            T('找不到借貸資料'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.smb.muted),
+          ),
+        ],
+      );
+    }
 
     void run(void Function(LedgerBook) change) => store.run(change);
 
     return SmbPage(
       title: T('借貸明細'),
       children: [
-        SmbCard(
-          child: Column(
-            children: [
-              InfoRow(loan.isLend ? T('借出（應收）') : T('借入（應付）'), loan.counterparty),
-              InfoRow(T('本金'), MoneyFormat.text(loan.principalMinor)),
-              if (loan.presetInterest > 0) InfoRow(T('預設利息'), MoneyFormat.text(loan.presetInterest)),
-              InfoRow(T('入帳帳戶'), store.accountName(loan.accountId)),
-              InfoRow(T('開始日期'), loan.dayKey),
-              if (loan.dueDay case final due?) InfoRow(T('到期日'), due),
-              InfoRow(
-                T('已還本金 / 利息'),
-                '${MoneyFormat.text(loan.paidPrincipalMinor)} / ${MoneyFormat.text(loan.paidInterestMinor)}',
-              ),
-              InfoRow(T('剩餘'), MoneyFormat.text(loan.remainingMinor)),
-              if (loan.voided == true) InfoRow(T('狀態'), T('已作廢')),
-              if (loan.note.isNotEmpty) InfoRow(T('備註'), loan.note),
-            ],
-          ),
+        SmbSection(
+          children: [
+            InfoRow(loan.isLend ? T('借出（應收）') : T('借入（應付）'), loan.counterparty),
+            InfoRow(T('本金'), MoneyFormat.text(loan.principalMinor)),
+            if (loan.presetInterest > 0) InfoRow(T('預設利息'), MoneyFormat.text(loan.presetInterest)),
+            InfoRow(T('入帳帳戶'), store.accountName(loan.accountId)),
+            InfoRow(T('開始日期'), loan.dayKey),
+            if (loan.dueDay case final due?) InfoRow(T('到期日'), due),
+            InfoRow(
+              T('已還本金 / 利息'),
+              '${MoneyFormat.text(loan.paidPrincipalMinor)} / ${MoneyFormat.text(loan.paidInterestMinor)}',
+            ),
+            InfoRow(T('剩餘'), MoneyFormat.text(loan.remainingMinor)),
+            if (loan.voided == true) InfoRow(T('狀態'), T('已作廢')),
+            if (loan.note.isNotEmpty) InfoRow(T('備註'), loan.note),
+          ],
         ),
         SmbSection(
-          title: loan.isLend ? T('收回紀錄（點一下修改）') : T('歸還紀錄（點一下修改）'),
+          title: loan.isLend ? T('收回紀錄（點選修改、左滑刪除）') : T('歸還紀錄（點選修改、左滑刪除）'),
           children: [
-            if (loan.payments.isEmpty) EntryRow(title: T('無')),
+            if (loan.payments.isEmpty) Text(T('無'), style: TextStyle(color: context.smb.muted)),
             for (final p in loan.payments)
-              EntryRow(
-                title: p.dayKey,
-                detail:
-                    store.accountName(p.accountId) +
-                    (p.interestMinor > 0 ? T(' · 利息 {0}', [MoneyFormat.text(p.interestMinor)]) : ''),
-                amount: MoneyFormat.text(p.amountMinor),
-                chevron: true,
-                onTap: () => context.push(RepayForm(loan: loan, payment: p), dialog: true),
+              SwipeDelete(
+                key: ValueKey(p.id),
+                onDelete: () => run((b) => b.deleteLoanPayment(loanId, p.id)),
+                child: EntryRow(
+                  title: p.dayKey,
+                  detail:
+                      store.accountName(p.accountId) +
+                      (p.interestMinor > 0 ? T(' · 利息 {0}', [MoneyFormat.text(p.interestMinor)]) : ''),
+                  amount: MoneyFormat.text(p.amountMinor),
+                  onTap: () => context.push(RepayForm(loan: loan, payment: p), dialog: true),
+                ),
               ),
           ],
         ),
-        if (loan.voided == true)
-          WideButton(T('復原作廢'), secondary: true, onPressed: () => run((b) => b.setLoanVoided(loanId, false)))
-        else ...[
-          if (loan.status != LoanStatus.settled) ...[
-            WideButton(
-              loan.isLend ? T('收回') : T('歸還'),
-              onPressed: () => context.push(RepayForm(loan: loan), dialog: true),
-            ),
-            WideButton(
-              T('完成借貸'),
-              secondary: true,
+        SmbSection(
+          children: [
+            if (loan.voided == true)
+              ButtonRow(T('復原作廢'), onPressed: () => run((b) => b.setLoanVoided(loanId, false)))
+            else ...[
+              if (loan.status != LoanStatus.settled) ...[
+                ButtonRow(
+                  loan.isLend ? T('收回') : T('歸還'),
+                  onPressed: () => context.push(RepayForm(loan: loan), dialog: true),
+                ),
+                ButtonRow(T('完成借貸'), onPressed: () => run((b) => b.setLoanClosed(loanId, true))),
+              ] else if (loan.closed == true)
+                ButtonRow(T('恢復借貸'), onPressed: () => run((b) => b.setLoanClosed(loanId, false))),
+              ButtonRow(T('變更本金／入帳帳戶／到期日'), onPressed: () => context.push(LoanEditForm(loan), dialog: true)),
+              ConfirmButton(T('作廢借貸'), onConfirmed: () => run((b) => b.setLoanVoided(loanId, true))),
+            ],
+            ButtonRow(
+              T('刪除借貸'),
+              destructive: true,
               onPressed: () async {
-                if (await confirm(context, T('完成借貸'), message: T('剩餘金額不再追討。'), destructive: false)) {
-                  run((b) => b.setLoanClosed(loanId, true));
-                }
+                if (!await confirm(context, T('刪除這筆借貸？相關的金流紀錄會一併刪除。'), action: T('刪除'))) return;
+                if (!context.mounted) return;
+                final navigator = Navigator.of(context);
+                if (store.run((b) => b.deleteLoan(loanId))) navigator.pop();
               },
             ),
-          ] else if (loan.closed == true)
-            WideButton(T('恢復借貸'), secondary: true, onPressed: () => run((b) => b.setLoanClosed(loanId, false))),
-          WideButton(
-            T('變更本金／入帳帳戶／到期日'),
-            secondary: true,
-            onPressed: () => context.push(LoanEditForm(loan), dialog: true),
-          ),
-          WideButton(
-            T('作廢借貸'),
-            destructive: true,
-            onPressed: () async {
-              if (await confirm(context, T('作廢借貸'))) run((b) => b.setLoanVoided(loanId, true));
-            },
-          ),
-        ],
-        WideButton(
-          T('刪除借貸'),
-          destructive: true,
-          onPressed: () async {
-            if (!await confirm(context, T('刪除這筆借貸？相關的金流紀錄會一併刪除。'), action: T('刪除'))) return;
-            if (!context.mounted) return;
-            final navigator = Navigator.of(context);
-            if (store.run((b) => b.deleteLoan(loanId))) navigator.pop();
-          },
+          ],
         ),
       ],
     );
@@ -275,23 +263,19 @@ class _LoanFormState extends State<LoanForm> {
         return ok ? null : store.takeError();
       },
       builder: (context) => [
-        Segments([(true, T('借出')), (false, T('借入'))], _lend, onChanged: (v) => setState(() => _lend = v)),
+        SegmentRow([(true, T('借出')), (false, T('借入'))], _lend, onChanged: (v) => setState(() => _lend = v)),
         Field(T('對象名稱'), _person),
         Field(T('本金（元）'), _amount, number: true),
         Field(T('預設利息（元，可選）'), _interest, number: true),
-        SmbSection(
-          children: [
-            PickerRow(
-              T('入帳帳戶'),
-              _account,
-              accountGroups(store.activeAccounts),
-              onChanged: (v) => setState(() => _account = v),
-            ),
-            DayRow(T('開始日期'), day, onChanged: (v) => setState(() => _day = v)),
-            SwitchRow(T('到期日'), _due != null, onChanged: (on) => setState(() => _due = on ? day : null)),
-            if (_due case final due?) DayRow(T('到期日（可選）'), due, onChanged: (v) => setState(() => _due = v)),
-          ],
+        PickerRow(
+          T('入帳帳戶'),
+          _account,
+          accountGroups(store.activeAccounts),
+          onChanged: (v) => setState(() => _account = v),
         ),
+        DayRow(T('開始日期'), day, onChanged: (v) => setState(() => _day = v)),
+        SwitchRow(T('到期日'), _due != null, onChanged: (on) => setState(() => _due = on ? day : null)),
+        if (_due case final due?) DayRow(T('到期日（可選）'), due, onChanged: (v) => setState(() => _due = v)),
         Field(T('備註'), _note),
       ],
     );
@@ -370,34 +354,16 @@ class _RepayFormState extends State<RepayForm> {
         if (loan != null && payment == null && value != null && value > loan.principalRemainingMinor)
           Text(
             T('超過剩餘本金的 {0} 將計為利息', [MoneyFormat.text(value - loan.principalRemainingMinor)]),
-            style: TextStyle(color: context.smb.muted, fontSize: 12.5),
+            style: TextStyle(color: context.smb.muted, fontSize: 13),
           ),
-        if (loan == null) Text(T('由較早的借貸先抵扣'), style: TextStyle(color: context.smb.muted, fontSize: 12.5)),
-        SmbSection(
-          children: [
-            PickerRow(
-              T('帳戶'),
-              _account,
-              accountGroups(store.activeAccounts),
-              onChanged: (v) => setState(() => _account = v),
-            ),
-            DayRow(T('日期'), day, onChanged: (v) => setState(() => _day = v)),
-          ],
+        if (loan == null) Text(T('由較早的借貸先抵扣'), style: TextStyle(color: context.smb.muted, fontSize: 13)),
+        PickerRow(
+          T('帳戶'),
+          _account,
+          accountGroups(store.activeAccounts),
+          onChanged: (v) => setState(() => _account = v),
         ),
-        if (loan != null && payment != null)
-          WideButton(
-            T('刪除這筆紀錄'),
-            destructive: true,
-            onPressed: () async {
-              if (!await confirm(context, T('刪除這筆紀錄'), action: T('刪除')) || !context.mounted) return;
-              final navigator = Navigator.of(context);
-              if (store.run((b) => b.deleteLoanPayment(loan.id, payment.id))) {
-                navigator.pop();
-              } else {
-                await alert(context, T('錯誤'), store.takeError());
-              }
-            },
-          ),
+        DayRow(T('日期'), day, onChanged: (v) => setState(() => _day = v)),
       ],
     );
   }
@@ -435,18 +401,14 @@ class _LoanEditFormState extends State<LoanEditForm> {
       },
       builder: (context) => [
         Field(T('本金（元）'), _amount, number: true),
-        SmbSection(
-          children: [
-            PickerRow(
-              T('入帳帳戶'),
-              _account,
-              accountGroups(store.activeAccounts),
-              onChanged: (v) => setState(() => _account = v),
-            ),
-            SwitchRow(T('到期日'), _due != null, onChanged: (on) => setState(() => _due = on ? store.today : null)),
-            if (_due case final due?) DayRow(T('到期日'), due, onChanged: (v) => setState(() => _due = v)),
-          ],
+        PickerRow(
+          T('入帳帳戶'),
+          _account,
+          accountGroups(store.activeAccounts),
+          onChanged: (v) => setState(() => _account = v),
         ),
+        SwitchRow(T('到期日'), _due != null, onChanged: (on) => setState(() => _due = on ? store.today : null)),
+        if (_due case final due?) DayRow(T('到期日'), due, onChanged: (v) => setState(() => _due = v)),
       ],
     );
   }

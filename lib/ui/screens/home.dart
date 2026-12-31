@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/store.dart';
 import '../../core/ledger_book.dart';
 import '../scope.dart';
 import '../widgets/kit.dart';
@@ -26,15 +27,16 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Only one of income or expense when a chip is on.
   TransactionKind? _only;
 
-  CivilDate _budgetDay(CivilDate anchor, DayRange range, CivilDate today, int? payDay) {
-    if (_mode == HomeFilterMode.all) return today;
+  /// The day the budget card describes. A picked day is shown as is; browsing months or years keeps
+  /// today's day number (SMB `useHomeBudgetSummaryMetrics`).
+  CivilDate _budgetDay(BookStore store, CivilDate anchor) {
+    if (_mode == HomeFilterMode.all) return store.today;
     if (_mode == HomeFilterMode.day) return anchor;
-    if (range.contains('$today')) return today;
-    final month = HomeFeed.range(HomeFilterMode.month, anchor, payDay);
-    for (var day = month.start; day <= month.end; day = day.addDays(1)) {
-      if (day.day == today.day) return day;
-    }
-    return anchor;
+    final period = store.budgetPeriod(anchor).range;
+    if (period.contains('${store.today}')) return store.today;
+    final days = CivilDate.daysIn(anchor.year, anchor.month);
+    final same = CivilDate(anchor.year, anchor.month, store.today.day < days ? store.today.day : days);
+    return period.contains('$same') ? same : anchor;
   }
 
   @override
@@ -57,57 +59,68 @@ class _HomeScreenState extends State<HomeScreen> {
         selected: _only == kind,
         button: true,
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           onTap: () => setState(() => _only = _only == kind ? null : kind),
           child: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: _only == kind ? color : Colors.transparent, width: 1.5),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(16)),
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: _only == kind ? Border.all(color: color, width: 2) : null,
             ),
-            child: Figure(name, MoneyFormat.text(amount), color: color, size: 19),
+            child: Figure(name, MoneyFormat.text(amount), color: color, size: 20),
           ),
         ),
       ),
     );
 
+    Widget tool(String name, IconData icon, Widget page) => SizedBox(
+      width: 40,
+      height: 36,
+      child: IconButton(
+        tooltip: name,
+        padding: EdgeInsets.zero,
+        onPressed: () => context.push(page, dialog: true),
+        icon: Icon(icon, size: 21, color: theme.primary),
+      ),
+    );
+
     final children = <Widget>[
-      Row(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+          Row(
+            children: [
+              Expanded(
+                child: Text(
                   T('首頁'),
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: theme.text),
+                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: theme.text),
                 ),
-                Text(T('今天過得怎樣'), style: TextStyle(color: theme.muted)),
-              ],
-            ),
+              ),
+              const LedgerSwitcher(),
+            ],
           ),
-          const LedgerSwitcher(),
+          const SizedBox(height: 4),
+          Text(T('今天過得怎樣'), style: TextStyle(color: theme.muted, fontSize: 13)),
         ],
       ),
       Stepper2(
         title,
         onStep: _mode == HomeFilterMode.all ? null : step,
-        onTitle: () async {
-          final picked = await showModalBottomSheet<(HomeFilterMode, CivilDate?)>(
-            context: context,
-            isScrollControlled: true,
-            builder: (_) => _PeriodSheet(mode: _mode, day: anchor, today: store.today),
-          );
-          if (picked != null) {
-            setState(() {
-              _mode = picked.$1;
-              _picked = picked.$2;
-            });
-          }
-        },
+        onTitle: () => context.push(
+          _PeriodSheet(
+            mode: _mode,
+            picked: _picked,
+            today: store.today,
+            onChanged: (mode, picked) => setState(() {
+              _mode = mode;
+              _picked = picked;
+            }),
+          ),
+          dialog: true,
+        ),
       ),
-      BudgetSummaryCard(day: _budgetDay(anchor, range, store.today, payDay)),
+      BudgetSummaryCard(day: _budgetDay(store, anchor)),
       SmbCard(
         child: Column(
           children: [
@@ -118,69 +131,80 @@ class _HomeScreenState extends State<HomeScreen> {
                 chip(TransactionKind.expense, T('支出'), totals.expenseMinor, theme.danger),
               ],
             ),
-            const SizedBox(height: 8),
-            InfoRow(T('結餘'), MoneyFormat.text(totals.netMinor)),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(T('結餘'), style: TextStyle(color: theme.muted, fontSize: 15)),
+                ),
+                Text(MoneyFormat.text(totals.netMinor), style: amountStyle(theme.text, 15, FontWeight.w400)),
+              ],
+            ),
           ],
         ),
       ),
-      Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(T('交易紀錄'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                Text(T('{0} 共 {1} 筆', [title, shown.length]), style: TextStyle(color: theme.muted, fontSize: 12.5)),
-              ],
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(T('交易紀錄'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text(T('{0} 共 {1} 筆', [title, shown.length]), style: TextStyle(color: theme.muted, fontSize: 13)),
+                ],
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: T('搜尋交易'),
-            onPressed: () => context.push(const SearchScreen(), dialog: true),
-            icon: Fa('fa-magnifying-glass', size: 18, color: theme.primary),
-          ),
-          IconButton(
-            tooltip: T('交易日曆'),
-            onPressed: () => context.push(const CalendarScreen(), dialog: true),
-            icon: Fa('fa-calendar-days', size: 18, color: theme.primary),
-          ),
-        ],
+            tool(T('搜尋交易'), CupertinoIcons.search, const SearchScreen()),
+            const SizedBox(width: 4),
+            tool(T('交易日曆'), CupertinoIcons.calendar, const CalendarScreen()),
+          ],
+        ),
       ),
       if (groups.isEmpty)
-        EmptyState(
-          T('目前還沒有符合範圍的交易，先快速新增第一筆紀錄。'),
-          action: T('立即記帳'),
-          onAction: () => context.push(const EntryScreen(), dialog: true),
+        SmbCard(
+          child: Column(
+            children: [
+              Text(
+                T('目前還沒有符合範圍的交易，先快速新增第一筆紀錄。'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: theme.muted, fontSize: 13),
+              ),
+              TextButton(onPressed: () => context.push(const EntryScreen(), dialog: true), child: Text(T('立即記帳'))),
+            ],
+          ),
         ),
       // A day and its entries share one card.
       for (final group in groups)
         SmbCard(
-          padding: const EdgeInsets.symmetric(vertical: 8),
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        group.dayKey,
-                        style: TextStyle(color: theme.text, fontSize: 15, fontWeight: FontWeight.w600),
-                      ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      group.dayKey,
+                      style: TextStyle(color: theme.text, fontSize: 15, fontWeight: FontWeight.w600),
                     ),
-                    Text(
-                      '${T('收')} ${MoneyFormat.text(group.incomeMinor)}',
-                      style: TextStyle(color: theme.ok, fontSize: 12),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${T('支')} ${MoneyFormat.text(group.expenseMinor)}',
-                      style: TextStyle(color: theme.danger, fontSize: 12),
-                    ),
-                  ],
-                ),
+                  ),
+                  Text(
+                    T('收 {0}', [MoneyFormat.text(group.incomeMinor)]),
+                    style: TextStyle(color: theme.ok, fontSize: 12),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    T('支 {0}', [MoneyFormat.text(group.expenseMinor)]),
+                    style: TextStyle(color: theme.danger, fontSize: 12),
+                  ),
+                ],
               ),
-              for (final tx in group.items) TransactionRow(tx, showsDay: false),
+              for (final tx in group.items) ...[
+                const SizedBox(height: 10),
+                TransactionRow(tx, showsDay: false, inset: false),
+              ],
             ],
           ),
         ),
@@ -193,10 +217,10 @@ class _HomeScreenState extends State<HomeScreen> {
         bottom: false,
         child: Stack(
           children: [
-            SmbList(padBottom: 76, children: children),
+            SmbList(padBottom: 90, children: children),
             Positioned(
               right: 20,
-              bottom: bar + 12,
+              bottom: bar + 20,
               child: FilledButton(
                 key: const ValueKey('home-fab'),
                 onPressed: () => context.push(const EntryScreen(), dialog: true),
@@ -205,7 +229,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                 ),
-                child: Text('+ ${T('快速新增')}'),
+                child: Text(T('+ 快速新增')),
               ),
             ),
           ],
@@ -217,9 +241,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
 /// 調整期間: all, a year, a month or a day.
 class _PeriodSheet extends StatefulWidget {
-  const _PeriodSheet({required this.mode, required this.day, required this.today});
+  const _PeriodSheet({required this.mode, required this.picked, required this.today, required this.onChanged});
+  final void Function(HomeFilterMode mode, CivilDate? picked) onChanged;
   final HomeFilterMode mode;
-  final CivilDate day, today;
+  final CivilDate? picked;
+  final CivilDate today;
 
   @override
   State<_PeriodSheet> createState() => _PeriodSheetState();
@@ -227,62 +253,46 @@ class _PeriodSheet extends StatefulWidget {
 
 class _PeriodSheetState extends State<_PeriodSheet> {
   late var _mode = widget.mode;
-  late var _day = widget.day;
+  late var _picked = widget.picked;
+
+  void _set(HomeFilterMode mode, CivilDate? picked) {
+    setState(() {
+      _mode = mode;
+      _picked = picked;
+    });
+    widget.onChanged(mode, picked);
+  }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(T('調整期間'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 12),
-          Segments(
-            [
-              (HomeFilterMode.all, T('全部')),
-              (HomeFilterMode.year, T('年')),
-              (HomeFilterMode.month, T('月')),
-              (HomeFilterMode.day, T('日')),
-            ],
-            _mode,
-            onChanged: (v) => setState(() => _mode = v),
-          ),
-          const SizedBox(height: 12),
-          if (_mode != HomeFilterMode.all)
-            SmbCard(
-              padding: EdgeInsets.zero,
-              child: DayRow(T('日期'), _day, onChanged: (v) => setState(() => _day = v)),
-            ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              // Nothing to jump to when everything is shown.
-              if (_mode != HomeFilterMode.all) ...[
-                Expanded(
-                  child: WideButton(
-                    switch (_mode) {
-                      HomeFilterMode.year => T('今年'),
-                      HomeFilterMode.day => T('今天'),
-                      _ => T('本月'),
-                    },
-                    secondary: true,
-                    onPressed: () => Navigator.pop(context, (_mode, null as CivilDate?)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-              ],
-              Expanded(
-                child: WideButton(
-                  T('完成'),
-                  onPressed: () => Navigator.pop(context, (_mode, _day == widget.today ? null : _day)),
-                ),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) => SmbPage(
+    title: T('調整期間'),
+    closes: false,
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(T('完成')))],
+    children: [
+      SegmentRow(
+        [
+          (HomeFilterMode.all, T('全部')),
+          (HomeFilterMode.year, T('年')),
+          (HomeFilterMode.month, T('月')),
+          (HomeFilterMode.day, T('日')),
         ],
+        _mode,
+        onChanged: (v) => _set(v, _picked),
       ),
-    ),
+      if (_mode != HomeFilterMode.all) ...[
+        DayRow(T('日期'), _picked ?? widget.today, onChanged: (v) => _set(_mode, v)),
+        ButtonRow(
+          switch (_mode) {
+            HomeFilterMode.year => T('今年'),
+            HomeFilterMode.month => T('本月'),
+            _ => T('今天'),
+          },
+          onPressed: () {
+            _set(_mode, null);
+            Navigator.pop(context);
+          },
+        ),
+      ],
+    ],
   );
 }

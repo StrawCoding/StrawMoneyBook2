@@ -72,7 +72,6 @@ class _RatesScreenState extends State<RatesScreen> {
   Widget build(BuildContext context) {
     final store = context.store;
     final settings = context.services.settings;
-    final theme = context.smb;
     return ListenableBuilder(
       listenable: settings,
       builder: (context, _) {
@@ -82,6 +81,7 @@ class _RatesScreenState extends State<RatesScreen> {
         return SmbPage(
           title: T('匯率'),
           large: true,
+          form: true,
           children: [
             SmbSection(
               footer: last > 0
@@ -92,48 +92,27 @@ class _RatesScreenState extends State<RatesScreen> {
               children: [
                 SwitchRow(T('自動同步匯率'), auto, onChanged: (v) => settings.set('rates.auto', v)),
                 if (auto)
-                  PickerRow(T('同步間隔'), '${settings.integer('rates.interval', 1)}', [
-                    PickGroup(T('同步間隔'), [
-                      for (final h in [1, 6, 12, 24]) PickOption('$h', T('{0} 小時', [h])),
-                    ]),
-                  ], onChanged: (v) => settings.set('rates.interval', int.parse(v))),
+                  MenuPicker(T('同步間隔'), settings.integer('rates.interval', 1), [
+                    for (final h in [1, 6, 12, 24]) (h, T('{0} 小時', [h])),
+                  ], onChanged: (v) => settings.set('rates.interval', v)),
+                ButtonRow(_busy ? T('同步中…') : T('立即同步匯率'), onPressed: _busy ? null : _sync),
               ],
             ),
-            WideButton(_busy ? T('同步中…') : T('立即同步匯率'), onPressed: _busy ? null : _sync),
-            SmbCard(
-              child: Column(
-                children: [
-                  for (final entry in _drafts.entries)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        children: [
-                          SizedBox(width: 90, child: Text('1 ${entry.key} =')),
-                          Expanded(
-                            child: TextField(
-                              controller: entry.value,
-                              textAlign: TextAlign.end,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                hintText: store.book.rates[entry.key]?.toStringAsFixed(4) ?? T('未設定'),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          const Text('TWD'),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
+            SmbSection(
+              footer: T('手動輸入的值在下次自動同步時會被覆蓋。已記的交易沿用記帳當時的匯率，資產總額用目前匯率換算。'),
+              children: [
+                for (final entry in _drafts.entries)
+                  AmountRow(
+                    Text('1 ${entry.key} ='),
+                    entry.value,
+                    hint: store.book.rates[entry.key]?.toStringAsFixed(4) ?? T('未設定'),
+                    unit: 'TWD',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ButtonRow(T('儲存匯率'), onPressed: _drafts.values.every((c) => c.text.isEmpty) ? null : _save),
+              ],
             ),
-            WideButton(T('儲存匯率'), secondary: true, onPressed: _save),
             if (_message != null) Text(_message!),
-            Text(
-              T('手動輸入的值在下次自動同步時會被覆蓋。已記的交易沿用記帳當時的匯率，資產總額用目前匯率換算。'),
-              style: TextStyle(color: theme.muted, fontSize: 12.5),
-            ),
           ],
         );
       },
@@ -165,43 +144,40 @@ class _AddonsScreenState extends State<AddonsScreen> {
       title: T('附加項目'),
       large: true,
       children: [
-        Field(T('名稱'), _name, onChanged: (_) => setState(() {})),
-        Segments([(false, T('加 +')), (true, T('減 −'))], _minus, onChanged: (v) => setState(() => _minus = v)),
-        WideButton(
-          T('新增附加項目'),
-          onPressed: _name.text.trim().isEmpty
-              ? null
-              : () async {
-                  if (store.run((b) => b.saveAddon(store.activeLedgerId, _name.text, isMinus: _minus))) {
-                    setState(_name.clear);
-                  } else {
-                    await alert(context, T('錯誤'), store.takeError());
-                  }
-                },
+        SmbSection(
+          title: T('新增'),
+          children: [
+            Field(T('名稱'), _name, onChanged: (_) => setState(() {})),
+            SegmentRow([(false, T('加 +')), (true, T('減 −'))], _minus, onChanged: (v) => setState(() => _minus = v)),
+            ButtonRow(
+              T('新增附加項目'),
+              onPressed: _name.text.trim().isEmpty
+                  ? null
+                  : () async {
+                      if (store.run((b) => b.saveAddon(store.activeLedgerId, _name.text, isMinus: _minus))) {
+                        setState(_name.clear);
+                      } else {
+                        await alert(context, T('錯誤'), store.takeError());
+                      }
+                    },
+            ),
+          ],
         ),
-        if (store.addons.isNotEmpty)
-          SmbSection(
-            title: T('附加項目'),
-            children: [
-              for (final addon in store.addons)
-                Row(
-                  children: [
-                    Expanded(
-                      child: EntryRow(title: addon.name, detail: addon.isMinus == true ? T('減') : T('加')),
-                    ),
-                    IconButton(
-                      tooltip: T('刪除'),
-                      onPressed: () async {
-                        if (await confirm(context, T('刪除「{0}」？', [addon.name]), action: T('刪除'))) {
-                          store.run((b) => b.deleteAddon(addon.id));
-                        }
-                      },
-                      icon: Icon(Icons.delete_outline, color: context.smb.danger),
-                    ),
-                  ],
+        SmbSection(
+          title: T('附加項目（左滑刪除）'),
+          children: [
+            for (final addon in store.addons)
+              SwipeDelete(
+                key: ValueKey(addon.id),
+                onDelete: () => store.run((b) => b.deleteAddon(addon.id)),
+                child: EntryRow(
+                  title: addon.name,
+                  amount: addon.isMinus == true ? T('減') : T('加'),
+                  amountColor: context.smb.muted,
                 ),
-            ],
-          ),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -213,7 +189,6 @@ class RulesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    void add() => context.push(const RuleForm(), dialog: true);
     String summary(AutoRule rule) => [
       if (rule.categoryId.isNotEmpty) store.categoryName(rule.categoryId),
       if (rule.accountId != null)
@@ -228,23 +203,23 @@ class RulesScreen extends StatelessWidget {
     return SmbPage(
       title: T('自動分類規則'),
       large: true,
-      actions: [IconButton(tooltip: T('新增規則'), onPressed: add, icon: const Icon(Icons.add))],
+      actions: [AddButton(T('新增規則'), onPressed: () => context.push(const RuleForm(), dialog: true))],
       children: [
-        Text(T('備註或 AI 記帳的文字符合關鍵字時，自動帶入規則設定的欄位。'), style: TextStyle(color: context.smb.muted, fontSize: 12.5)),
-        if (store.rules.isEmpty)
-          EmptyState(T('還沒有規則'), icon: 'fa-wand-magic-sparkles', action: T('新增規則'), onAction: add)
-        else
-          SmbSection(
-            children: [
-              for (final rule in store.rules)
-                EntryRow(
+        SmbSection(
+          footer: T('備註或 AI 記帳的文字符合關鍵字時，自動帶入規則設定的欄位。點一下編輯，左滑刪除。'),
+          children: [
+            for (final rule in store.rules)
+              SwipeDelete(
+                key: ValueKey(rule.id),
+                onDelete: () => store.run((b) => b.deleteRule(rule.id)),
+                child: EntryRow(
                   title: rule.keyword,
-                  detail: summary(rule),
-                  chevron: true,
+                  notes: [summary(rule)],
                   onTap: () => context.push(RuleForm(rule: rule), dialog: true),
                 ),
-            ],
-          ),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -335,15 +310,23 @@ class _RuleFormState extends State<RuleForm> {
       title: widget.rule == null ? T('新增規則') : T('編輯規則'),
       onSave: _save,
       builder: (context) => [
-        Field(T('關鍵字'), _keyword),
-        Text(T('多個關鍵字可用「或」（任一個）或「和」（全部）連接。'), style: TextStyle(color: context.smb.muted, fontSize: 12.5)),
-        Segments(
-          [(TransactionKind.expense, T('支出')), (TransactionKind.income, T('收入')), (TransactionKind.transfer, T('轉帳'))],
-          _type,
-          onChanged: (v) => setState(() {
-            if (v != _type) _category = '';
-            _type = v;
-          }),
+        SmbSection(
+          footer: T('多個關鍵字可用「或」（任一個）或「和」（全部）連接。'),
+          children: [
+            Field(T('關鍵字'), _keyword),
+            SegmentRow(
+              [
+                (TransactionKind.expense, T('支出')),
+                (TransactionKind.income, T('收入')),
+                (TransactionKind.transfer, T('轉帳')),
+              ],
+              _type,
+              onChanged: (v) => setState(() {
+                _type = v;
+                if (!_categories.any((c) => c.id == _category)) _category = '';
+              }),
+            ),
+          ],
         ),
         SmbSection(
           children: [
@@ -366,67 +349,50 @@ class _RuleFormState extends State<RuleForm> {
               PickerRow(
                 T('分類'),
                 _category,
-                categoryGroups(
-                  store.categories(_type == TransactionKind.income ? CategoryKind.income : CategoryKind.expense),
-                ),
+                categoryGroups(_categories),
                 emptyLabel: T('不指定'),
                 onChanged: (v) => setState(() => _category = v),
               ),
+            Field(T('金額（選填）'), _amount, number: true),
+            Field(T('備註（選填）'), _note),
             if (_type == TransactionKind.expense)
               SwitchRow(T('報銷'), _reimbursable, onChanged: (v) => setState(() => _reimbursable = v)),
           ],
         ),
-        Field(T('金額（選填）'), _amount, number: true),
-        Field(T('備註（選填）'), _note),
-        if (!transfer) ...[
-          for (final row in _rows)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(child: Field('${row.name} ${row.isMinus ? '−' : '+'}', row.amount, number: true)),
-                IconButton(
-                  tooltip: T('移除'),
-                  onPressed: () => setState(() => _rows.remove(row)),
-                  icon: const Icon(Icons.close),
+        if (!transfer)
+          SmbSection(
+            title: T('附加項目'),
+            children: [
+              for (final row in _rows)
+                SwipeDelete(
+                  key: ObjectKey(row),
+                  onDelete: () => setState(() => _rows.remove(row)),
+                  child: AmountRow(Text('${row.name} ${row.isMinus ? '−' : '+'}'), row.amount, hint: T('金額')),
                 ),
-              ],
-            ),
-          if (store.addons.isEmpty)
-            Text(T('先到「附加項目」建立項目'), style: TextStyle(color: context.smb.muted))
-          else
-            WideButton(
-              T('加入附加項目'),
-              secondary: true,
-              onPressed: () async {
-                final id = await pickOption(context, T('加入附加項目'), [
-                  PickGroup(T('附加項目'), [for (final a in store.addons) PickOption(a.id, a.name)]),
-                ]);
-                final addon = store.addons.where((a) => a.id == id).firstOrNull;
-                if (addon == null) return;
-                setState(
-                  () => _rows.add(
-                    AddonRow(
+              if (store.addons.isEmpty)
+                Text(T('先到「附加項目」建立項目'), style: TextStyle(color: context.smb.muted))
+              else
+                MenuButton(T('加入附加項目'), [
+                  for (final addon in store.addons)
+                    (
                       addon.name,
-                      addon.isMinus ?? false,
-                      addon.amountMinor > 0 ? MoneyFormat.editable(addon.amountMinor) : '',
+                      () => setState(
+                        () => _rows.add(
+                          AddonRow(
+                            addon.name,
+                            addon.isMinus ?? false,
+                            addon.amountMinor > 0 ? MoneyFormat.editable(addon.amountMinor) : '',
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
-        ],
-        if (widget.rule != null)
-          WideButton(
-            T('刪除規則'),
-            destructive: true,
-            onPressed: () async {
-              if (!await confirm(context, T('刪除「{0}」？', [widget.rule!.keyword]), action: T('刪除'))) return;
-              if (!context.mounted) return;
-              final navigator = Navigator.of(context);
-              if (store.run((b) => b.deleteRule(widget.rule!.id))) navigator.pop();
-            },
+                ]),
+            ],
           ),
       ],
     );
   }
+
+  List<LedgerCategory> get _categories =>
+      context.store.categories(_type == TransactionKind.income ? CategoryKind.income : CategoryKind.expense);
 }

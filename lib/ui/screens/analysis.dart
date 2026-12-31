@@ -32,7 +32,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       final store = context.store;
       final bytes = await analysisReport(store, period: period, range: range, budgetKey: budgetKey);
       if (!context.mounted) return;
-      await context.push(PdfScreen(name: 'StrawMB-analysis-${store.today}.pdf', bytes: bytes));
+      await shareBytes(context, 'StrawMB-analysis-${store.today}.pdf', bytes);
     } catch (e) {
       if (context.mounted) await alert(context, T('匯出失敗'), '$e');
     } finally {
@@ -72,10 +72,55 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       await shareBytes(context, 'StrawMB-analysis.csv', utf8.encode('\uFEFF$text'));
     }
 
-    Widget figure(String label, int minor, Color color) =>
-        Expanded(child: Figure(label, MoneyFormat.text(minor), color: color, size: 17));
+    Widget figure(String label, int minor, Color color) => Expanded(
+      child: Column(
+        spacing: 2,
+        children: [
+          Text(label, style: TextStyle(color: theme.muted, fontSize: 12)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(MoneyFormat.text(minor), style: amountStyle(color, 17, FontWeight.w400)),
+          ),
+        ],
+      ),
+    );
 
-    final assets = _assetCards(context);
+    String icon(CategoryShare share) {
+      if (!_byAccount) return store.categoryIcon(share.categoryId);
+      final account = store.activeAccounts.where((a) => a.id == share.categoryId).firstOrNull;
+      return account == null ? 'fa-wallet' : accountIcon(account);
+    }
+
+    Widget row(CategoryShare share, Color tint) => SmbCard(
+      onTap: _byAccount ? null : () => context.push(CategoryDetailScreen(share.categoryId, range)),
+      child: Row(
+        spacing: 8,
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
+          ),
+          SizedBox(
+            width: 22,
+            child: Center(child: CategoryIcon(icon(share), color: tint)),
+          ),
+          Expanded(
+            child: Row(
+              spacing: 8,
+              children: [
+                Flexible(child: Text(name(share.categoryId))),
+                Flexible(
+                  child: Text(T('{0} 筆', [share.count]), style: TextStyle(color: theme.muted, fontSize: 12)),
+                ),
+              ],
+            ),
+          ),
+          Text(percent(share.ratio), style: TextStyle(color: theme.muted, fontSize: 13)),
+          Text(MoneyFormat.text(share.amountMinor), style: amountStyle(theme.text, 17, FontWeight.w400)),
+        ],
+      ),
+    );
 
     return Scaffold(
       appBar: SmbNavBar(
@@ -131,42 +176,9 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
               _byAccount,
               onChanged: (v) => setState(() => _byAccount = v),
             ),
-            if (result.shares.isEmpty)
-              EmptyState(T('這段期間沒有資料'), icon: 'fa-chart-pie')
-            else ...[
-              SmbCard(child: Center(child: _Donut(result, _kind == CategoryKind.expense ? T('支出') : T('收入')))),
-              SmbSection(
-                children: [
-                  for (var i = 0; i < result.shares.length; i++)
-                    () {
-                      final share = result.shares[i];
-                      final color = chartColors[i % chartColors.length];
-                      final account = store.book.account(share.categoryId);
-                      return EntryRow(
-                        leading: Container(
-                          width: 36,
-                          height: 36,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                          child: CategoryIcon(
-                            _byAccount
-                                ? (account == null ? 'fa-wallet' : accountIcon(account))
-                                : store.categoryIcon(share.categoryId),
-                            size: 18,
-                            color: const Color(0xFF17181C),
-                          ),
-                        ),
-                        title: name(share.categoryId),
-                        detail: '${T('{0} 筆', [share.count])} · ${percent(share.ratio)}',
-                        amount: MoneyFormat.text(share.amountMinor),
-                        chevron: !_byAccount,
-                        onTap: _byAccount ? null : () => context.push(CategoryDetailScreen(share.categoryId, range)),
-                      );
-                    }(),
-                ],
-              ),
-            ],
-            ...assets,
+            SmbCard(child: Center(child: _Donut(result, _kind == CategoryKind.expense ? T('支出') : T('收入')))),
+            for (final (i, share) in result.shares.indexed) row(share, chartColors[i % chartColors.length]),
+            ..._assetCards(context),
           ],
         ),
       ),
@@ -200,10 +212,10 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     Widget card(String title, List<(String, String)> lines) => SmbCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
         children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          for (final (a, b) in lines) InfoRow(a, b),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+          for (final (a, b) in lines) InfoRow(a, b, size: 15),
         ],
       ),
     );
@@ -238,17 +250,19 @@ class _Donut extends StatelessWidget {
     final theme = context.smb;
     return Semantics(
       label: '$label ${MoneyFormat.text(result.total)}',
-      child: SizedBox.square(
-        dimension: 200,
+      child: Container(
+        width: 180,
+        height: 180,
+        margin: const EdgeInsets.all(20),
         child: CustomPaint(
           painter: _DonutPainter([for (final s in result.shares) s.ratio], theme.muted.withValues(alpha: 0.2)),
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(label, style: TextStyle(color: theme.muted, fontSize: 12.5)),
+                Text(label, style: TextStyle(color: theme.muted, fontSize: 12)),
                 SizedBox(
-                  width: 130,
+                  width: 120,
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(MoneyFormat.text(result.total), style: amountStyle(theme.text, 20, FontWeight.w700)),
@@ -271,7 +285,7 @@ class _DonutPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const stroke = 26.0;
-    final rect = (Offset.zero & size).deflate(stroke / 2 + 4);
+    final rect = Offset.zero & size;
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke;
@@ -308,12 +322,18 @@ class CategoryDetailScreen extends StatelessWidget {
                   : t.categoryId == categoryId),
         )
         .toList();
-    return SmbPage(
-      title: store.categoryName(categoryId),
-      children: [
-        if (rows.isEmpty) EmptyState(T('這段期間沒有資料')),
-        for (final tx in rows) Card(child: TransactionRow(tx)),
-      ],
+    return Scaffold(
+      appBar: SmbNavBar(title: store.categoryName(categoryId)),
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: ListView.separated(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
+          itemCount: rows.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
+          itemBuilder: (_, i) => TransactionCard(rows[i]),
+        ),
+      ),
     );
   }
 }

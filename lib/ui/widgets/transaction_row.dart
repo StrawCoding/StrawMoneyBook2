@@ -16,7 +16,11 @@ class TransactionRow extends StatelessWidget {
     this.selected,
     this.onTap,
     this.onLongPress,
+    this.inset = true,
   });
+
+  /// Off inside a card, which has its own padding.
+  final bool inset;
   final Transaction tx;
   final bool showsDay;
 
@@ -38,11 +42,7 @@ class TransactionRow extends StatelessWidget {
     final currency = store.book.account(account)?.currencyCode;
     final prefix = currency == null || currency == 'TWD' ? '' : '$currency ';
     final title = store.titleOf(tx);
-    final detail = [
-      if (showsDay) tx.dayKey,
-      ?tx.time,
-      if (tx.note.isNotEmpty && tx.note != title) tx.note.replaceAll('\n', ' '),
-    ].join(' · ');
+    final detail = [if (showsDay) tx.dayKey, ?tx.time, if (tx.note.isNotEmpty) tx.note].join('  ');
     return EntryRow(
       icon: transfer ? 'fa-arrow-right-arrow-left' : store.categoryIcon(tx.categoryId),
       title: title,
@@ -55,6 +55,26 @@ class TransactionRow extends StatelessWidget {
       selected: selected,
       onTap: onTap ?? () => context.push(EntryScreen(editing: tx), dialog: true),
       onLongPress: onLongPress,
+      inset: inset,
     );
   }
+}
+
+/// One transaction as a card, shared by the calendar, search and an account's history.
+class TransactionCard extends StatelessWidget {
+  const TransactionCard(this.tx, {super.key, this.history, this.historyAccountId, this.onTap});
+  final Transaction tx;
+  final AccountHistoryRow? history;
+  final String? historyAccountId;
+
+  /// Opens the editor when not given.
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => SmbCard(
+    onTap: onTap ?? () => context.push(EntryScreen(editing: tx), dialog: true),
+    child: IgnorePointer(
+      child: TransactionRow(tx, inset: false, history: history, historyAccountId: historyAccountId),
+    ),
+  );
 }

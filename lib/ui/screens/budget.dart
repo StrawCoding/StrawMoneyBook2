@@ -40,9 +40,10 @@ class BudgetSummaryCard extends StatelessWidget {
             : overview.remainMinor;
         final ratio = budget > 0 ? spent / budget : 0.0;
         final reserved = store.book.reservedMinor(ledgerId, period.key, period.range, day, includeDay: !daily);
+        final small = TextStyle(color: theme.muted, fontSize: 13);
         return SmbCard(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
             children: [
               Row(
                 children: [
@@ -55,9 +56,13 @@ class BudgetSummaryCard extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  TextButton(
-                    onPressed: () => context.push(BudgetScreen(day: day), dialog: true),
-                    child: Text(T('查看')),
+                  Semantics(
+                    button: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => context.push(BudgetScreen(day: day), dialog: true),
+                      child: Text(T('查看'), style: TextStyle(color: theme.primary)),
+                    ),
                   ),
                 ],
               ),
@@ -68,29 +73,10 @@ class BudgetSummaryCard extends StatelessWidget {
                   style: amountStyle(remain < 0 ? theme.danger : theme.text, 30, FontWeight.w700),
                 ),
               ),
-              Text(
-                T('剩餘 · 已用 {0}%', [(ratio * 100).round()]),
-                textAlign: TextAlign.center,
-                style: TextStyle(color: theme.muted, fontSize: 12.5),
-              ),
-              if (daily && day != store.today)
-                Text(
-                  '$day',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: theme.muted, fontSize: 12.5),
-                ),
-              const SizedBox(height: 8),
+              Text(T('剩餘 · 已用 {0}%', [(ratio * 100).round()]), style: small),
+              if (daily && day != store.today) Text('$day', style: small),
               Meter(ratio, label: T('預算')),
-              if (reserved > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    T('保留 {0}', [MoneyFormat.text(reserved)]),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: theme.muted, fontSize: 13),
-                  ),
-                ),
-              const SizedBox(height: 8),
+              if (reserved > 0) Text(T('保留 {0}', [MoneyFormat.text(reserved)]), style: small),
               _Ends(T('預算 {0}', [MoneyFormat.text(budget)]), T('已用 {0}', [MoneyFormat.text(spent)])),
             ],
           ),
@@ -101,12 +87,13 @@ class BudgetSummaryCard extends StatelessWidget {
 }
 
 class _Ends extends StatelessWidget {
-  const _Ends(this.left, this.right);
+  const _Ends(this.left, this.right, {this.size = 13});
   final String left, right;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
-    final style = TextStyle(color: context.smb.muted, fontSize: 12.5);
+    final style = TextStyle(color: context.smb.muted, fontSize: size);
     return Row(
       children: [
         Expanded(child: Text(left, style: style)),
@@ -144,9 +131,25 @@ class _BudgetScreenState extends State<BudgetScreen> {
 
     void addItem() => context.push(BudgetForm(periodKey: period.key), dialog: true);
 
-    // Each tool is a card of its own.
-    Widget action(String title, String icon, VoidCallback run, {String value = '', IconData? symbol}) => SmbSection(
-      children: [MenuRow(title, icon, detail: value, symbol: symbol, onTap: run)],
+    // One full-width row per thing that can be done here, with its current setting.
+    Widget action(String title, IconData icon, VoidCallback run, {String? value}) => Semantics(
+      button: true,
+      child: SmbCard(
+        onTap: run,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32),
+          child: Row(
+            children: [
+              SizedBox(width: 28, child: Icon(icon, size: 22, color: theme.primary)),
+              const SizedBox(width: 12),
+              Expanded(child: Text(title)),
+              if (value != null) Text(value, style: TextStyle(color: theme.muted)),
+              const SizedBox(width: 12),
+              Icon(CupertinoIcons.chevron_right, size: 17, color: theme.muted),
+            ],
+          ),
+        ),
+      ),
     );
 
     Widget meterCard({
@@ -161,44 +164,37 @@ class _BudgetScreenState extends State<BudgetScreen> {
     }) => SmbCard(
       onTap: onTap,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
         children: [
           Row(
             children: [
               icon,
               const SizedBox(width: 8),
               Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    text: name,
-                    children: [
-                      if (daily)
-                        TextSpan(
-                          text: '  ${T('日均')}',
-                          style: TextStyle(color: theme.primary, fontSize: 11),
-                        ),
-                    ],
-                  ),
-                  style: TextStyle(color: theme.text, fontSize: 17),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Flexible(child: Text(name)),
+                    if (daily) Text(T('日均'), style: TextStyle(color: theme.primary, fontSize: 11)),
+                  ],
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 T('剩 {0}', [MoneyFormat.text(remain)]),
                 style: amountStyle(remain < 0 ? theme.danger : theme.text, 17, FontWeight.w400),
               ),
             ],
           ),
-          const SizedBox(height: 8),
           Meter(ratio, label: name),
-          const SizedBox(height: 4),
-          _Ends(left, right),
+          _Ends(left, right, size: 12),
         ],
       ),
     );
 
     return SmbPage(
       title: T('預算'),
-      actions: [IconButton(tooltip: T('新增預算'), onPressed: addItem, icon: const Icon(Icons.add))],
+      actions: [IconButton(tooltip: T('新增預算'), onPressed: addItem, icon: const Icon(CupertinoIcons.plus))],
       children: [
         Stepper2(
           L(HomeFeed.title(HomeFilterMode.month, day, store.activePayDay)),
@@ -206,21 +202,17 @@ class _BudgetScreenState extends State<BudgetScreen> {
         ),
         SmbCard(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
             children: [
-              Text(
-                MoneyFormat.text(overview.remainMinor),
-                textAlign: TextAlign.center,
-                style: amountStyle(overview.isOver ? theme.danger : theme.text, 30, FontWeight.w700),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  MoneyFormat.text(overview.remainMinor),
+                  style: amountStyle(overview.isOver ? theme.danger : theme.text, 30, FontWeight.w700),
+                ),
               ),
-              Text(
-                T('剩餘'),
-                textAlign: TextAlign.center,
-                style: TextStyle(color: theme.muted, fontSize: 12.5),
-              ),
-              const SizedBox(height: 8),
+              Text(T('剩餘'), style: TextStyle(color: theme.muted, fontSize: 13)),
               Meter(overview.ratio, label: T('預算')),
-              const SizedBox(height: 4),
               _Ends(
                 T('預算 {0}', [MoneyFormat.text(overview.budgetMinor)]),
                 T('已用 {0}', [MoneyFormat.text(overview.spentMinor)]),
@@ -230,7 +222,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
         ),
         for (final row in overview.rows)
           meterCard(
-            icon: CategoryIcon(store.categoryIcon(row.item.categoryId), size: 18, color: theme.text),
+            icon: CategoryIcon(store.categoryIcon(row.item.categoryId), color: theme.text),
             name: store.categoryName(row.item.categoryId),
             daily: row.item.isDaily,
             remain: row.remainMinor,
@@ -239,42 +231,50 @@ class _BudgetScreenState extends State<BudgetScreen> {
             right: T('已用 {0}', [MoneyFormat.text(row.spentMinor)]),
             onTap: () => context.push(BudgetForm(periodKey: period.key, item: row.item), dialog: true),
           ),
-        for (final pool in pools)
-          () {
-            final s = store.book.poolStats(pool, period.range, store.today);
-            return meterCard(
-              icon: Icon(Icons.layers, size: 20, color: theme.text),
-              name: pool.name,
-              remain: s.periodRemainMinor,
-              ratio: s.periodBudgetMinor > 0 ? s.spentPeriodMinor / s.periodBudgetMinor : 0,
-              left: T('今日可用 {0}', [MoneyFormat.text(s.todayRemainMinor)]),
-              right: T('預算 {0}', [MoneyFormat.text(s.periodBudgetMinor)]),
-              onTap: () => context.push(PoolScreen(poolId: pool.id, range: period.range)),
-            );
-          }(),
-        if (empty) EmptyState(T('這一期還沒有預算'), icon: 'fa-chart-pie', action: T('新增分類預算'), onAction: addItem),
+        for (final (pool, s) in pools.map((p) => (p, store.book.poolStats(p, period.range, store.today))))
+          meterCard(
+            icon: Icon(CupertinoIcons.square_stack_3d_up_fill, size: 20, color: theme.text),
+            name: pool.name,
+            remain: s.periodRemainMinor,
+            ratio: s.periodBudgetMinor > 0 ? s.spentPeriodMinor / s.periodBudgetMinor : 0,
+            left: T('今日可用 {0}', [MoneyFormat.text(s.todayRemainMinor)]),
+            right: T('預算 {0}', [MoneyFormat.text(s.periodBudgetMinor)]),
+            onTap: () => context.push(PoolScreen(poolId: pool.id, range: period.range), dialog: true),
+          ),
+        if (empty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              T('這一期還沒有預算'),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: theme.muted),
+            ),
+          ),
         if (empty && store.book.hasBudget(ledgerId, previous.key))
           action(
             T('沿用上期預算'),
-            'fa-rotate-left',
+            CupertinoIcons.arrow_uturn_right,
             () => store.run((b) => b.copyBudget(ledgerId, previous.key, period.key)),
           ),
-        if (!empty) action(T('新增分類預算'), '', addItem, symbol: Icons.add),
+        action(T('新增分類預算'), CupertinoIcons.plus, addItem),
         action(
           T('新增共享額度池'),
-          '',
+          CupertinoIcons.square_stack_3d_up,
           () => context.push(PoolForm(periodKey: period.key), dialog: true),
-          symbol: Icons.layers_outlined,
         ),
         if (!empty)
           action(
             T('結餘自動轉帳'),
-            'fa-arrow-right-arrow-left',
-            () => context.push(AutoSaveScreen(period.key)),
+            CupertinoIcons.arrow_right_arrow_left,
+            () => context.push(AutoSaveScreen(period.key), dialog: true),
             value: rules > 0 ? T('已啟用 {0} 項', [rules]) : T('關閉'),
           ),
         if (period.range.end < store.today && overview.remainMinor > 0)
-          action(T('結餘存入帳戶'), 'fa-piggy-bank', () => context.push(SurplusForm(overview.remainMinor), dialog: true)),
+          action(
+            T('結餘存入帳戶'),
+            CupertinoIcons.tray_arrow_down,
+            () => context.push(SurplusForm(overview.remainMinor), dialog: true),
+          ),
       ],
     );
   }
@@ -348,74 +348,72 @@ class _BudgetFormState extends State<BudgetForm> {
               categoryGroups(store.categories(CategoryKind.expense)),
               onChanged: (v) => setState(() => _category = v),
             ),
+            SegmentRow([(false, T('固定金額')), (true, T('日均'))], _daily, onChanged: (v) => setState(() => _daily = v)),
+            Field(_daily ? T('每日金額') : T('本期金額'), _amount, number: true),
           ],
         ),
-        Segments([(false, T('固定金額')), (true, T('日均'))], _daily, onChanged: (v) => setState(() => _daily = v)),
-        Field(_daily ? T('每日金額') : T('本期金額'), _amount, number: true),
         if (item == null)
-          SmbCard(
-            child: Row(
-              children: [
-                Expanded(child: Text(T('套用期數：{0}', [_months]))),
-                IconButton(
-                  tooltip: T('減'),
-                  onPressed: _months > 1 ? () => setState(() => _months--) : null,
-                  icon: const Icon(Icons.remove),
-                ),
-                IconButton(
-                  tooltip: T('加'),
-                  onPressed: _months < 12 ? () => setState(() => _months++) : null,
-                  icon: const Icon(Icons.add),
-                ),
-              ],
-            ),
+          SmbSection(
+            children: [
+              StepperRow(
+                T('套用期數：{0}', [_months]),
+                _months,
+                min: 1,
+                max: 12,
+                onChanged: (v) => setState(() => _months = v),
+              ),
+            ],
           ),
-        if (_daily) ...[
-          Segments(
-            [(DayRuleUnit.weekday, T('依星期')), (DayRuleUnit.monthday, T('依日期'))],
-            _unit,
-            onChanged: (v) {
-              if (v != _unit) {
-                setState(() {
-                  _unit = v;
-                  _values.clear();
-                });
-              }
-            },
-          ),
-          SmbCard(
-            child: GridView.count(
-              crossAxisCount: 7,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                for (var v = 1; v <= (_unit == DayRuleUnit.weekday ? 7 : 31); v++)
-                  Semantics(
-                    button: true,
-                    selected: _values.contains(v),
-                    child: InkResponse(
-                      onTap: () => setState(() => _values.contains(v) ? _values.remove(v) : _values.add(v)),
-                      child: Container(
-                        margin: const EdgeInsets.all(2),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _values.contains(v) ? theme.primary.withValues(alpha: 0.35) : null,
+        if (_daily)
+          SmbSection(
+            title: T('適用日期'),
+            children: [
+              SegmentRow(
+                [(DayRuleUnit.weekday, T('依星期')), (DayRuleUnit.monthday, T('依日期'))],
+                _unit,
+                onChanged: (v) {
+                  if (v == _unit) return;
+                  setState(() {
+                    _unit = v;
+                    _values.clear();
+                  });
+                },
+              ),
+              GridView(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  mainAxisSpacing: 6,
+                  mainAxisExtent: 32,
+                ),
+                children: [
+                  for (var v = 1; v <= (_unit == DayRuleUnit.weekday ? 7 : 31); v++)
+                    Semantics(
+                      button: true,
+                      selected: _values.contains(v),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => setState(() => _values.contains(v) ? _values.remove(v) : _values.add(v)),
+                        child: Container(
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _values.contains(v) ? theme.primary.withValues(alpha: 0.35) : null,
+                          ),
+                          child: FittedBox(child: Text(_unit == DayRuleUnit.weekday ? names[v - 1] : '$v')),
                         ),
-                        child: Text(_unit == DayRuleUnit.weekday ? names[v - 1] : '$v'),
                       ),
                     ),
-                  ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
-        ],
         if (item != null)
-          WideButton(
+          ConfirmButton(
             T('刪除預算'),
-            destructive: true,
-            onPressed: () async {
-              if (!await confirm(context, T('刪除預算'), action: T('刪除')) || !context.mounted) return;
+            onConfirmed: () {
               if (store.run((b) => b.deleteBudgetItem(item.id))) Navigator.pop(context);
             },
           ),
@@ -437,6 +435,12 @@ class PoolScreen extends StatelessWidget {
     if (pool == null) return SmbPage(title: T('額度池詳情'), children: const []);
     final stats = store.book.poolStats(pool, range, store.today);
     final detail = store.book.poolDetail(pool, range);
+    Widget line(String title, int minor) => EntryRow(title: title, amount: MoneyFormat.text(minor));
+    String own(String categoryId) {
+      final child = pool.children?.where((c) => c.categoryId == categoryId).firstOrNull;
+      return child == null ? '' : ' / ${MoneyFormat.text(child.item(pool).resolvedMinor(range))}';
+    }
+
     return SmbPage(
       title: T('額度池詳情'),
       actions: [
@@ -446,37 +450,31 @@ class PoolScreen extends StatelessWidget {
         ),
       ],
       children: [
-        SmbCard(
-          child: Column(
-            children: [
-              Text(pool.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-              InfoRow(pool.isDaily ? T('每日金額') : T('本期總額'), MoneyFormat.text(pool.amountMinor)),
-              if (pool.isDaily) InfoRow(T('本期總額'), MoneyFormat.text(stats.periodBudgetMinor)),
-              InfoRow(T('已用'), MoneyFormat.text(stats.spentPeriodMinor)),
-              InfoRow(T('剩餘'), MoneyFormat.text(stats.periodRemainMinor)),
-              InfoRow(T('今日可用'), MoneyFormat.text(stats.todayRemainMinor)),
-            ],
-          ),
+        SmbSection(
+          title: pool.name,
+          children: [
+            line(pool.isDaily ? T('每日金額') : T('本期總額'), pool.amountMinor),
+            if (pool.isDaily) line(T('本期總額'), stats.periodBudgetMinor),
+            line(T('已用'), stats.spentPeriodMinor),
+            line(T('剩餘'), stats.periodRemainMinor),
+            line(T('今日可用'), stats.todayRemainMinor),
+          ],
         ),
         SmbSection(
           title: T('子項目'),
           children: [
             for (final item in detail.categories)
-              () {
-                final child = pool.children?.where((c) => c.categoryId == item.id).firstOrNull;
-                final own = child == null ? '' : ' / ${MoneyFormat.text(child.item(pool).resolvedMinor(range))}';
-                return EntryRow(
-                  icon: store.categoryIcon(item.id),
-                  title: store.categoryName(item.id),
-                  amount: '${MoneyFormat.text(item.spentMinor)}$own',
-                );
-              }(),
+              EntryRow(
+                leading: IconBadge(store.categoryIcon(item.id), size: 30),
+                title: store.categoryName(item.id),
+                amount: MoneyFormat.text(item.spentMinor) + own(item.id),
+              ),
           ],
         ),
         SmbSection(
           title: T('本期交易'),
           children: [
-            if (detail.entries.isEmpty) EntryRow(title: T('這一期還沒有交易')),
+            if (detail.entries.isEmpty) Text(T('這一期還沒有交易'), style: TextStyle(color: context.smb.muted)),
             for (final tx in detail.entries) TransactionRow(tx),
           ],
         ),
@@ -562,41 +560,47 @@ class _PoolFormState extends State<PoolForm> {
       onSave: _save,
       builder: (context) => [
         Field(T('名稱'), _name),
-        Segments([(false, T('本期總額')), (true, T('每日額度'))], _daily, onChanged: (v) => setState(() => _daily = v)),
+        SegmentRow([(false, T('本期總額')), (true, T('每日額度'))], _daily, onChanged: (v) => setState(() => _daily = v)),
         Field(_daily ? T('每日金額') : T('本期金額'), _amount, number: true),
-        SmbSection(children: [SwitchRow(T('剩餘額度留在池內'), _rolls, onChanged: (v) => setState(() => _rolls = v))]),
-        for (final group in categoryGroups(categories))
-          SmbSection(
-            title: T('共用的分類') + ' · ' + group.title,
-            children: [
-              for (final c in group.options)
-                EntryRow(
-                  selected: _picked.contains(c.id),
-                  icon: c.icon,
-                  title: c.name,
-                  onTap: () => setState(() => _picked.contains(c.id) ? _picked.remove(c.id) : _picked.add(c.id)),
-                ),
-            ],
-          ),
+        SwitchRow(T('剩餘額度留在池內'), _rolls, onChanged: (v) => setState(() => _rolls = v)),
+        SmbSection(
+          children: [
+            LinkRow(
+              value: T('已選 {0} 個', [_picked.length]),
+              onTap: () async {
+                await context.push(_PoolCategoryPicker(_picked));
+                if (mounted) setState(() {});
+              },
+              child: Text(T('共用的分類')),
+            ),
+          ],
+        ),
         if (_picked.isNotEmpty)
           SmbSection(
             title: T('子項目預算（選填）'),
             children: [
               for (final c in categories.where((c) => _picked.contains(c.id)))
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(
                     children: [
-                      CategoryIcon(c.icon, size: 20, color: theme.primary),
-                      const SizedBox(width: 10),
+                      SizedBox(
+                        width: 28,
+                        child: Center(child: CategoryIcon(c.icon, color: theme.text)),
+                      ),
+                      const SizedBox(width: 12),
                       Expanded(child: Text(c.name)),
                       SizedBox(
-                        width: 130,
+                        width: 120,
                         child: TextField(
                           controller: _own.putIfAbsent(c.id, TextEditingController.new),
                           textAlign: TextAlign.end,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: InputDecoration(hintText: T('不限')),
+                          decoration: InputDecoration(
+                            hintText: T('不限'),
+                            filled: false,
+                            contentPadding: const EdgeInsets.symmetric(vertical: 15),
+                          ),
                         ),
                       ),
                     ],
@@ -605,18 +609,68 @@ class _PoolFormState extends State<PoolForm> {
             ],
           ),
         if (pool != null)
-          WideButton(
+          ConfirmButton(
             T('刪除額度池'),
-            destructive: true,
-            onPressed: () async {
-              if (!await confirm(context, T('刪除額度池'), action: T('刪除')) || !context.mounted) return;
+            onConfirmed: () {
               final navigator = Navigator.of(context);
+              // The pool's own page has nothing left to show either.
               if (store.run((b) => b.deleteBudgetPool(pool.id))) {
                 navigator
                   ..pop()
                   ..pop();
               }
             },
+          ),
+      ],
+    );
+  }
+}
+
+/// Which categories draw from a pool.
+class _PoolCategoryPicker extends StatefulWidget {
+  const _PoolCategoryPicker(this.picked);
+
+  /// Changed in place; the form reads it again when this page closes.
+  final Set<String> picked;
+
+  @override
+  State<_PoolCategoryPicker> createState() => _PoolCategoryPickerState();
+}
+
+class _PoolCategoryPickerState extends State<_PoolCategoryPicker> {
+  @override
+  Widget build(BuildContext context) {
+    final picked = widget.picked;
+    return SmbPage(
+      title: T('共用的分類'),
+      children: [
+        for (final group in categoryGroups(context.store.categories(CategoryKind.expense)))
+          SmbSection(
+            title: group.title,
+            children: [
+              for (final c in group.options)
+                Semantics(
+                  button: true,
+                  selected: picked.contains(c.id),
+                  child: InkWell(
+                    onTap: () => setState(() => picked.contains(c.id) ? picked.remove(c.id) : picked.add(c.id)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: Row(
+                        children: [
+                          IconBadge(c.icon, size: 30),
+                          const SizedBox(width: 12),
+                          Expanded(child: Text(c.name)),
+                          Icon(
+                            picked.contains(c.id) ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+                            color: context.smb.primary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
       ],
     );
@@ -634,7 +688,7 @@ class AutoSaveScreen extends StatelessWidget {
     final theme = context.smb;
     final ledgerId = store.activeLedgerId;
 
-    Widget row(String title, String icon, SaveScope scope, String refId) {
+    Widget row(String title, Widget icon, SaveScope scope, String refId) {
       final draft = BudgetSaveRule(
         ledgerId: ledgerId,
         periodKey: periodKey,
@@ -644,13 +698,16 @@ class AutoSaveScreen extends StatelessWidget {
         targetAccountId: '',
       );
       final current = store.book.budgetSaveRules.where((r) => r.id == draft.id).firstOrNull;
-      return EntryRow(
-        icon: icon,
-        title: title,
-        amount: current == null ? T('關閉') : T('存到 {0}', [store.accountName(current.targetAccountId)]),
-        amountColor: theme.muted,
-        chevron: true,
-        onTap: () => context.push(AutoSaveForm(draft: draft, current: current), dialog: true),
+      return LinkRow(
+        value: current == null ? T('關閉') : T('存到 {0}', [store.accountName(current.targetAccountId)]),
+        onTap: () => context.push(AutoSaveForm(draft: draft, current: current)),
+        child: Row(
+          children: [
+            SizedBox(width: 28, child: Center(child: icon)),
+            const SizedBox(width: 12),
+            Expanded(child: Text(title)),
+          ],
+        ),
       );
     }
 
@@ -659,14 +716,20 @@ class AutoSaveScreen extends StatelessWidget {
     return SmbPage(
       title: T('結餘自動轉帳'),
       children: [
-        SmbSection(title: T('整期結餘'), children: [row(T('全部結餘'), 'fa-coins', SaveScope.total, '')]),
+        SmbSection(title: T('整期結餘'), children: [row(T('全部結餘'), const Icon(CupertinoIcons.sum), SaveScope.total, '')]),
         SmbSection(
           title: items.isEmpty && pools.isEmpty ? null : T('其他池'),
           footer: T('固定預算在期間結束後轉帳；日均預算每天結算前一天。轉出帳戶餘額不足時，下次開啟 App 再試。'),
           children: [
             for (final item in items)
-              row(store.categoryName(item.categoryId), store.categoryIcon(item.categoryId), SaveScope.item, item.id),
-            for (final pool in pools) row(pool.name, 'fa-vault', SaveScope.pool, pool.id),
+              row(
+                store.categoryName(item.categoryId),
+                CategoryIcon(store.categoryIcon(item.categoryId), color: theme.text),
+                SaveScope.item,
+                item.id,
+              ),
+            for (final pool in pools)
+              row(pool.name, const Icon(CupertinoIcons.square_stack_3d_up), SaveScope.pool, pool.id),
           ],
         ),
       ],
@@ -686,52 +749,54 @@ class AutoSaveForm extends StatefulWidget {
 class _AutoSaveFormState extends State<AutoSaveForm> {
   late var _source = widget.current?.sourceAccountId ?? '';
   late var _target = widget.current?.targetAccountId ?? '';
+  String? _error;
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final jars = {for (final j in store.jars) j.id};
-    return FormPage(
+    return SmbPage(
       title: T('自動轉帳'),
-      saveLabel: T('啟用'),
-      onSave: () {
-        final d = widget.draft;
-        final rule = BudgetSaveRule(
-          ledgerId: d.ledgerId,
-          periodKey: d.periodKey,
-          scope: d.scope,
-          refId: d.refId,
-          sourceAccountId: _source,
-          targetAccountId: _target,
-        );
-        final ok = store.run((b) => b.saveBudgetSaveRule(rule));
-        return ok ? null : store.takeError();
-      },
-      builder: (context) => [
-        SmbSection(
-          footer: jars.isEmpty ? T('轉入的帳戶要是存錢筒，請先到「功能 → 存錢筒」建立。') : null,
-          children: [
-            PickerRow(
-              T('轉出帳戶'),
-              _source,
-              accountGroups(store.activeAccounts),
-              onChanged: (v) => setState(() => _source = v),
-            ),
-            PickerRow(
-              T('轉入存錢筒'),
-              _target,
-              accountGroups(store.activeAccounts.where((a) => jars.contains(a.id))),
-              onChanged: (v) => setState(() => _target = v),
-            ),
-            SwitchRow(
-              T('事後修改時自動補轉差額'),
-              store.book.budgetSaveFollowsChanges == true,
-              onChanged: (on) => store.run((b) => b.budgetSaveFollowsChanges = on),
-            ),
-          ],
+      form: true,
+      children: [
+        PickerRow(
+          T('轉出帳戶'),
+          _source,
+          accountGroups(store.activeAccounts),
+          onChanged: (v) => setState(() => _source = v),
+        ),
+        PickerRow(
+          T('轉入存錢筒'),
+          _target,
+          accountGroups(store.activeAccounts.where((a) => jars.contains(a.id))),
+          onChanged: (v) => setState(() => _target = v),
+        ),
+        SwitchRow(
+          T('事後修改時自動補轉差額'),
+          store.book.budgetSaveFollowsChanges == true,
+          onChanged: (on) => store.run((b) => b.budgetSaveFollowsChanges = on),
+        ),
+        ButtonRow(
+          T('啟用'),
+          onPressed: () {
+            final d = widget.draft;
+            final rule = BudgetSaveRule(
+              ledgerId: d.ledgerId,
+              periodKey: d.periodKey,
+              scope: d.scope,
+              refId: d.refId,
+              sourceAccountId: _source,
+              targetAccountId: _target,
+            );
+            if (store.run((b) => b.saveBudgetSaveRule(rule))) {
+              Navigator.pop(context);
+            } else {
+              setState(() => _error = store.takeError());
+            }
+          },
         ),
         if (widget.current != null)
-          WideButton(
+          ButtonRow(
             T('關閉自動轉帳'),
             destructive: true,
             onPressed: () {
@@ -739,6 +804,7 @@ class _AutoSaveFormState extends State<AutoSaveForm> {
               Navigator.pop(context);
             },
           ),
+        if (_error case final error?) Text(error, style: TextStyle(color: context.smb.danger)),
       ],
     );
   }
@@ -783,17 +849,8 @@ class _SurplusFormState extends State<SurplusForm> {
         return ok ? null : store.takeError();
       },
       builder: (context) => [
-        SmbSection(
-          children: [
-            PickerRow(
-              T('轉出帳戶'),
-              _from,
-              accountGroups(store.activeAccounts),
-              onChanged: (v) => setState(() => _from = v),
-            ),
-            PickerRow(T('存入帳戶'), _to, accountGroups(store.activeAccounts), onChanged: (v) => setState(() => _to = v)),
-          ],
-        ),
+        PickerRow(T('轉出帳戶'), _from, accountGroups(store.activeAccounts), onChanged: (v) => setState(() => _from = v)),
+        PickerRow(T('存入帳戶'), _to, accountGroups(store.activeAccounts), onChanged: (v) => setState(() => _to = v)),
         Field(T('金額'), _amount, number: true),
       ],
     );

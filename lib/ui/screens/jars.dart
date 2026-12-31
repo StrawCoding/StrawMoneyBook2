@@ -19,41 +19,43 @@ class JarsScreen extends StatelessWidget {
     void add() => context.push(const JarForm(), dialog: true);
     return SmbPage(
       title: T('存錢筒'),
-      actions: [IconButton(tooltip: T('新增存錢筒'), onPressed: add, icon: const Icon(Icons.add))],
+      actions: [AddButton(T('新增存錢筒'), onPressed: add)],
       children: [
-        if (store.jars.isEmpty) EmptyState(T('還沒有存錢筒'), icon: 'fa-piggy-bank', action: T('新增存錢筒'), onAction: add),
+        if (store.jars.isEmpty)
+          Text(
+            T('還沒有存錢筒'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: theme.muted),
+          ),
         for (final jar in store.jars)
           () {
             final balance = store.balanceOf(jar.id);
             final target = jar.targetMinor;
             final ratio = target != null && target > 0 ? (balance < 0 ? 0 : balance) / target : null;
             final rule = jar.autoRule;
+            final caption = TextStyle(color: theme.muted, fontSize: 12);
             return SmbCard(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
                 children: [
                   Row(
                     children: [
                       Expanded(
-                        child: Text(store.accountName(jar.id), style: const TextStyle(fontWeight: FontWeight.w700)),
+                        child: Text(store.accountName(jar.id), style: const TextStyle(fontWeight: FontWeight.w600)),
                       ),
-                      Text(accountMoney(context, balance, jar.id), style: amountStyle(theme.text, 17, FontWeight.w700)),
+                      Text(accountMoney(context, balance, jar.id), style: amountStyle(theme.text, 17)),
                     ],
                   ),
-                  const SizedBox(height: 8),
                   if (ratio != null) ...[
                     Meter(ratio > 1 ? 1 : ratio.toDouble(), label: store.accountName(jar.id)),
                     Text(
                       T('目標 {0} · {1}%', [accountMoney(context, target!, jar.id), (ratio * 100).floor()]),
-                      style: TextStyle(color: theme.muted, fontSize: 12.5),
+                      style: caption,
                     ),
                   ] else
-                    Text(T('不限目標'), style: TextStyle(color: theme.muted, fontSize: 12.5)),
+                    Text(T('不限目標'), style: caption),
                   if (rule != null)
-                    Text(
-                      rule.paused ? T('自動存錢已暫停') : T('下次自動存 {0}', [rule.next(store.today) ?? '-']),
-                      style: TextStyle(color: theme.muted, fontSize: 12.5),
-                    ),
+                    Text(rule.paused ? T('自動存錢已暫停') : T('下次自動存 {0}', [rule.next(store.today) ?? '-']), style: caption),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -62,11 +64,7 @@ class JarsScreen extends StatelessWidget {
                         (T('提領'), () => MoveMoneyForm(jar.id, deposit: false) as Widget),
                         (T('編輯'), () => JarForm(jar: jar) as Widget),
                       ])
-                        TextButton(
-                          style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                          onPressed: () => context.push(page(), dialog: true),
-                          child: Text(label, style: const TextStyle(fontSize: 17)),
-                        ),
+                        TextLink(label, onTap: () => context.push(page(), dialog: true)),
                     ],
                   ),
                 ],
@@ -122,18 +120,14 @@ class _MoveMoneyFormState extends State<MoveMoneyForm> {
         return ok ? null : store.takeError();
       },
       builder: (context) => [
-        SmbSection(
-          children: [
-            PickerRow(
-              widget.deposit ? T('轉出帳戶') : T('轉入帳戶'),
-              _other,
-              accountGroups(store.activeAccounts.where((a) => a.id != widget.jarId)),
-              onChanged: (v) => setState(() => _other = v),
-            ),
-            DayRow(T('日期'), day, onChanged: (v) => setState(() => _day = v)),
-          ],
+        PickerRow(
+          widget.deposit ? T('轉出帳戶') : T('轉入帳戶'),
+          _other,
+          accountGroups(store.activeAccounts.where((a) => a.id != widget.jarId)),
+          onChanged: (v) => setState(() => _other = v),
         ),
         Field(T('金額'), _amount, number: true),
+        DayRow(T('日期'), day, onChanged: (v) => setState(() => _day = v)),
       ],
     );
   }
@@ -207,10 +201,10 @@ class _JarFormState extends State<JarForm> {
       title: jar == null ? T('新增存錢筒') : T('編輯存錢筒'),
       onSave: _save,
       builder: (context) => [
-        Field(T('名稱'), _name),
-        Field(T('目標金額（選填）'), _target, number: true),
         SmbSection(
           children: [
+            Field(T('名稱'), _name),
+            Field(T('目標金額（選填）'), _target, number: true),
             SwitchRow(T('自動存錢'), _auto, onChanged: (v) => setState(() => _auto = v)),
             SwitchRow(T('列入總資產'), _inAssets, onChanged: (v) => setState(() => _inAssets = v)),
           ],
@@ -224,17 +218,15 @@ class _JarFormState extends State<JarForm> {
                 accountGroups(store.activeAccounts.where((a) => a.id != jar?.id)),
                 onChanged: (v) => setState(() => _source = v),
               ),
+              Field(T('每次金額'), _autoAmount, number: true),
             ],
           ),
-          Field(T('每次金額'), _autoAmount, number: true),
           ScheduleSection(_draft!, onChanged: () => setState(() {})),
         ],
         if (jar != null)
-          WideButton(
+          ConfirmButton(
             T('刪除存錢筒'),
-            destructive: true,
-            onPressed: () async {
-              if (!await confirm(context, T('刪除存錢筒'), action: T('刪除')) || !context.mounted) return;
+            onConfirmed: () async {
               if (store.run((b) => b.deleteJar(jar.id))) {
                 Navigator.pop(context);
               } else {

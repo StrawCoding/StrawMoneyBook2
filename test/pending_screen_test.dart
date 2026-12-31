@@ -14,6 +14,7 @@ import 'package:strawmoneybook2/ui/app.dart';
 import 'package:strawmoneybook2/ui/screens/pending.dart';
 import 'package:strawmoneybook2/ui/screens/sync_forms.dart';
 import 'package:strawmoneybook2/ui/screens/sync_hub.dart';
+import 'package:strawmoneybook2/ui/widgets/kit.dart';
 
 void main() {
   late Services services;
@@ -79,10 +80,54 @@ void main() {
 
     await tester.tap(find.text('捨棄已選（2）'));
     await settle(tester);
-    await tester.tap(find.text('捨棄').last);
+    // The question's own button says the same.
+    await tester.tap(find.text('捨棄已選（2）').last);
     await settle(tester);
     expect(services.sync.pending.items.bank, isEmpty);
     expect(services.sync.pending.items.discarded, hasLength(2));
+    await close(tester);
+  });
+
+  testWidgets('swiping shows the actions of a row; a long swipe does the first', (tester) async {
+    await open(tester, const PendingScreen());
+    final done = <String>[];
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => SmbPage(
+              title: '',
+              children: [
+                SwipeActions(
+                  key: const ValueKey('row'),
+                  actions: [
+                    ('甲', () => done.add('甲'), destructive: true),
+                    ('乙', () => done.add('乙'), destructive: false),
+                  ],
+                  child: ButtonRow('列', onPressed: () => done.add('列')),
+                ),
+              ],
+            ),
+          ),
+        );
+    await settle(tester);
+    await tester.tap(find.text('列'));
+    expect(done, ['列']);
+    await tester.drag(find.text('列'), const Offset(-120, 0));
+    await settle(tester);
+    // The open row closes instead of being pressed.
+    await tester.tap(find.byType(ButtonRow), warnIfMissed: false);
+    await settle(tester);
+    expect(done, ['列']);
+    expect(find.text('乙'), findsNothing);
+    await tester.drag(find.text('列'), const Offset(-120, 0));
+    await settle(tester);
+    await tester.tap(find.text('乙'));
+    await settle(tester);
+    expect(done, ['列', '乙']);
+    await tester.drag(find.text('列'), const Offset(-330, 0));
+    await settle(tester);
+    expect(done, ['列', '乙', '甲']);
     await close(tester);
   });
 

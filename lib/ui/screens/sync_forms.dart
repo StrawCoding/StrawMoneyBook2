@@ -43,15 +43,11 @@ class _ConsentViewState extends State<ConsentView> {
   Widget build(BuildContext context) {
     final services = context.services;
     return SmbList(
+      form: true,
       children: [
         SmbSection(
           title: T('使用前請閱讀'),
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Text(services.sync.consent.terms, style: const TextStyle(fontSize: 13)),
-            ),
-          ],
+          children: [Text(services.sync.consent.terms, style: const TextStyle(fontSize: 13))],
         ),
         SmbSection(
           children: [
@@ -59,12 +55,16 @@ class _ConsentViewState extends State<ConsentView> {
             SwitchRow(T('我已閱讀並同意上述條款'), _agreed, onChanged: (v) => setState(() => _agreed = v)),
           ],
         ),
-        if (!services.native.available) Text(T('這個功能只在 iPhone 上提供')),
-        WideButton(
-          T('以 Face ID／密碼簽署'),
-          onPressed: _adult && _agreed && !_busy && services.native.available ? _sign : null,
+        SmbSection(
+          children: [
+            if (!services.native.available) Text(T('這個功能只在 iPhone 上提供')),
+            ButtonRow(
+              T('以 Face ID／密碼簽署'),
+              onPressed: _adult && _agreed && !_busy && services.native.available ? _sign : null,
+            ),
+            if (_message != null) Text(_message!, style: TextStyle(color: context.smb.danger)),
+          ],
         ),
-        if (_message != null) Text(_message!, style: TextStyle(color: context.smb.danger)),
       ],
     );
   }
@@ -87,7 +87,6 @@ class LoginForm extends StatefulWidget {
 
 class _LoginFormState extends State<LoginForm> {
   late final _values = [for (final _ in widget.fields) TextEditingController()];
-  String? _error;
 
   @override
   void dispose() {
@@ -104,10 +103,13 @@ class _LoginFormState extends State<LoginForm> {
       for (var i = 0; i < _values.length; i++)
         if (_values[i].text.isEmpty && !widget.optional.contains(i)) i,
     ];
-    return Scaffold(
-      appBar: SmbNavBar(title: T('自動登入')),
-      body: SafeArea(
-        child: SmbList(
+    return FormPage(
+      title: T('自動登入'),
+      canSave: missing.isEmpty,
+      onSave: () async => await vault.save(widget.site, [for (final c in _values) c.text]) ? null : T('儲存失敗'),
+      builder: (context) => [
+        SmbSection(
+          footer: T('只存在這支手機的鑰匙圈，不進備份與同步。'),
           children: [
             for (var i = 0; i < widget.fields.length; i++)
               Field(
@@ -117,34 +119,19 @@ class _LoginFormState extends State<LoginForm> {
                 obscure: widget.fields[i].$2,
                 onChanged: (_) => setState(() {}),
               ),
-            Text(T('只存在這支手機的鑰匙圈，不進備份與同步。'), style: TextStyle(color: context.smb.muted, fontSize: 12.5)),
-            if (_error != null) Text(_error!, style: TextStyle(color: context.smb.danger)),
-            WideButton(
-              T('儲存'),
-              onPressed: missing.isNotEmpty
-                  ? null
-                  : () async {
-                      final navigator = Navigator.of(context);
-                      if (await vault.save(widget.site, [for (final c in _values) c.text])) {
-                        navigator.pop();
-                      } else if (mounted) {
-                        setState(() => _error = T('儲存失敗'));
-                      }
-                    },
-            ),
-            if (vault.has(widget.site))
-              WideButton(
-                T('刪除已儲存的帳密'),
-                destructive: true,
-                onPressed: () async {
-                  final navigator = Navigator.of(context);
-                  await vault.delete(widget.site);
-                  navigator.pop();
-                },
-              ),
           ],
         ),
-      ),
+        if (vault.has(widget.site))
+          ButtonRow(
+            T('刪除已儲存的帳密'),
+            destructive: true,
+            onPressed: () async {
+              final navigator = Navigator.of(context);
+              await vault.delete(widget.site);
+              navigator.pop();
+            },
+          ),
+      ],
     );
   }
 }
@@ -154,9 +141,12 @@ List<(String, bool)> get invoiceFields => [(T('手機號碼'), false), (T('驗�
 
 /// The picture code as the page shows it, with a box to type it.
 class CodeEntry extends StatefulWidget {
-  const CodeEntry({super.key, required this.picture, required this.submit, required this.label});
+  const CodeEntry({super.key, required this.picture, required this.submit, required this.label, this.form = false});
   final String picture, label;
   final ValueChanged<String> submit;
+
+  /// As a section of a list instead of a centred column.
+  final bool form;
 
   @override
   State<CodeEntry> createState() => _CodeEntryState();
@@ -179,37 +169,50 @@ class _CodeEntryState extends State<CodeEntry> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(
-        T('請輸入驗證碼'),
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 8),
-      Image.memory(base64.decode(widget.picture), height: 60, fit: BoxFit.contain, gaplessPlayback: true),
-      const SizedBox(height: 8),
-      TextField(
-        controller: _code,
-        textAlign: TextAlign.center,
-        autocorrect: false,
-        enableSuggestions: false,
-        onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(hintText: T('驗證碼')),
-      ),
-      const SizedBox(height: 10),
-      WideButton(
-        widget.label,
-        onPressed: _code.text.isEmpty
-            ? null
-            : () {
-                widget.submit(_code.text);
-                _code.clear();
-              },
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final picture = Image.memory(
+      base64.decode(widget.picture),
+      height: 60,
+      fit: BoxFit.contain,
+      gaplessPlayback: true,
+      semanticLabel: T('驗證碼'),
+    );
+    final send = _code.text.isEmpty
+        ? null
+        : () {
+            widget.submit(_code.text);
+            setState(_code.clear);
+          };
+    if (widget.form) {
+      return SmbSection(
+        title: T('請輸入驗證碼'),
+        children: [
+          Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: picture),
+          Field(T('驗證碼'), _code, raw: true, onChanged: (_) => setState(() {})),
+          ButtonRow(widget.label, onPressed: send),
+        ],
+      );
+    }
+    return Column(
+      spacing: 16,
+      children: [
+        Text(T('請輸入驗證碼'), style: const TextStyle(fontWeight: FontWeight.w600)),
+        picture,
+        SizedBox(
+          width: 180,
+          child: TextField(
+            controller: _code,
+            textAlign: TextAlign.center,
+            autocorrect: false,
+            enableSuggestions: false,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(hintText: T('驗證碼')),
+          ),
+        ),
+        PrimaryButton(widget.label, onPressed: send),
+      ],
+    );
+  }
 }
 
 /// Which book account each bank account goes into.
@@ -247,7 +250,7 @@ class _BankMappingFormState extends State<BankMappingForm> {
               ),
             ],
           ),
-        Text(T('不選擇的帳戶不會同步。'), style: TextStyle(color: context.smb.muted)),
+        Text(T('不選擇的帳戶不會同步。')),
       ],
     );
   }
@@ -312,15 +315,15 @@ class _BankImportFormState extends State<BankImportForm> {
         return null;
       },
       builder: (context) => [
-        SmbSection(
-          children: [
-            PickerRow(
-              T('帳戶'),
-              _account,
-              accountGroups(store.activeAccounts),
-              onChanged: (v) => setState(() => _account = v),
-            ),
-            if (preview.rows.any((r) => r.isTopUp))
+        PickerRow(
+          T('帳戶'),
+          _account,
+          accountGroups(store.activeAccounts),
+          onChanged: (v) => setState(() => _account = v),
+        ),
+        if (preview.rows.any((r) => r.isTopUp))
+          SmbSection(
+            children: [
               PickerRow(
                 T('加值扣款帳戶'),
                 _topUpFrom,
@@ -328,36 +331,36 @@ class _BankImportFormState extends State<BankImportForm> {
                 emptyLabel: T('不匯入加值'),
                 onChanged: (v) => setState(() => _topUpFrom = v),
               ),
+            ],
+          ),
+        SmbSection(
+          children: [
+            Text(T('將新增 {0} 筆', [fresh.difference(_skipped).length])),
           ],
         ),
-        Text(T('將新增 {0} 筆', [fresh.difference(_skipped).length])),
         for (final row in rows)
           Opacity(
-            opacity: fresh.contains(row.id) ? 1 : 0.45,
-            child: SmbCard(
-              padding: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  EntryRow(
-                    title: row.summary,
-                    detail: fresh.contains(row.id) ? row.dayKey : T('{0} · 已有紀錄', [row.dayKey]),
-                    amount: MoneyFormat.text(row.amountMinor, signed: true),
-                    amountColor: row.amountMinor < 0 ? context.smb.danger : context.smb.ok,
-                    selected: fresh.contains(row.id) && !_skipped.contains(row.id),
-                    onTap: fresh.contains(row.id)
-                        ? () =>
-                              setState(() => _skipped.contains(row.id) ? _skipped.remove(row.id) : _skipped.add(row.id))
-                        : null,
+            opacity: fresh.contains(row.id) ? 1 : 0.4,
+            child: SmbSection(
+              children: [
+                EntryRow(
+                  leading: SelectMark(!_skipped.contains(row.id), done: !fresh.contains(row.id)),
+                  title: row.summary,
+                  detail: fresh.contains(row.id) ? row.dayKey : T('{0} · 已有紀錄', [row.dayKey]),
+                  amount: MoneyFormat.text(row.amountMinor, signed: true),
+                  amountColor: row.amountMinor < 0 ? context.smb.danger : context.smb.ok,
+                  onTap: fresh.contains(row.id)
+                      ? () => setState(() => _skipped.contains(row.id) ? _skipped.remove(row.id) : _skipped.add(row.id))
+                      : null,
+                ),
+                if (fresh.contains(row.id) && !_skipped.contains(row.id) && !row.isTopUp)
+                  ...choiceRows(
+                    categories: store.categories(row.amountMinor >= 0 ? CategoryKind.income : CategoryKind.expense),
+                    income: row.amountMinor >= 0,
+                    choice: _edited[row.id] ?? suggested[row.id] ?? const ImportChoice('', false),
+                    onChanged: (v) => setState(() => _edited[row.id] = v),
                   ),
-                  if (fresh.contains(row.id) && !_skipped.contains(row.id) && !row.isTopUp)
-                    ChoiceRows(
-                      categories: store.categories(row.amountMinor >= 0 ? CategoryKind.income : CategoryKind.expense),
-                      income: row.amountMinor >= 0,
-                      choice: _edited[row.id] ?? suggested[row.id] ?? const ImportChoice('', false),
-                      onChanged: (v) => setState(() => _edited[row.id] = v),
-                    ),
-                ],
-              ),
+              ],
             ),
           ),
       ],
@@ -432,50 +435,42 @@ class _InvoiceImportFormState extends State<InvoiceImportForm> {
         return null;
       },
       builder: (context) => [
-        SmbSection(
-          children: [
-            PickerRow(
-              T('帳戶'),
-              _account,
-              accountGroups(store.activeAccounts),
-              onChanged: (v) => setState(() => _account = v),
-            ),
-            PickerRow(
-              T('判斷不出時的分類'),
-              _category,
-              categoryGroups(store.categories(CategoryKind.expense)),
-              emptyLabel: T('未分類'),
-              onChanged: (v) => setState(() => _category = v),
-            ),
-          ],
+        PickerRow(
+          T('帳戶'),
+          _account,
+          accountGroups(store.activeAccounts),
+          onChanged: (v) => setState(() => _account = v),
+        ),
+        PickerRow(
+          T('判斷不出時的分類'),
+          _category,
+          categoryGroups(store.categories(CategoryKind.expense)),
+          emptyLabel: T('未分類'),
+          onChanged: (v) => setState(() => _category = v),
         ),
         for (final invoice in widget.invoices)
-          SmbCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                EntryRow(
-                  title: invoice.merchant.isEmpty ? invoice.number : invoice.merchant,
-                  detail: store.book.hasInvoice(invoice.number) ? T('{0} · 已匯入', [invoice.dayKey]) : invoice.dayKey,
-                  amount: '${invoice.amount}',
-                  selected: _picked.contains(invoice.number),
-                  onTap: store.book.hasInvoice(invoice.number)
-                      ? null
-                      : () => setState(
-                          () => _picked.contains(invoice.number)
-                              ? _picked.remove(invoice.number)
-                              : _picked.add(invoice.number),
-                        ),
-                ),
-                if (_picked.contains(invoice.number))
-                  ChoiceRows(
-                    categories: store.categories(CategoryKind.expense),
-                    income: false,
-                    choice: _edited[invoice.number] ?? suggested[invoice.number] ?? ImportChoice(_category, false),
-                    onChanged: (v) => setState(() => _edited[invoice.number] = v),
+          Builder(
+            builder: (context) {
+              final number = invoice.number, done = store.book.hasInvoice(number), on = _picked.contains(number);
+              return SmbSection(
+                children: [
+                  EntryRow(
+                    leading: SelectMark(on, done: done),
+                    title: invoice.merchant.isEmpty ? number : invoice.merchant,
+                    detail: done ? T('{0} · 已匯入', [invoice.dayKey]) : invoice.dayKey,
+                    amount: '${invoice.amount}',
+                    onTap: done ? null : () => setState(() => on ? _picked.remove(number) : _picked.add(number)),
                   ),
-              ],
-            ),
+                  if (!done && on)
+                    ...choiceRows(
+                      categories: store.categories(CategoryKind.expense),
+                      income: false,
+                      choice: _edited[number] ?? suggested[number] ?? ImportChoice(_category, false),
+                      onChanged: (v) => setState(() => _edited[number] = v),
+                    ),
+                ],
+              );
+            },
           ),
       ],
     );
@@ -487,7 +482,10 @@ const cardRangeNames = ['未入帳', '本期', '上一期', '前二期'];
 
 /// Which periods of the debit card statement a sync asks for.
 class CardRangeScreen extends StatefulWidget {
-  const CardRangeScreen({super.key});
+  const CardRangeScreen({super.key, this.sheet = false});
+
+  /// Left by 完成 when it came up as a sheet.
+  final bool sheet;
 
   @override
   State<CardRangeScreen> createState() => _CardRangeScreenState();
@@ -500,6 +498,8 @@ class _CardRangeScreenState extends State<CardRangeScreen> {
     final picked = state.cardRanges;
     return SmbPage(
       title: T('刷卡查詢期別'),
+      closes: !widget.sheet,
+      actions: [if (widget.sheet) TextButton(onPressed: () => Navigator.pop(context), child: Text(T('完成')))],
       children: [
         SmbSection(
           footer: T('查詢簽帳金融卡帳單，不含信用卡。至少選一個。'),
@@ -507,7 +507,7 @@ class _CardRangeScreenState extends State<CardRangeScreen> {
             for (final (range, name) in cardRangeNames.indexed)
               EntryRow(
                 title: T(name),
-                selected: picked.contains(range),
+                leading: SelectMark(picked.contains(range)),
                 onTap: () {
                   if (!picked.contains(range)) {
                     setState(() => state.cardRanges = [...picked, range]);
@@ -565,10 +565,11 @@ class _AutomationScreenState extends State<AutomationScreen> {
       listenable: settings,
       builder: (context, _) {
         final auto = services.sync.automation;
-        Widget login(String title, String site, List<(String, bool)> fields) => ValueRow(
-          title,
-          vault.has(site) ? T('已儲存') : T('未設定'),
+        Widget login(String title, String site, List<(String, bool)> fields) => LinkRow(
+          chevron: false,
+          value: vault.has(site) ? T('已儲存') : T('未設定'),
           onTap: () => _open(LoginForm(site: site, fields: fields)),
+          child: Text(title),
         );
         return SmbPage(
           title: T('自動登入與同步設定'),
@@ -582,16 +583,7 @@ class _AutomationScreenState extends State<AutomationScreen> {
             if (services.membership.isMember)
               SmbSection(
                 title: T('華南銀行'),
-                children: [
-                  ValueRow(
-                    T('刷卡查詢期別'),
-                    [for (final range in services.sync.state.cardRanges) T(cardRangeNames[range])].join('、'),
-                    onTap: () async {
-                      await context.push(const CardRangeScreen());
-                      if (mounted) setState(() {});
-                    },
-                  ),
-                ],
+                children: [LinkRow(onTap: () => context.push(const CardRangeScreen()), child: Text(T('刷卡查詢期別')))],
               ),
             SmbSection(
               footer: T('儲存的帳密會自動填入；圖形驗證碼由手機辨識，真人驗證由您操作。'),
@@ -605,35 +597,22 @@ class _AutomationScreenState extends State<AutomationScreen> {
             ),
             SmbSection(
               title: T('分析規則'),
-              footer: T('由上往下比對，第一條符合的生效。沒有符合時沿用智慧記帳的關鍵字規則。'),
+              footer: T('由上往下比對，第一條符合的生效；向左滑可上移或刪除。沒有符合時沿用智慧記帳的關鍵字規則。'),
               children: [
                 for (final rule in rules)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: EntryRow(
-                          title: store.book.category(rule.categoryId)?.name ?? T('分類已刪除'),
-                          detail: _summary(rule),
-                          onTap: () => _open(ImportRuleForm(rule: rule)),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: T('上移'),
-                        onPressed: () => store.run((b) => b.raiseImportRule(rule.id)),
-                        icon: const Icon(Icons.arrow_upward),
-                      ),
-                      IconButton(
-                        tooltip: T('刪除'),
-                        onPressed: () async {
-                          if (await confirm(context, T('刪除規則'), action: T('刪除'))) {
-                            store.run((b) => b.deleteImportRule(rule.id));
-                          }
-                        },
-                        icon: Icon(Icons.delete_outline, color: context.smb.danger),
-                      ),
+                  SwipeActions(
+                    key: ValueKey(rule.id),
+                    actions: [
+                      (T('刪除'), () => store.run((b) => b.deleteImportRule(rule.id)), destructive: true),
+                      (T('上移'), () => store.run((b) => b.raiseImportRule(rule.id)), destructive: false),
                     ],
+                    child: EntryRow(
+                      title: store.book.category(rule.categoryId)?.name ?? T('分類已刪除'),
+                      detail: _summary(rule),
+                      onTap: () => _open(ImportRuleForm(rule: rule)),
+                    ),
                   ),
-                EntryRow(title: T('新增規則'), onTap: () => _open(const ImportRuleForm())),
+                ButtonRow(T('新增規則'), onPressed: () => _open(const ImportRuleForm())),
               ],
             ),
           ],
@@ -726,13 +705,17 @@ class _ImportRuleFormState extends State<ImportRuleForm> {
             ),
           ],
         ),
-        Text(T('條件（留空表示不限）')),
-        Field(T('商家或摘要包含（可用「或」「和」）'), _keyword),
-        Field(T('最低金額'), _low, number: true),
-        Field(T('最高金額'), _high, number: true),
-        Field(T('開始時間（例 11:00）'), _from),
-        Field(T('結束時間（例 14:00）'), _to),
-        Text(T('銀行與發票沒有提供位置，地點請用商家名稱比對。沒有時間的明細不符合時間條件。'), style: TextStyle(color: context.smb.muted, fontSize: 12.5)),
+        SmbSection(
+          title: T('條件（留空表示不限）'),
+          footer: T('銀行與發票沒有提供位置，地點請用商家名稱比對。沒有時間的明細不符合時間條件。'),
+          children: [
+            Field(T('商家或摘要包含（可用「或」「和」）'), _keyword),
+            Field(T('最低金額'), _low, number: true),
+            Field(T('最高金額'), _high, number: true),
+            Field(T('開始時間（例 11:00）'), _from),
+            Field(T('結束時間（例 14:00）'), _to),
+          ],
+        ),
         SmbSection(
           title: T('星期（不選表示每天）'),
           children: [

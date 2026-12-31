@@ -17,10 +17,12 @@ class SubscriptionsScreen extends StatelessWidget {
     void add() => context.push(const SubscriptionForm(), dialog: true);
     return SmbPage(
       title: T('訂閱追蹤'),
-      actions: [IconButton(tooltip: T('新增訂閱'), onPressed: add, icon: const Icon(Icons.add))],
+      actions: [AddButton(T('新增訂閱'), onPressed: add)],
       children: [
         if (store.subscriptions.isEmpty)
-          EmptyState(T('還沒有訂閱項目'), icon: 'fa-clock-rotate-left', action: T('新增訂閱'), onAction: add)
+          SmbSection(
+            children: [Text(T('還沒有訂閱項目'), style: TextStyle(color: context.smb.muted))],
+          )
         else
           SmbSection(
             children: [
@@ -90,10 +92,10 @@ class _SubscriptionFormState extends State<SubscriptionForm> {
         return ok ? null : store.takeError();
       },
       builder: (context) => [
-        Field(T('名稱'), _name),
-        Field(T('金額'), _amount, number: true),
         SmbSection(
           children: [
+            Field(T('名稱'), _name),
+            Field(T('金額'), _amount, number: true),
             PickerRow(
               T('帳戶'),
               _account,
@@ -106,18 +108,16 @@ class _SubscriptionFormState extends State<SubscriptionForm> {
               categoryGroups(store.categories(CategoryKind.expense)),
               onChanged: (v) => setState(() => _category = v),
             ),
+            Field(T('備註（選填）'), _note),
           ],
         ),
-        Field(T('備註（選填）'), _note),
         ScheduleSection(draft, onChanged: () => setState(() {})),
         if (_sub == null)
-          Text(T('開始日期若在過去，儲存後會補記到今天為止的每一期。'), style: TextStyle(color: context.smb.muted, fontSize: 12.5))
+          Text(T('開始日期若在過去，儲存後會補記到今天為止的每一期。'), style: TextStyle(color: context.smb.muted, fontSize: 13))
         else
-          WideButton(
+          ConfirmButton(
             T('刪除訂閱'),
-            destructive: true,
-            onPressed: () async {
-              if (!await confirm(context, T('刪除訂閱'), action: T('刪除')) || !context.mounted) return;
+            onConfirmed: () {
               if (store.run((b) => b.deleteSubscription(_sub.id))) Navigator.pop(context);
             },
           ),

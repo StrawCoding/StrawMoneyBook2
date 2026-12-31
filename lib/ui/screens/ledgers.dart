@@ -16,27 +16,18 @@ class LedgersScreen extends StatelessWidget {
     return SmbPage(
       title: T('帳本'),
       large: true,
-      actions: [
-        IconButton(
-          tooltip: T('新增帳本'),
-          onPressed: () => context.push(const LedgerForm(), dialog: true),
-          icon: const Icon(Icons.add),
-        ),
-      ],
+      actions: [AddButton(T('新增帳本'), onPressed: () => context.push(const LedgerForm(), dialog: true))],
       children: [
         SmbSection(
           children: [
             for (final ledger in store.book.ledgers)
               EntryRow(
-                icon: 'fa-book',
                 title: ledger.name,
-                detail: ledger.id == store.activeLedgerId ? T('使用中') : '',
-                chevron: true,
+                checked: ledger.id == store.activeLedgerId,
                 onTap: () => context.push(LedgerForm(ledger: ledger), dialog: true),
               ),
           ],
         ),
-        WideButton(T('新增帳本'), onPressed: () => context.push(const LedgerForm(), dialog: true)),
       ],
     );
   }
@@ -73,17 +64,8 @@ class _LedgerFormState extends State<LedgerForm> {
       },
       builder: (context) => [
         Field(T('名稱'), _name),
-        if (ledger != null && ledger.id != store.activeLedgerId)
-          WideButton(
-            T('切換到這本'),
-            secondary: true,
-            onPressed: () {
-              store.selectLedger(ledger.id);
-              Navigator.pop(context);
-            },
-          ),
         if (ledger != null && store.book.ledgers.length > 1)
-          WideButton(
+          ButtonRow(
             T('刪除帳本'),
             destructive: true,
             onPressed: () async {

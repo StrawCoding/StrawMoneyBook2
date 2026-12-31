@@ -27,11 +27,8 @@ String _plain(double value) =>
     value == value.roundToDouble() && value.abs() < 1e15 ? value.toStringAsFixed(0) : '$value';
 
 class EntryScreen extends StatefulWidget {
-  const EntryScreen({super.key, this.editing, this.day});
+  const EntryScreen({super.key, this.editing});
   final Transaction? editing;
-
-  /// Preselected day for a new entry.
-  final CivilDate? day;
 
   @override
   State<EntryScreen> createState() => _EntryScreenState();
@@ -60,8 +57,6 @@ class _EntryScreenState extends State<EntryScreen> {
     final tx = editing;
     if (tx == null) {
       _account = context.store.activeAccounts.firstOrNull?.id ?? '';
-      final day = widget.day;
-      if (day != null) _date = DateTime(day.year, day.month, day.day, _date.hour, _date.minute);
       return;
     }
     _kind = tx.kind;
@@ -150,6 +145,7 @@ class _EntryScreenState extends State<EntryScreen> {
         final value = _value;
         if (value != null) _expression = _plain(value);
       } else {
+        // As EntryView.press.
         final endsWithOperator = _expression.isEmpty || _operators.contains(_expression[_expression.length - 1]);
         if (_operators.contains(key)) {
           if (_expression.isEmpty) return;
@@ -212,7 +208,6 @@ class _EntryScreenState extends State<EntryScreen> {
       Navigator.of(context).pop();
       return;
     }
-    toast(context, T('已記下'));
     setState(() {
       _expression = '';
       _addons.clear();
@@ -226,9 +221,9 @@ class _EntryScreenState extends State<EntryScreen> {
     });
   }
 
-  Future<void> _delete(String title) async {
+  Future<void> _delete() async {
     final store = context.store;
-    if (!await confirm(context, title, action: T('刪除')) || !mounted) return;
+    if (!await confirm(context, T('刪除這筆交易？'), action: T('刪除')) || !mounted) return;
     if (store.deleteTransaction(editing!.id)) {
       Navigator.of(context).pop();
     } else {
@@ -248,136 +243,185 @@ class _EntryScreenState extends State<EntryScreen> {
     setState(() => _date = DateTime(_date.year, _date.month, _date.day, time.hour, time.minute));
   }
 
-  Future<void> _extras() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheet) => StatefulBuilder(
-        builder: (sheet, update) {
-          void change(VoidCallback f) {
-            update(f);
-            setState(() {});
-          }
+  /// 附加資訊: note, add-on items and what the entry counts towards.
+  void _extras() => context.push(
+    StatefulBuilder(
+      builder: (sheet, update) {
+        void change(VoidCallback f) {
+          setState(f);
+          update(() {});
+        }
 
-          final store = context.store;
-          return Padding(
-            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
-            child: SizedBox(
-              height: MediaQuery.sizeOf(sheet).height * 0.75,
-              child: SmbList(
+        final store = context.store;
+        return SmbPage(
+          title: T('附加資訊'),
+          closes: false,
+          actions: [TextButton(onPressed: () => Navigator.pop(sheet), child: Text(T('完成')))],
+          children: [
+            SmbSection(
+              title: T('備註'),
+              children: [
+                Field(
+                  T('備註'),
+                  _note,
+                  onChanged: (v) {
+                    _noteChanged(v);
+                    // A matching rule may have filled in the rows of this sheet.
+                    update(() {});
+                  },
+                ),
+              ],
+            ),
+            if (_kind != TransactionKind.transfer)
+              SmbSection(
+                title: T('附加項目'),
                 children: [
-                  Text(T('附加資訊'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                  Field(
-                    T('備註'),
-                    _note,
-                    lines: 4,
-                    onChanged: (v) {
-                      _noteChanged(v);
-                      // A matching rule may have filled in the rows of this sheet.
-                      update(() {});
-                    },
-                  ),
-                  if (_kind != TransactionKind.transfer)
-                    SmbSection(
-                      title: T('附加項目'),
-                      children: [
-                        for (final row in _addons)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
-                            child: Row(
-                              children: [
-                                IconButton.filledTonal(
-                                  tooltip: row.isMinus ? T('減') : T('加'),
-                                  onPressed: () => change(() => row.isMinus = !row.isMinus),
-                                  icon: Icon(row.isMinus ? Icons.remove : Icons.add),
+                  for (final row in _addons)
+                    SwipeDelete(
+                      key: ObjectKey(row),
+                      onDelete: () => change(() => _addons.remove(row)),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 0, 4),
+                        child: Row(
+                          children: [
+                            Semantics(
+                              label: row.isMinus ? T('減') : T('加'),
+                              excludeSemantics: true,
+                              button: true,
+                              onTap: () => change(() => row.isMinus = !row.isMinus),
+                              child: FilledButton(
+                                onPressed: () => change(() => row.isMinus = !row.isMinus),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: sheet.smb.primary.withValues(alpha: 0.16),
+                                  foregroundColor: sheet.smb.primary,
+                                  minimumSize: const Size(44, 34),
+                                  padding: EdgeInsets.zero,
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(child: Text(row.name)),
-                                SizedBox(
-                                  width: 120,
-                                  child: TextField(
-                                    controller: row.amount,
-                                    textAlign: TextAlign.end,
-                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                    decoration: InputDecoration(hintText: T('金額')),
-                                    onChanged: (_) => setState(() {}),
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: T('移除'),
-                                  onPressed: () => change(() => _addons.remove(row)),
-                                  icon: const Icon(Icons.close),
-                                ),
-                              ],
-                            ),
-                          ),
-                        EntryRow(
-                          title: T('新增附加項目'),
-                          chevron: true,
-                          onTap: () async {
-                            if (store.addons.isEmpty) {
-                              return alert(sheet, T('先到「附加項目」建立項目'));
-                            }
-                            final id = await pickOption(sheet, T('新增附加項目'), [
-                              PickGroup(T('附加項目'), [for (final a in store.addons) PickOption(a.id, a.name)]),
-                            ]);
-                            final addon = store.addons.where((a) => a.id == id).firstOrNull;
-                            if (addon == null) return;
-                            change(
-                              () => _addons.add(
-                                AddonRow(
-                                  addon.name,
-                                  addon.isMinus ?? false,
-                                  addon.amountMinor > 0 ? MoneyFormat.editable(addon.amountMinor) : '',
-                                ),
+                                child: Text(row.isMinus ? '−' : '+'),
                               ),
-                            );
-                          },
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(child: Text(row.name)),
+                            Expanded(
+                              child: TextField(
+                                controller: row.amount,
+                                textAlign: TextAlign.end,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                decoration: InputDecoration(hintText: T('金額'), filled: false),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
-                  SmbSection(
-                    children: [
-                      if (_kind == TransactionKind.expense)
-                        SwitchRow(
-                          T('報銷'),
-                          _reimbursable,
-                          onChanged: (on) {
-                            change(() {
-                              _reimbursable = on;
-                              final category = store.book.category(_category);
-                              final profile = category == null ? null : CategoryProfile.of(category);
-                              _inBudget = !on && (profile?.defaultInBudget ?? true);
-                              _inAnalysis = !on && (profile?.defaultInAnalysis ?? true);
-                            });
-                          },
+                  PopupMenuButton<AddonTemplate>(
+                    tooltip: T('新增附加項目'),
+                    enabled: store.addons.isNotEmpty,
+                    onSelected: (addon) => change(
+                      () => _addons.add(
+                        AddonRow(
+                          addon.name,
+                          addon.isMinus ?? false,
+                          addon.amountMinor > 0 ? MoneyFormat.editable(addon.amountMinor) : '',
                         ),
-                      SwitchRow(T('紀錄預算'), _inBudget, onChanged: (v) => change(() => _inBudget = v)),
-                      SwitchRow(T('紀錄收支'), _inAnalysis, onChanged: (v) => change(() => _inAnalysis = v)),
+                      ),
+                    ),
+                    itemBuilder: (_) => [
+                      for (final addon in store.addons) PopupMenuItem(value: addon, child: Text(addon.name)),
                     ],
+                    child: IgnorePointer(child: ButtonRow(T('新增附加項目'), onPressed: () {})),
                   ),
-                  WideButton(T('完成'), onPressed: () => Navigator.pop(sheet)),
                 ],
               ),
+            SmbSection(
+              children: [
+                if (_kind == TransactionKind.expense)
+                  SwitchRow(
+                    T('報銷'),
+                    _reimbursable,
+                    onChanged: (on) => change(() {
+                      _reimbursable = on;
+                      final category = store.book.category(_category);
+                      final profile = category == null ? null : CategoryProfile.of(category);
+                      _inBudget = !on && (profile?.defaultInBudget ?? true);
+                      _inAnalysis = !on && (profile?.defaultInAnalysis ?? true);
+                    }),
+                  ),
+                SwitchRow(T('紀錄預算'), _inBudget, onChanged: (v) => change(() => _inBudget = v)),
+                SwitchRow(T('紀錄收支'), _inAnalysis, onChanged: (v) => change(() => _inAnalysis = v)),
+              ],
             ),
-          );
-        },
+          ],
+        );
+      },
+    ),
+    dialog: true,
+  );
+
+  /// A capsule filling its share of a row.
+  Widget _capsule(
+    String text, {
+    required VoidCallback onTap,
+    required double height,
+    required Color fill,
+    required Color color,
+    FontWeight weight = FontWeight.w600,
+    bool? selected,
+  }) => Expanded(
+    child: Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Ink(
+          height: height,
+          decoration: ShapeDecoration(color: fill, shape: const StadiumBorder()),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                text,
+                style: TextStyle(color: color, fontWeight: weight),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _keyButton(String key) {
+    final theme = context.smb;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        label: key == '⌫' ? T('倒退') : null,
+        excludeSemantics: key == '⌫',
+        onTap: key == '⌫' ? () => _press(key) : null,
+        child: InkWell(
+          key: ValueKey('key-$key'),
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _press(key),
+          child: Ink(
+            height: 42,
+            decoration: BoxDecoration(color: theme.button, borderRadius: BorderRadius.circular(12)),
+            child: Center(
+              child: Text(
+                key,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  color: '÷×-+='.contains(key) ? theme.primary : theme.text,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
-
-  Widget _chip(String text, VoidCallback onTap) => FilledButton(
-    onPressed: onTap,
-    style: FilledButton.styleFrom(
-      backgroundColor: context.smb.button,
-      foregroundColor: context.smb.text,
-      minimumSize: const Size(0, 36),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      textStyle: const TextStyle(fontSize: 17),
-    ),
-    child: Text(text),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -388,12 +432,129 @@ class _EntryScreenState extends State<EntryScreen> {
     final locked = tx != null && !isRefund && store.book.isManaged(tx.id);
     final transfer = _kind == TransactionKind.transfer;
     final value = _value;
-    final accounts = accountGroups([
-      ...store.activeAccounts,
-      // An old entry may belong to an archived account.
-      ...store.archivedAccounts.where((a) => a.id == tx?.accountId || a.id == tx?.peerAccountId),
-    ]);
-    final extrasCount = (_note.text.isEmpty ? 0 : 1) + _addons.length + (_reimbursable ? 1 : 0);
+    final accounts = accountGroups(store.activeAccounts);
+    final refundable = tx != null && tx.kind.isFlow && store.book.refundOfEntry(tx.id) == null;
+
+    Widget text(String title, {required VoidCallback onTap, bool destructive = false}) => TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(foregroundColor: destructive ? theme.danger : theme.primary),
+      child: Text(title),
+    );
+
+    final typeButtons = Row(
+      children: [
+        if (tx == null) ...[
+          _capsule(
+            T('AI 記帳'),
+            height: 38,
+            fill: theme.button,
+            color: theme.primary,
+            onTap: () async {
+              // AI bookkeeping finished: close this sheet too and land on the home page.
+              final done = await context.push<bool>(const TextEntryScreen(), dialog: true);
+              if (done == true && context.mounted) Navigator.pop(context);
+            },
+          ),
+          const SizedBox(width: 8),
+        ],
+        for (final (i, (kind, name)) in [
+          (TransactionKind.expense, T('支出')),
+          (TransactionKind.income, T('收入')),
+          (TransactionKind.transfer, T('轉帳')),
+        ].indexed) ...[
+          if (i > 0) const SizedBox(width: 8),
+          _capsule(
+            name,
+            height: 38,
+            fill: _kind == kind ? theme.primary : theme.button,
+            color: _kind == kind ? theme.onPrimary : theme.text,
+            selected: _kind == kind,
+            onTap: () {
+              if (_kind == kind) return;
+              setState(() {
+                _kind = kind;
+                _category = '';
+              });
+            },
+          ),
+        ],
+      ],
+    );
+
+    final amountCard = SmbCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(T('金額（元）'), style: TextStyle(color: theme.muted, fontSize: 12)),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(
+              _expression.isEmpty ? '0' : _expression,
+              key: const ValueKey('amount-display'),
+              style: amountStyle(theme.text, 34, FontWeight.w700),
+            ),
+          ),
+          if (value != null && _expression.contains(RegExp('[÷×+-]'))) ...[
+            const SizedBox(height: 2),
+            Text(
+              '= ${MoneyFormat.text(value.isFinite && value.abs() < 1e15 ? jsRound(value * 100).toInt() : 0)}',
+              textAlign: TextAlign.end,
+              style: TextStyle(color: theme.muted, fontSize: 15),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    final detailsCard = SmbCard(
+      child: Column(
+        children: [
+          Row(
+            children: [
+              // Narrow phones and large text shrink the date instead of overflowing.
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    children: [
+                      DateChip(DateChip.day(context, CivilDate.fromDateTime(_date)), onTap: _pickDate),
+                      const SizedBox(width: 6),
+                      DateChip(DayKeys.time(_date), onTap: _pickTime),
+                    ],
+                  ),
+                ),
+              ),
+              text(T('附加資訊'), onTap: _extras),
+            ],
+          ),
+          const SizedBox(height: 10),
+          PickerRow(
+            transfer ? T('轉出帳戶') : T('帳戶'),
+            _account,
+            accounts,
+            inset: false,
+            onChanged: (v) => setState(() => _account = v),
+          ),
+          const SizedBox(height: 10),
+          if (transfer)
+            PickerRow(T('轉入帳戶'), _peer, accounts, inset: false, onChanged: (v) => setState(() => _peer = v))
+          else
+            PickerRow(
+              T('分類'),
+              _category,
+              categoryGroups(_categories),
+              inset: false,
+              onChanged: (v) => setState(() {
+                _category = v;
+                _applyDefaults();
+              }),
+            ),
+        ],
+      ),
+    );
 
     return Scaffold(
       appBar: SmbNavBar(
@@ -401,219 +562,89 @@ class _EntryScreenState extends State<EntryScreen> {
         leading: Glass(
           child: TextButton(onPressed: () => Navigator.pop(context), child: Text(T('取消'))),
         ),
-        actions: [
-          if (tx != null && !locked && !isRefund && tx.kind.isFlow && store.book.refundOfEntry(tx.id) == null)
-            TextButton(onPressed: () => context.push(RefundScreen(tx), dialog: true), child: Text(T('退款'))),
-          if (tx != null && !locked)
-            IconButton(
-              tooltip: isRefund ? T('刪除退款') : T('刪除'),
-              onPressed: () => _delete(isRefund ? T('刪除退款') : T('刪除這筆交易？')),
-              icon: Fa('fa-trash-can', size: 18, color: theme.danger),
-            ),
-        ],
       ),
       body: SafeArea(
+        top: false,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: contentWidth),
-            child: Column(
-              children: [
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                    children: [
-                      if (locked)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(T('這筆由借貸、請款單或證券管理，請到該功能內修改'), style: TextStyle(color: theme.danger)),
-                        ),
-                      // AI 記帳 sits in the same row as the kinds.
-                      Row(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
                         children: [
-                          if (tx == null) ...[
-                            Expanded(
-                              child: FilledButton(
-                                onPressed: () async {
-                                  final done = await context.push<bool>(const TextEntryScreen(), dialog: true);
-                                  if (done == true && context.mounted) Navigator.pop(context);
-                                },
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: theme.button,
-                                  foregroundColor: theme.primary,
-                                  minimumSize: const Size.fromHeight(40),
-                                  padding: EdgeInsets.zero,
-                                ),
-                                child: FittedBox(child: Text(T('AI 記帳'))),
+                          typeButtons,
+                          const SizedBox(height: 10),
+                          amountCard,
+                          const SizedBox(height: 10),
+                          detailsCard,
+                          if (_error != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: Text(_error!, style: TextStyle(color: theme.danger, fontSize: 13)),
+                            ),
+                          if (isRefund)
+                            text(T('刪除退款'), destructive: true, onTap: _delete)
+                          else if (locked)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: Text(
+                                T('這筆由借貸、請款單或證券管理，請到該功能內修改'),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: theme.muted, fontSize: 13),
                               ),
-                            ),
-                            const SizedBox(width: 8),
+                            )
+                          else if (tx != null) ...[
+                            if (refundable) text(T('退款'), onTap: () => context.push(RefundScreen(tx), dialog: true)),
+                            text(T('刪除'), destructive: true, onTap: _delete),
                           ],
-                          Expanded(
-                            flex: 3,
-                            child: Segments(
-                              pills: true,
-                              [
-                                (TransactionKind.expense, T('支出')),
-                                (TransactionKind.income, T('收入')),
-                                (TransactionKind.transfer, T('轉帳')),
-                              ],
-                              _kind,
-                              onChanged: (v) {
-                                if (locked || v == _kind) return;
-                                setState(() {
-                                  _kind = v;
-                                  _category = '';
-                                });
-                              },
-                            ),
-                          ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      SmbCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(T('金額（元）'), style: TextStyle(color: theme.muted, fontSize: 12.5)),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerRight,
-                              child: Text(
-                                _expression.isEmpty ? '0' : _expression,
-                                style: amountStyle(theme.text, 34, FontWeight.w700),
-                              ),
-                            ),
-                            if (value != null && _expression.contains(RegExp('[÷×+-]')))
-                              Text(
-                                '= ${_plain(value)}',
-                                textAlign: TextAlign.end,
-                                style: TextStyle(color: theme.muted),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      SmbCard(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Column(
-                          children: [
-                            // Date and time as the system's compact picker shows them.
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
-                              child: Row(
-                                children: [
-                                  // Narrow phones and large text shrink the chips instead of overflowing.
-                                  Expanded(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: Row(
-                                        children: [
-                                          _chip('${_date.year}年${_date.month}月${_date.day}日', _pickDate),
-                                          const SizedBox(width: 6),
-                                          _chip(DayKeys.time(_date), _pickTime),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed: _extras,
-                                    child: Text(extrasCount == 0 ? T('附加資訊') : '${T('附加資訊')} $extrasCount'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            PickerRow(
-                              transfer ? T('轉出帳戶') : T('帳戶'),
-                              _account,
-                              accounts,
-                              onChanged: (v) => setState(() => _account = v),
-                            ),
-                            if (transfer)
-                              PickerRow(T('轉入帳戶'), _peer, accounts, onChanged: (v) => setState(() => _peer = v))
-                            else
-                              PickerRow(
-                                T('分類'),
-                                _category,
-                                categoryGroups(_categories),
-                                onChanged: (v) {
-                                  setState(() {
-                                    _category = v;
-                                    _applyDefaults();
-                                  });
-                                },
-                              ),
-                          ],
-                        ),
+                    ),
+                  ),
+                  if (!locked) ...[
+                    const SizedBox(height: 10),
+                    for (final (i, row) in [
+                      ..._keys,
+                      const ['⌫', '='],
+                    ].indexed) ...[
+                      if (i > 0) const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          for (final (i, key) in row.indexed) ...[if (i > 0) const SizedBox(width: 6), _keyButton(key)],
+                        ],
                       ),
                     ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: Column(
-                    children: [
-                      if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Text(
-                            _error!,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: theme.danger),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        if (tx == null) ...[
+                          _capsule(
+                            T('再記'),
+                            height: 46,
+                            weight: FontWeight.w700,
+                            fill: theme.button,
+                            color: theme.text,
+                            onTap: () => _save(close: false),
                           ),
-                        ),
-                      if (!locked) ...[
-                        for (final row in [
-                          ..._keys,
-                          const ['⌫', '='],
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: Row(
-                              children: [
-                                for (var i = 0; i < row.length; i++) ...[
-                                  if (i > 0) const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Semantics(
-                                      label: row[i] == '⌫' ? T('倒退') : null,
-                                      child: FilledButton(
-                                        key: ValueKey('key-${row[i]}'),
-                                        onPressed: () => _press(row[i]),
-                                        style: FilledButton.styleFrom(
-                                          minimumSize: const Size.fromHeight(44),
-                                          padding: EdgeInsets.zero,
-                                          backgroundColor: theme.button,
-                                          foregroundColor: '÷×-+='.contains(row[i]) ? theme.primary : theme.text,
-                                          textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                        ),
-                                        child: Text(row[i]),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        Row(
-                          children: [
-                            if (tx == null) ...[
-                              Expanded(
-                                child: WideButton(T('再記'), secondary: true, onPressed: () => _save(close: false)),
-                              ),
-                              const SizedBox(width: 8),
-                            ],
-                            Expanded(
-                              flex: 2,
-                              child: WideButton(tx == null ? T('建立交易') : T('儲存'), onPressed: () => _save(close: true)),
-                            ),
-                          ],
+                          const SizedBox(width: 8),
+                        ],
+                        _capsule(
+                          tx == null ? T('建立交易') : T('儲存'),
+                          height: 46,
+                          weight: FontWeight.w700,
+                          fill: theme.primary,
+                          color: theme.onPrimary,
+                          onTap: () => _save(close: true),
                         ),
                       ],
-                    ],
-                  ),
-                ),
-              ],
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -664,17 +695,13 @@ class _RefundScreenState extends State<RefundScreen> {
       },
       builder: (context) => [
         Field(T('退款金額（空白＝{0}）', [MoneyFormat.text(full)]), _amount, number: true),
-        SmbSection(
-          children: [
-            PickerRow(
-              T('退款帳戶'),
-              _account,
-              accountGroups(store.activeAccounts),
-              onChanged: (v) => setState(() => _account = v),
-            ),
-            DayRow(T('日期'), day, onChanged: (v) => setState(() => _day = v)),
-          ],
+        PickerRow(
+          T('退款帳戶'),
+          _account,
+          accountGroups(store.activeAccounts),
+          onChanged: (v) => setState(() => _account = v),
         ),
+        DayRow(T('日期'), day, onChanged: (v) => setState(() => _day = v)),
       ],
     );
   }

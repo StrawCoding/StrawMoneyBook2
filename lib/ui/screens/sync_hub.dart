@@ -41,60 +41,52 @@ class _SyncHubScreenState extends State<SyncHubScreen> {
   @override
   Widget build(BuildContext context) {
     final sync = context.services.sync;
-    Widget row(String title, Widget page, {String detail = '', VoidCallback? onLongPress}) =>
-        EntryRow(title: title, detail: detail, chevron: true, onTap: () => _open(page), onLongPress: onLongPress);
+    Widget row(String title, String icon, Widget page, {String? value}) =>
+        LinkRow(value: value, onTap: () => _open(page), child: FaLabel(title, icon));
     return ListenableBuilder(
       listenable: sync.pending,
-      builder: (context, _) {
-        final banks = sync.state.customBanks;
-        return SmbPage(
-          title: T('同步與匯入'),
-          children: [
-            SmbSection(
-              children: [
-                EntryRow(
-                  title: T('待匯入清單'),
-                  amount: '${sync.pending.items.count}',
-                  chevron: true,
-                  onTap: () => _open(const PendingScreen()),
+      builder: (context, _) => SmbPage(
+        title: T('同步與匯入'),
+        children: [
+          SmbSection(
+            children: [
+              row(T('待匯入清單'), 'fa-receipt', const PendingScreen(), value: '${sync.pending.items.count}'),
+              row(T('匯入紀錄'), 'fa-clock-rotate-left', const ImportLogScreen()),
+            ],
+          ),
+          SmbSection(
+            title: T('銀行'),
+            children: [
+              row(T('華南銀行'), 'fa-building-columns', const BankScreen()),
+              for (final bank in sync.state.customBanks)
+                SwipeActions(
+                  key: ValueKey(bank.id),
+                  actions: [(T('刪除'), () => _removeBank(bank), destructive: true)],
+                  child: row(bank.name, 'fa-building-columns', CustomBankScreen(bank)),
                 ),
-                row(T('匯入紀錄'), const ImportLogScreen()),
-              ],
-            ),
-            SmbSection(
-              title: T('銀行'),
-              children: [
-                row(T('華南銀行'), const BankScreen()),
-                for (final bank in banks)
-                  row(
-                    bank.name,
-                    CustomBankScreen(bank),
-                    detail: T('長按可刪除'),
-                    onLongPress: () async {
-                      if (!await confirm(context, T('刪除「{0}」？', [bank.name]), action: T('刪除'), destructive: true))
-                        return;
-                      await sync.vault.delete('bank-${bank.id}');
-                      sync.state.customBanks = [
-                        for (final b in sync.state.customBanks)
-                          if (b.id != bank.id) b,
-                      ];
-                      sync.state.set('bank.custom.${bank.id}', null);
-                      if (mounted) setState(() {});
-                    },
-                  ),
-                EntryRow(title: T('新增銀行'), onTap: _addBank),
-              ],
-            ),
-            SmbSection(title: T('發票'), children: [row(T('電子發票'), const InvoiceScreen())]),
-            SmbSection(
-              title: T('電子票證'),
-              children: [for (final card in TransitCard.values) row(card.title, TransitScreen(card))],
-            ),
-            SmbSection(children: [row(T('自動登入與同步設定'), const AutomationScreen())]),
-          ],
-        );
-      },
+              ButtonRow(T('新增銀行'), onPressed: _addBank),
+            ],
+          ),
+          SmbSection(title: T('發票'), children: [row(T('電子發票'), 'fa-receipt', const InvoiceScreen())]),
+          SmbSection(
+            title: T('電子票證'),
+            children: [for (final card in TransitCard.values) row(card.title, 'fa-credit-card', TransitScreen(card))],
+          ),
+          SmbSection(children: [row(T('自動登入與同步設定'), 'fa-gear', const AutomationScreen())]),
+        ],
+      ),
     );
+  }
+
+  Future<void> _removeBank(CustomBank bank) async {
+    final sync = context.services.sync;
+    await sync.vault.delete('bank-${bank.id}');
+    sync.state.customBanks = [
+      for (final b in sync.state.customBanks)
+        if (b.id != bank.id) b,
+    ];
+    sync.state.set('bank.custom.${bank.id}', null);
+    if (mounted) setState(() {});
   }
 }
 
@@ -129,7 +121,7 @@ class _AddBankFormState extends State<AddBankForm> {
     builder: (context) => [
       Field(T('銀行名稱'), _name),
       Field(T('網路銀行登入網址'), _url, url: true),
-      Text(T('請確認是銀行的官方網址。帳密只會填入這個網域的頁面。'), style: TextStyle(color: context.smb.muted, fontSize: 12.5)),
+      Text(T('請確認是銀行的官方網址。帳密只會填入這個網域的頁面。'), style: TextStyle(color: context.smb.muted, fontSize: 13)),
     ],
   );
 }
@@ -138,7 +130,9 @@ class _AddBankFormState extends State<AddBankForm> {
 class SyncGate extends StatefulWidget {
   const SyncGate({super.key, required this.title, required this.locked, required this.builder});
   final String title, locked;
-  final WidgetBuilder builder;
+
+  /// Is given what to call when the agreement has been taken back.
+  final Widget Function(BuildContext context, VoidCallback revoked) builder;
 
   @override
   State<SyncGate> createState() => _SyncGateState();
@@ -152,21 +146,29 @@ class _SyncGateState extends State<SyncGate> {
       listenable: services.membership,
       builder: (context, _) {
         if (!services.membership.isMember) {
-          return SmbPage(
-            title: widget.title,
-            children: [
-              EmptyState(widget.locked),
-              WideButton(T('會員權益'), onPressed: () => context.push(const MembershipScreen())),
-            ],
+          return Scaffold(
+            appBar: SmbNavBar(title: widget.title),
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 12,
+                children: [
+                  Text(widget.locked),
+                  TextLink(T('會員權益'), onTap: () => context.push(const MembershipScreen())),
+                ],
+              ),
+            ),
           );
         }
         if (!services.sync.consent.signed) {
           return Scaffold(
             appBar: SmbNavBar(title: widget.title),
-            body: SafeArea(child: ConsentView(done: () => setState(() {}))),
+            body: SafeArea(top: false, bottom: false, child: ConsentView(done: () => setState(() {}))),
           );
         }
-        return widget.builder(context);
+        return widget.builder(context, () {
+          if (mounted) setState(() {});
+        });
       },
     );
   }
@@ -180,6 +182,9 @@ mixin PortalHost<W extends StatefulWidget> on State<W> {
   late final void Function() _release;
 
   String get holdName;
+
+  /// Whether this source guesses categories, and so asks about it once.
+  bool get asksLearning => false;
   Future<void> tick();
 
   @override
@@ -195,15 +200,16 @@ mixin PortalHost<W extends StatefulWidget> on State<W> {
   }
 
   Future<void> _askLearning() async {
-    if (!mounted) return;
+    if (!mounted || !asksLearning) return;
     final settings = context.services.settings;
     if (settings.flag('auto.learn.asked', false)) return;
     settings.set('auto.learn.asked', true);
-    final on = await confirm(
+    final on = await ask(
       context,
       T('自動判斷分類'),
       message: T('先用內建的預訓練模型猜分類，之後依您自己的記帳習慣訓練。只在本機運算，資料不上傳。可隨時在「自動登入與同步設定」更改。'),
       action: T('開啟'),
+      cancel: T('不使用'),
     );
     settings.set('auto.learn', on);
   }
@@ -263,11 +269,77 @@ class PortalCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final waiting = context.services.sync.pending.items.count;
-    Widget startRow() => SmbSection(
+    final theme = context.smb;
+    final small = TextStyle(color: theme.muted, fontSize: 13);
+    final startRow = StartDateRow(start: start, earliest: earliest, onChanged: setStart);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          spacing: 16,
+          children: [
+            if (!hasLogin && !needsStart) ...[
+              Text(T('先儲存帳密，之後只需要輸入驗證碼。'), textAlign: TextAlign.center),
+              PrimaryButton(T('自動登入設定'), onPressed: setUpLogin),
+            ] else if (needsStart) ...[
+              Text(T('從哪一天開始查詢？'), style: const TextStyle(fontWeight: FontWeight.w600)),
+              startRow,
+              PrimaryButton(T('開始同步'), onPressed: confirmStart),
+              Text(T('之後預設從上次同步的時間接著查，也可以再改。'), textAlign: TextAlign.center, style: small),
+            ] else if (captcha != null) ...[
+              startRow,
+              CodeEntry(picture: captcha!, submit: submit ?? (_) {}, label: T('登入並同步')),
+              Text(T('登入失敗時會換一張驗證碼。'), textAlign: TextAlign.center, style: small),
+            ] else ...[
+              startRow,
+              if (finished) ...[
+                Icon(CupertinoIcons.checkmark_circle_fill, size: 34, color: theme.ok),
+                if (waiting > 0) TextLink(T('確認待匯入（{0}）', [waiting]), onTap: () => context.push(const PendingScreen())),
+                TextLink(T('匯入紀錄'), onTap: () => context.push(const ImportLogScreen())),
+              ] else
+                const CircularProgressIndicator(),
+              Text(
+                status,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: theme.muted),
+              ),
+            ],
+            if (hasLogin) TextLink(T('重新連線'), size: 13, onTap: reload),
+            const Divider(),
+            const _SettingsLink(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsLink extends StatelessWidget {
+  const _SettingsLink();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: InkWell(
+      onTap: () => context.push(const AutomationScreen()),
+      child: FaLabel(T('自動登入與同步設定'), 'fa-gear', color: context.smb.primary),
+    ),
+  );
+}
+
+class StartDateRow extends StatelessWidget {
+  const StartDateRow({super.key, required this.start, required this.earliest, required this.onChanged});
+  final DateTime start, earliest;
+  final ValueChanged<DateTime> onChanged;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 280),
+    child: Row(
       children: [
-        ValueRow(
-          T('起始日期'),
-          '${CivilDate.fromDateTime(start)}',
+        Expanded(child: Text(T('起始日期'))),
+        DateChip(
+          DateChip.day(context, CivilDate.fromDateTime(start)),
           onTap: () async {
             final day = await showDatePicker(
               context: context,
@@ -275,73 +347,20 @@ class PortalCover extends StatelessWidget {
               firstDate: earliest,
               lastDate: DateTime.now(),
             );
-            if (day != null) setStart(day);
+            if (day != null) onChanged(day);
           },
         ),
       ],
-    );
-    return SmbList(
-      children: [
-        if (!hasLogin && !needsStart) ...[
-          Text(T('先儲存帳密，之後只需要輸入驗證碼。'), textAlign: TextAlign.center),
-          WideButton(T('自動登入設定'), onPressed: setUpLogin),
-        ] else if (needsStart) ...[
-          Text(
-            T('從哪一天開始查詢？'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          startRow(),
-          WideButton(T('開始同步'), onPressed: confirmStart),
-          Text(T('之後預設從上次同步的時間接著查，也可以再改。'), style: TextStyle(color: context.smb.muted, fontSize: 12.5)),
-        ] else if (captcha != null) ...[
-          startRow(),
-          CodeEntry(picture: captcha!, submit: submit ?? (_) {}, label: T('登入並同步')),
-          Text(
-            T('登入失敗時會換一張驗證碼。'),
-            textAlign: TextAlign.center,
-            style: TextStyle(color: context.smb.muted, fontSize: 12.5),
-          ),
-        ] else ...[
-          startRow(),
-          if (finished) ...[
-            Icon(Icons.check_circle, size: 40, color: context.smb.ok),
-            if (waiting > 0)
-              WideButton(T('確認待匯入（{0}）', [waiting]), onPressed: () => context.push(const PendingScreen())),
-            WideButton(T('匯入紀錄'), onPressed: () => context.push(const ImportLogScreen())),
-          ] else
-            const Center(child: CircularProgressIndicator()),
-          Text(
-            status,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: context.smb.muted),
-          ),
-        ],
-        if (hasLogin) TextButton(onPressed: reload, child: Text(T('重新連線'))),
-        WideButton(T('自動登入與同步設定'), onPressed: () => context.push(const AutomationScreen())),
-      ],
-    );
-  }
-}
-
-class _Menu extends StatelessWidget {
-  const _Menu(this.items);
-  final List<(String, VoidCallback)> items;
-
-  @override
-  Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
-    tooltip: T('更多'),
-    onSelected: (run) => run(),
-    itemBuilder: (_) => [for (final (label, run) in items) PopupMenuItem(value: run, child: Text(label))],
+    ),
   );
 }
 
-Widget _status(BuildContext context, String text) => Padding(
+Widget _status(BuildContext context, String text, {Color? color}) => Padding(
   padding: const EdgeInsets.all(8),
   child: Text(
     text,
     textAlign: TextAlign.center,
-    style: TextStyle(color: context.smb.muted, fontSize: 13),
+    style: TextStyle(color: color ?? context.smb.muted, fontSize: 13),
   ),
 );
 
@@ -351,11 +370,12 @@ class BankScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      SyncGate(title: T('華南銀行'), locked: T('銀行明細僅限會員使用'), builder: (_) => const _BankPortalView());
+      SyncGate(title: T('華南銀行'), locked: T('銀行明細僅限會員使用'), builder: (_, revoked) => _BankPortalView(revoked));
 }
 
 class _BankPortalView extends StatefulWidget {
-  const _BankPortalView();
+  const _BankPortalView(this.revoked);
+  final VoidCallback revoked;
 
   @override
   State<_BankPortalView> createState() => _BankPortalViewState();
@@ -363,10 +383,14 @@ class _BankPortalView extends StatefulWidget {
 
 class _BankPortalViewState extends State<_BankPortalView> with PortalHost {
   BankPortal? _portal;
+  final _web = GlobalKey();
   var _showPage = false, _asking = false;
 
   @override
   String get holdName => 'bank';
+
+  @override
+  bool get asksLearning => true;
 
   @override
   Future<void> tick() async {
@@ -423,19 +447,37 @@ class _BankPortalViewState extends State<_BankPortalView> with PortalHost {
     return ListenableBuilder(
       listenable: portal,
       builder: (context, _) {
-        // The website is shown only for the human check, or when asked for.
-        final checking = portal.verifying && !portal.needsStart;
-        // With automatic sync off the user works on the website, so it is not covered.
-        final hidden = sync.automation.sync && !_showPage && !checking;
+        // The website shows only when asked for, or when automatic sync is off and it must be used by hand.
+        final hidden = sync.automation.sync && !_showPage;
+        final checking = hidden && portal.verifying && !portal.needsStart;
+        // Kept on screen underneath so that its scripts keep running; the same one in both places.
+        final page = PortalStack(
+          key: _web,
+          portal.web,
+          cover: !hidden || checking
+              ? null
+              : PortalCover(
+                  status: portal.status,
+                  finished: portal.finished,
+                  hasLogin: sync.automation.login && sync.vault.has('hncb'),
+                  setUpLogin: () => _open(LoginForm(site: 'hncb', fields: huaNanFields)),
+                  reload: portal.reload,
+                  start: portal.start,
+                  earliest: BankPortal.earliest,
+                  setStart: (day) => portal.start = day,
+                  needsStart: portal.needsStart,
+                  confirmStart: portal.confirmStart,
+                ),
+        );
         return Scaffold(
           appBar: SmbNavBar(
             title: T('華南銀行'),
             actions: [
-              _Menu([
+              MoreMenu([
                 (T('自動登入設定'), () => _open(LoginForm(site: 'hncb', fields: huaNanFields))),
                 (_showPage ? T('隱藏網頁') : T('顯示網頁（疑難排解）'), () => setState(() => _showPage = !_showPage)),
-                (T('刷卡查詢期別'), () => _open(const CardRangeScreen())),
                 (T('重設帳戶對應'), portal.resetMapping),
+                (T('刷卡查詢期別'), () => _open(const CardRangeScreen(sheet: true))),
                 (
                   T('匯出簽署紀錄'),
                   () {
@@ -446,11 +488,10 @@ class _BankPortalViewState extends State<_BankPortalView> with PortalHost {
                 (
                   T('撤回同意'),
                   () async {
-                    if (!await confirm(context, T('撤回並刪除已存帳密'), action: T('撤回同意'), destructive: true)) return;
-                    final navigator = Navigator.of(context);
+                    if (!await confirm(context, T('撤回同意'), action: T('撤回並刪除已存帳密'))) return;
                     await sync.vault.deleteAll();
                     await sync.consent.revoke();
-                    navigator.pop();
+                    widget.revoked();
                   },
                 ),
               ]),
@@ -459,38 +500,42 @@ class _BankPortalViewState extends State<_BankPortalView> with PortalHost {
           body: SafeArea(
             child: Column(
               children: [
-                if (portal.needsConfirm) ...[
-                  _status(context, T('上次登入沒有成功。請確認帳密後再送出。')),
-                  TextButton(onPressed: portal.confirmLogin, child: Text(T('用已儲存的帳密登入'))),
-                ],
-                if (checking) Padding(padding: const EdgeInsets.all(8), child: Text(T('請勾選下方的驗證'))),
                 if (!hidden) _status(context, portal.status),
-                Expanded(
-                  child: PortalStack(
-                    portal.web,
-                    cover: !hidden
-                        ? null
-                        : PortalCover(
-                            status: portal.status,
-                            finished: portal.finished,
-                            hasLogin: sync.automation.login && sync.vault.has('hncb'),
-                            setUpLogin: () => _open(LoginForm(site: 'hncb', fields: huaNanFields)),
-                            reload: portal.reload,
-                            start: portal.start,
-                            earliest: BankPortal.earliest,
-                            setStart: (day) => portal.start = day,
-                            needsStart: portal.needsStart,
-                            confirmStart: portal.confirmStart,
-                          ),
-                  ),
-                ),
-                if (checking)
+                if (portal.needsConfirm) ...[
+                  _status(context, T('上次登入沒有成功。請確認帳密後再送出。'), color: context.smb.danger),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    child: WideButton(T('登入並同步'), onPressed: portal.verified ? portal.submit : null),
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: TextLink(T('用已儲存的帳密登入'), onTap: portal.confirmLogin),
                   ),
-                if (checking) TextButton(onPressed: portal.reload, child: Text(T('重新連線'))),
-                if (!hidden) TextButton(onPressed: portal.scrapeByHand, child: Text(T('擷取本頁明細'))),
+                ],
+                if (checking) ...[
+                  const Spacer(),
+                  StartDateRow(
+                    start: portal.start,
+                    earliest: BankPortal.earliest,
+                    onChanged: (day) => setState(() => portal.start = day),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(T('請勾選下方的驗證'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 8),
+                  SizedBox(height: 90, child: page),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: PrimaryButton(T('登入並同步'), onPressed: portal.verified ? portal.submit : null),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: TextLink(T('重新連線'), size: 13, onTap: portal.reload),
+                  ),
+                  const Spacer(),
+                  const Padding(padding: EdgeInsets.all(16), child: _SettingsLink()),
+                ] else
+                  Expanded(child: page),
+                if (!hidden)
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: TextLink(T('擷取本頁明細'), onTap: portal.scrapeByHand),
+                  ),
               ],
             ),
           ),
@@ -506,7 +551,7 @@ class InvoiceScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      SyncGate(title: T('電子發票'), locked: T('載具同步僅限會員使用'), builder: (_) => const _InvoiceView());
+      SyncGate(title: T('電子發票'), locked: T('載具同步僅限會員使用'), builder: (_, _) => const _InvoiceView());
 }
 
 class _InvoiceView extends StatefulWidget {
@@ -522,6 +567,9 @@ class _InvoiceViewState extends State<_InvoiceView> with PortalHost {
 
   @override
   String get holdName => 'invoice';
+
+  @override
+  bool get asksLearning => true;
 
   @override
   Future<void> tick() async {
@@ -548,7 +596,11 @@ class _InvoiceViewState extends State<_InvoiceView> with PortalHost {
     final store = context.store;
     portal.autoImport(store);
     context.services.sync.pending.change((d) => d.addInvoices(portal.invoices, store.book));
-    if (!portal.incomplete) portal.markSynced();
+    if (portal.incomplete) {
+      portal.status = T('部分月份沒有查到回應，下次會再查');
+    } else {
+      portal.markSynced();
+    }
   }
 
   @override
@@ -575,7 +627,7 @@ class _InvoiceViewState extends State<_InvoiceView> with PortalHost {
           appBar: SmbNavBar(
             title: T('電子發票'),
             actions: [
-              _Menu([
+              MoreMenu([
                 (T('自動登入設定'), () => _open(login)),
                 (_showPage ? T('隱藏網頁') : T('顯示網頁（疑難排解）'), () => setState(() => _showPage = !_showPage)),
                 (T('自動登入與同步設定'), () => _open(const AutomationScreen())),
@@ -585,7 +637,11 @@ class _InvoiceViewState extends State<_InvoiceView> with PortalHost {
           body: SafeArea(
             child: Column(
               children: [
-                if (portal.needsConfirm) TextButton(onPressed: portal.confirmLogin, child: Text(T('用已儲存的帳密登入'))),
+                if (portal.needsConfirm)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: TextLink(T('用已儲存的帳密登入'), onTap: portal.confirmLogin),
+                  ),
                 if (!hidden) _status(context, portal.status),
                 Expanded(
                   child: PortalStack(
@@ -610,9 +666,9 @@ class _InvoiceViewState extends State<_InvoiceView> with PortalHost {
                 ),
                 Padding(
                   padding: const EdgeInsets.all(12),
-                  child: WideButton(
+                  child: TextLink(
                     T('匯入查到的發票（{0}）', [portal.invoices.length]),
-                    onPressed: portal.invoices.isEmpty
+                    onTap: portal.invoices.isEmpty
                         ? null
                         : () => context.push(InvoiceImportForm(portal.invoices), dialog: true),
                   ),
@@ -633,7 +689,7 @@ class TransitScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      SyncGate(title: card.title, locked: T('電子票證同步僅限會員使用'), builder: (_) => _TransitView(card));
+      SyncGate(title: card.title, locked: T('電子票證同步僅限會員使用'), builder: (_, _) => _TransitView(card));
 }
 
 class _TransitView extends StatefulWidget {
@@ -680,43 +736,55 @@ class _TransitViewState extends State<_TransitView> with PortalHost {
     final sync = context.services.sync;
     final card = widget.card;
     if (!sync.vault.has(card.name)) {
-      return SmbList(
-        children: [
-          Text(T('先儲存卡片資料，之後自動查詢。'), textAlign: TextAlign.center),
-          WideButton(T('卡片資料設定'), onPressed: _settings),
-        ],
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 16,
+            children: [
+              Text(T('先儲存卡片資料，之後自動查詢。'), textAlign: TextAlign.center),
+              PrimaryButton(T('卡片資料設定'), onPressed: _settings),
+            ],
+          ),
+        ),
       );
     }
     return SmbList(
+      form: true,
       children: [
-        if (portal.picture case final picture?) CodeEntry(picture: picture, submit: portal.submit, label: T('查詢')),
+        if (portal.picture case final picture?)
+          CodeEntry(picture: picture, submit: portal.submit, label: T('查詢'), form: true),
         if (portal.note case final note?) Text(note, style: TextStyle(color: context.smb.muted)),
         if (portal.rows.isEmpty) ...[
-          if (portal.answered)
-            EmptyState(T('沒有查到可匯入的紀錄'))
-          else if (portal.picture == null) ...[
-            const Center(child: CircularProgressIndicator()),
-            Text(T('查詢中…'), textAlign: TextAlign.center),
-          ],
+          if (portal.answered) Text(T('沒有查到可匯入的紀錄')) else if (portal.picture == null) ProgressRow(text: T('查詢中…')),
         ] else ...[
-          WideButton(
-            T('匯入查到的紀錄（{0}）', [portal.rows.length]),
-            onPressed: () => context.push(
-              BankImportForm(
-                ImportPreview(portal.rows, accountId: sync.state.string(card.accountKey) ?? '', card: card),
+          SmbSection(
+            children: [
+              ButtonRow(
+                T('匯入查到的紀錄（{0}）', [portal.rows.length]),
+                onPressed: () => context.push(
+                  BankImportForm(
+                    ImportPreview(portal.rows, accountId: sync.state.string(card.accountKey) ?? '', card: card),
+                  ),
+                  dialog: true,
+                ),
               ),
-              dialog: true,
-            ),
+            ],
           ),
-          for (final row in portal.rows)
-            EntryRow(
-              title: row.summary,
-              detail: row.dayKey,
-              amount: MoneyFormat.text(row.amountMinor, signed: true),
-              amountColor: row.amountMinor < 0 ? context.smb.danger : context.smb.ok,
-            ),
+          SmbSection(
+            children: [
+              for (final row in portal.rows)
+                EntryRow(
+                  title: row.summary,
+                  detail: row.dayKey,
+                  amount: MoneyFormat.text(row.amountMinor, signed: true),
+                  amountColor: row.amountMinor < 0 ? context.smb.danger : context.smb.ok,
+                ),
+            ],
+          ),
         ],
-        Text(T('官網約三天前的交易才查得到。'), style: TextStyle(color: context.smb.muted, fontSize: 12.5)),
+        Text(T('官網約三天前的交易才查得到。'), style: TextStyle(color: context.smb.muted, fontSize: 13)),
       ],
     );
   }
@@ -732,7 +800,7 @@ class _TransitViewState extends State<_TransitView> with PortalHost {
           appBar: SmbNavBar(
             title: widget.card.title,
             actions: [
-              _Menu([
+              MoreMenu([
                 (T('卡片資料設定'), _settings),
                 (T('重新查詢'), portal.reload),
                 (_showPage ? T('隱藏網頁') : T('顯示網頁（疑難排解）'), () => setState(() => _showPage = !_showPage)),
@@ -743,9 +811,16 @@ class _TransitViewState extends State<_TransitView> with PortalHost {
             child: Column(
               children: [
                 if (portal.waitingTap && !_showPage)
-                  Padding(padding: const EdgeInsets.all(12), child: Text(T('請按下方的查詢'))),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(T('請按下方的查詢'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  ),
                 Expanded(child: PortalStack(portal.web, cover: covered ? _cover(context, portal) : null)),
-                if (_showPage) TextButton(onPressed: portal.scrapeByHand, child: Text(T('擷取本頁明細'))),
+                if (_showPage)
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: TextLink(T('擷取本頁明細'), onTap: portal.scrapeByHand),
+                  ),
               ],
             ),
           ),
@@ -762,7 +837,7 @@ class CustomBankScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      SyncGate(title: bank.name, locked: T('銀行明細僅限會員使用'), builder: (_) => _CustomBankView(bank));
+      SyncGate(title: bank.name, locked: T('銀行明細僅限會員使用'), builder: (_, _) => _CustomBankView(bank));
 }
 
 class _CustomBankView extends StatefulWidget {
@@ -805,7 +880,7 @@ class _CustomBankViewState extends State<_CustomBankView> with PortalHost {
 
   Future<void> _report() async {
     final text = await _portal!.report();
-    if (mounted) await context.push(ReportTextScreen(text));
+    if (mounted) await context.push(ReportTextScreen(text), dialog: true);
   }
 
   @override
@@ -820,7 +895,7 @@ class _CustomBankViewState extends State<_CustomBankView> with PortalHost {
           appBar: SmbNavBar(
             title: widget.bank.name,
             actions: [
-              _Menu([(T('自動登入設定'), _settings), (T('忘記查詢步驟'), portal.forgetSteps), (T('重新連線'), portal.reload)]),
+              MoreMenu([(T('自動登入設定'), _settings), (T('忘記查詢步驟'), portal.forgetSteps), (T('重新連線'), portal.reload)]),
             ],
           ),
           body: SafeArea(
@@ -830,20 +905,24 @@ class _CustomBankViewState extends State<_CustomBankView> with PortalHost {
                 Expanded(child: PortalStack(portal.web)),
                 Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Column(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    spacing: 12,
                     children: [
-                      WideButton(
-                        T('匯入查到的紀錄（{0}）', [portal.rows.length]),
-                        onPressed: portal.rows.isEmpty
-                            ? null
-                            : () => context.push(
-                                BankImportForm(
-                                  ImportPreview(portal.rows, accountId: state.string(key) ?? '', remember: key),
+                      Flexible(child: TextLink(T('回報給開發者'), onTap: _report)),
+                      Flexible(
+                        child: TextLink(
+                          T('匯入查到的紀錄（{0}）', [portal.rows.length]),
+                          onTap: portal.rows.isEmpty
+                              ? null
+                              : () => context.push(
+                                  BankImportForm(
+                                    ImportPreview(portal.rows, accountId: state.string(key) ?? '', remember: key),
+                                  ),
+                                  dialog: true,
                                 ),
-                                dialog: true,
-                              ),
+                        ),
                       ),
-                      TextButton(onPressed: _report, child: Text(T('回報給開發者'))),
                     ],
                   ),
                 ),
@@ -865,12 +944,15 @@ class ReportTextScreen extends StatelessWidget {
     appBar: SmbNavBar(
       title: T('回報內容'),
       actions: [
-        TextButton(onPressed: () => shareBytes(context, 'StrawMB-report.txt', utf8.encode(text)), child: Text(T('分享'))),
+        TextButton(
+          onPressed: () => shareBytes(context, 'StrawMB-bank-report.txt', utf8.encode(text)),
+          child: Text(T('分享')),
+        ),
       ],
     ),
     body: SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: SelectableText(text, style: const TextStyle(fontSize: 12, fontFamily: 'monospace')),
       ),
     ),

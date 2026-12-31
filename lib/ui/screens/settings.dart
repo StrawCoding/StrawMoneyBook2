@@ -72,54 +72,64 @@ class SettingsScreen extends StatelessWidget {
         SmbSection(
           title: T('介面與安全'),
           children: [
-            PickerRow(T('語言'), settings.language.name, [
-              PickGroup(T('語言'), [for (final l in AppLanguage.values) PickOption(l.name, l.title)]),
-            ], onChanged: (v) => settings.language = AppLanguage.values.byName(v)),
+            MenuPicker(
+              T('語言'),
+              settings.language,
+              [for (final l in AppLanguage.values) (l, l.title)],
+              icon: 'fa-language',
+              onChanged: (v) => settings.language = v,
+            ),
             row(T('主題'), 'fa-palette', ThemeScreen.new),
             SwitchRow(
               T('開啟 App 需驗證'),
               settings.flag('lock.enabled'),
+              icon: 'fa-shield-halved',
               onChanged: (on) => settings.set('lock.enabled', on),
             ),
-            SwitchRow(T('每日記帳提醒'), settings.flag('reminder.daily'), onChanged: (on) => reminder('reminder.daily', on)),
+            SwitchRow(
+              T('每日記帳提醒'),
+              settings.flag('reminder.daily'),
+              icon: 'fa-calendar-days',
+              onChanged: (on) => reminder('reminder.daily', on),
+            ),
             if (settings.flag('reminder.daily'))
-              ValueRow(
-                T('提醒時間'),
-                time.format(context),
-                onTap: () async {
-                  final picked = await showTimePicker(context: context, initialTime: time);
-                  if (picked == null) return;
-                  settings.set('reminder.hour', picked.hour);
-                  settings.set('reminder.minute', picked.minute);
-                  await refreshReminders();
-                },
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(T('提醒時間'))),
+                    DateChip(
+                      time.format(context),
+                      onTap: () async {
+                        final picked = await showTimePicker(context: context, initialTime: time);
+                        if (picked == null) return;
+                        settings.set('reminder.hour', picked.hour);
+                        settings.set('reminder.minute', picked.minute);
+                        await refreshReminders();
+                      },
+                    ),
+                  ],
+                ),
               ),
-            SwitchRow(T('信用卡繳款提醒'), settings.flag('reminder.card'), onChanged: (on) => reminder('reminder.card', on)),
+            SwitchRow(
+              T('信用卡繳款提醒'),
+              settings.flag('reminder.card'),
+              icon: 'fa-credit-card',
+              onChanged: (on) => reminder('reminder.card', on),
+            ),
           ],
         ),
         SmbSection(
           title: T('預算期間'),
           footer: T('關閉時以曆月計算。開啟後，期間從發薪日（含）起算，到下次發薪日前一天為止；29 到 31 日在短月會落在月底。'),
           children: [
-            SwitchRow(T('依發薪日劃分期間'), payDay != null, onChanged: (on) => setPayDay(on ? (payDay ?? 1) : null)),
-            if (payDay != null)
-              Row(
-                children: [
-                  Expanded(
-                    child: Padding(padding: const EdgeInsets.all(14), child: Text(T('發薪日：每月 {0} 日', [payDay]))),
-                  ),
-                  IconButton(
-                    tooltip: T('前一天'),
-                    onPressed: payDay > 1 ? () => setPayDay(payDay - 1) : null,
-                    icon: const Icon(Icons.remove),
-                  ),
-                  IconButton(
-                    tooltip: T('後一天'),
-                    onPressed: payDay < 31 ? () => setPayDay(payDay + 1) : null,
-                    icon: const Icon(Icons.add),
-                  ),
-                ],
-              ),
+            SwitchRow(
+              T('依發薪日劃分期間'),
+              payDay != null,
+              icon: 'fa-sliders',
+              onChanged: (on) => setPayDay(on ? (payDay ?? 1) : null),
+            ),
+            if (payDay != null) StepperRow(T('發薪日：每月 {0} 日', [payDay]), payDay, min: 1, max: 31, onChanged: setPayDay),
           ],
         ),
         SmbSection(
@@ -128,7 +138,18 @@ class SettingsScreen extends StatelessWidget {
           children: [
             row(T('會員權益'), 'fa-money-check-dollar', MembershipScreen.new),
             row(T('執行紀錄'), 'fa-receipt', LogScreen.new),
-            InfoRow(T('版本資訊'), AppIdentity.current.test ? '$appVersion ${T('測試版')}' : appVersion, color: theme.muted),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  Expanded(child: FaLabel(T('版本資訊'), 'fa-circle-info')),
+                  Text(
+                    AppIdentity.current.test ? '$appVersion ${T('測試版')}' : appVersion,
+                    style: TextStyle(color: theme.muted),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ],

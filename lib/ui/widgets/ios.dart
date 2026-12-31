@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
 import 'icons.dart';
+import 'system.dart' show CupertinoIcons;
 
 /// Corner radius of grouped lists and of glass chrome.
 const listRadius = 26.0;
@@ -149,7 +150,7 @@ class SmbNavBar extends StatelessWidget implements PreferredSizeWidget {
               child: IconButton(
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                 onPressed: () => Navigator.maybePop(context),
-                icon: const Icon(Icons.chevron_left, size: 28),
+                icon: const Icon(CupertinoIcons.chevron_left, size: 22),
               ),
             );
     }

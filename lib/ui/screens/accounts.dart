@@ -26,7 +26,6 @@ class AccountsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     final theme = context.smb;
-    final settings = context.services.settings;
     final ledgerId = store.activeLedgerId;
     final summary = store.book.assetSummary(ledgerId);
     final loans = store.book.loanTotals(ledgerId);
@@ -44,22 +43,35 @@ class AccountsScreen extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
-        child: Figure(title, MoneyFormat.text(minor), color: color, size: 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 4,
+          children: [
+            Text(title, style: TextStyle(color: theme.muted, fontSize: 12)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(MoneyFormat.text(minor), style: amountStyle(color, 17)),
+            ),
+          ],
+        ),
       ),
     );
 
-    Widget drill(String title, int minor, Widget page, {Color? color}) => InkWell(
-      onTap: () => context.push(page, dialog: true),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+    Widget summaryRow(String title, int minor, Widget page, {bool debt = false}) => Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => context.push(page, dialog: true),
         child: Row(
           children: [
-            Expanded(
-              child: Text(title, style: TextStyle(color: theme.text, fontSize: 17)),
+            Expanded(child: Text(title)),
+            Text(
+              MoneyFormat.text(minor),
+              style: amountStyle(debt && minor > 0 ? theme.danger : theme.text, 17, FontWeight.w400),
             ),
-            Text(MoneyFormat.text(minor), style: amountStyle(color ?? theme.text, 17, FontWeight.w400)),
-            const SizedBox(width: 4),
-            Icon(Icons.chevron_right, size: 18, color: theme.muted),
+            const SizedBox(width: 8),
+            Icon(CupertinoIcons.chevron_right, size: 12, color: theme.muted),
           ],
         ),
       ),
@@ -68,12 +80,12 @@ class AccountsScreen extends StatelessWidget {
     return Scaffold(
       appBar: SmbNavBar(
         title: T('資產'),
-        leading: const Glass(child: LedgerSwitcher(iconOnly: true)),
+        leading: const Glass(child: LedgerSwitcher(bar: true)),
         actions: [
           IconButton(
             tooltip: T('管理帳戶'),
             onPressed: () => context.push(const AccountManagementScreen(), dialog: true),
-            icon: Fa('fa-gear', size: 20, color: theme.text),
+            icon: const Icon(CupertinoIcons.gear_alt_fill, size: 22),
           ),
         ],
       ),
@@ -83,15 +95,23 @@ class AccountsScreen extends StatelessWidget {
         child: SmbList(
           children: [
             SmbCard(
-              onTap: () => alert(context, T('總資產'), T('總資產 = 可支配 + 借出 - 借入 + 未報銷 + 有價證券市值（計入者）。信用卡等負債另外顯示。')),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 10,
                 children: [
                   Row(
                     children: [
-                      Text(T('總資產'), style: TextStyle(color: theme.muted, fontSize: 12.5)),
-                      const SizedBox(width: 6),
-                      Icon(Icons.info_outline, size: 15, color: theme.muted),
+                      Text(T('總資產'), style: TextStyle(color: theme.muted, fontSize: 12)),
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: T('查看總資產說明'),
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () =>
+                              alert(context, T('總資產'), T('總資產 = 可支配 + 借出 - 借入 + 未報銷 + 有價證券市值（計入者）。信用卡等負債另外顯示。')),
+                          child: Icon(CupertinoIcons.info_circle, size: 14, color: theme.primary),
+                        ),
+                      ),
                     ],
                   ),
                   FittedBox(
@@ -102,11 +122,10 @@ class AccountsScreen extends StatelessWidget {
                       style: amountStyle(theme.text, 30, FontWeight.w700),
                     ),
                   ),
-                  const SizedBox(height: 10),
                   Row(
+                    spacing: 10,
                     children: [
                       split(T('可支配'), summary.disposableMinor, theme.ok),
-                      const SizedBox(width: 10),
                       split(T('負債'), summary.liabilityMinor, theme.danger),
                     ],
                   ),
@@ -114,81 +133,21 @@ class AccountsScreen extends StatelessWidget {
               ),
             ),
             SmbCard(
-              padding: const EdgeInsets.symmetric(vertical: 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 14,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-                    child: Text(
-                      T('資產簡表'),
-                      style: TextStyle(color: theme.text, fontSize: 17, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  drill(T('借出'), loans.receivable, const LoansScreen(lend: true)),
-                  drill(T('借入'), loans.payable, const LoansScreen(lend: false)),
-                  drill(T('有價證券'), store.book.includedSecuritiesMinor(ledgerId), const SecuritiesScreen()),
-                  drill(T('信用卡欠款'), debt, const CardsScreen(), color: debt > 0 ? theme.danger : null),
+                  Text(T('資產簡表'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  summaryRow(T('借出'), loans.receivable, const LoansScreen(lend: true)),
+                  summaryRow(T('借入'), loans.payable, const LoansScreen(lend: false)),
+                  summaryRow(T('有價證券'), store.book.includedSecuritiesMinor(ledgerId), const SecuritiesScreen()),
+                  summaryRow(T('信用卡欠款'), debt, const CardsScreen(), debt: true),
                 ],
               ),
             ),
-            Text(T('資產帳戶'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-            if (groups.isEmpty)
-              EmptyState(
-                T('還沒有帳戶'),
-                icon: 'fa-wallet',
-                action: T('新增帳戶'),
-                onAction: () => context.push(const AccountForm(), dialog: true),
-              ),
+            Text(T('資產帳戶'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
             for (final MapEntry(key: name, value: members) in groups.entries)
-              () {
-                // Collapsed groups as "ledgerId/group", kept between launches.
-                final key = '$ledgerId/$name';
-                final collapsed = settings.string('assets.collapsed').split('\n').toSet();
-                final closed = collapsed.contains(key);
-                final total = members
-                    .where((a) => a.countsInGroup)
-                    .fold<int>(0, (sum, a) => sum + store.baseBalance(a));
-                return ListenableBuilder(
-                  listenable: settings,
-                  builder: (context, _) {
-                    final closed = settings.string('assets.collapsed').split('\n').contains(key);
-                    return SmbCard(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Column(
-                        children: [
-                          InkWell(
-                            onTap: () {
-                              final all = settings.string('assets.collapsed').split('\n').toSet();
-                              all.contains(key) ? all.remove(key) : all.add(key);
-                              settings.set('assets.collapsed', all.where((e) => e.isNotEmpty).join('\n'));
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      name,
-                                      style: TextStyle(color: theme.text, fontSize: 17, fontWeight: FontWeight.w600),
-                                    ),
-                                  ),
-                                  Text(MoneyFormat.text(total), style: amountStyle(theme.muted, 17, FontWeight.w400)),
-                                  const SizedBox(width: 4),
-                                  Icon(closed ? Icons.chevron_right : Icons.expand_more, size: 18, color: theme.muted),
-                                ],
-                              ),
-                            ),
-                          ),
-                          if (!closed)
-                            for (final a in members) AccountRow(a, chevron: false),
-                        ],
-                      ),
-                    );
-                  },
-                  key: ValueKey('$key$closed'),
-                );
-              }(),
+              _GroupCard(name, members, key: ValueKey('$ledgerId/$name')),
           ],
         ),
       ),
@@ -196,11 +155,67 @@ class AccountsScreen extends StatelessWidget {
   }
 }
 
+class _GroupCard extends StatelessWidget {
+  const _GroupCard(this.name, this.members, {super.key});
+  final String name;
+  final List<Account> members;
+
+  /// Collapsed groups as "ledgerId/group", kept between launches.
+  static const _setting = 'assets.collapsed';
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final theme = context.smb;
+    final settings = context.services.settings;
+    final key = '${store.activeLedgerId}/$name';
+    final total = members.where((a) => a.countsInGroup).fold<int>(0, (sum, a) => sum + store.baseBalance(a));
+    return ListenableBuilder(
+      listenable: settings,
+      builder: (context, _) {
+        final all = settings.string(_setting).split('\n').where((e) => e.isNotEmpty).toSet();
+        final closed = all.contains(key);
+        return SmbCard(
+          child: Column(
+            spacing: 12,
+            children: [
+              Semantics(
+                button: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => settings.set(_setting, (closed ? all.difference({key}) : {...all, key}).join('\n')),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                      Text(MoneyFormat.text(total), style: amountStyle(theme.muted, 17, FontWeight.w400)),
+                      const SizedBox(width: 8),
+                      Icon(
+                        closed ? CupertinoIcons.chevron_right : CupertinoIcons.chevron_down,
+                        size: 12,
+                        color: theme.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (!closed)
+                for (final a in members) AccountRow(a, inset: false),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class AccountRow extends StatelessWidget {
-  const AccountRow(this.account, {super.key, this.trailing, this.chevron = true});
-  final bool chevron;
+  const AccountRow(this.account, {super.key, this.inset = true});
   final Account account;
-  final Widget? trailing;
+
+  /// Off inside a card; a row of a list also has the arrow of a link.
+  final bool inset;
 
   @override
   Widget build(BuildContext context) {
@@ -210,170 +225,129 @@ class AccountRow extends StatelessWidget {
       if (account.archived == true) T('已封存'),
     ].join(' · ');
     return Opacity(
-      opacity: account.countsInAssets && account.archived != true ? 1 : 0.6,
+      opacity: account.countsInAssets && account.archived != true ? 1 : 0.55,
       child: EntryRow(
-        icon: accountIcon(account),
+        leading: IconBadge(accountIcon(account), size: 32),
         title: account.name,
         detail: note,
         amount: accountMoney(context, context.store.money(account), account.id),
-        chevron: chevron,
+        chevron: inset,
+        inset: inset,
         onTap: () => context.push(AccountScreen(account.id)),
       ),
     );
   }
 }
 
-/// All accounts, including cards and archived ones, with ordering and group names.
-class AccountManagementScreen extends StatelessWidget {
+/// 帳戶管理: all accounts, including cards and archived ones, with ordering and group names.
+class AccountManagementScreen extends StatefulWidget {
   const AccountManagementScreen({super.key});
+
+  @override
+  State<AccountManagementScreen> createState() => _AccountManagementScreenState();
+}
+
+class _AccountManagementScreenState extends State<AccountManagementScreen> {
+  var _editing = false;
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final accounts = store.activeAccounts;
+    // Groups in the order the screens show them.
     final names = {for (final a in accounts) ?a.group}.toList();
+    Widget link(Account account) => SwipeDelete(
+      key: ValueKey(account.id),
+      onDelete: () => deleteAccount(context, account),
+      child: AccountRow(account),
+    );
     return SmbPage(
       title: T('帳戶管理'),
       actions: [
+        EditButton(_editing, onChanged: (v) => setState(() => _editing = v)),
         IconButton(
           tooltip: T('新增帳戶'),
           onPressed: () => context.push(const AccountForm(), dialog: true),
-          icon: const Icon(Icons.add),
+          icon: const Icon(CupertinoIcons.plus),
         ),
       ],
       children: [
         for (final group in accountGroups(accounts))
-          SmbSection(
+          MovableSection(
             title: group.title,
-            children: [
-              for (final option in group.options)
-                if (store.book.account(option.id) case final account?) AccountRow(account),
-            ],
+            editing: _editing,
+            ids: [for (final o in group.options) o.id],
+            row: (id) => link(store.book.account(id)!),
+            onMoved: (ids) => store.run((b) => b.reorderAccounts(ids)),
           ),
-        SmbSection(
-          children: [
-            EntryRow(
-              title: T('帳戶排序'),
-              chevron: true,
-              onTap: () => context.push(
-                ReorderScreen(
-                  title: T('帳戶排序'),
-                  items: [for (final a in accounts) (a.id, a.name)],
-                  onDone: (ids) => store.run((b) => b.reorderAccounts(ids)),
-                ),
-              ),
-            ),
-            if (names.length > 1)
-              EntryRow(
-                title: T('群組排序'),
-                chevron: true,
-                onTap: () => context.push(
-                  ReorderScreen(
-                    title: T('群組排序'),
-                    items: [for (final n in names) (n, n)],
-                    onDone: (order) => store.run((b) => b.setAccountGroupOrder(store.activeLedgerId, order)),
-                  ),
-                ),
-              ),
-          ],
-        ),
         if (names.isNotEmpty)
-          SmbSection(
-            title: T('群組名稱（點一下改名）'),
-            children: [
-              for (final name in names)
-                EntryRow(
-                  title: name,
-                  chevron: true,
-                  onTap: () async {
-                    final to = await askText(context, T('群組改名'), initial: name);
-                    if (to != null && to != name)
-                      store.run((b) => b.renameAccountGroup(store.activeLedgerId, name, to));
-                  },
-                ),
-            ],
+          MovableSection(
+            title: T('群組順序與名稱（點一下改名，按「編輯」拖曳排序）'),
+            editing: _editing,
+            ids: names,
+            row: (name) => ButtonRow(name, onPressed: () => context.push(GroupRenameForm(name), dialog: true)),
+            onMoved: (order) => store.run((b) => b.setAccountGroupOrder(store.activeLedgerId, order)),
           ),
         if (store.archivedAccounts.isNotEmpty)
-          SmbSection(title: T('已封存'), children: [for (final a in store.archivedAccounts) AccountRow(a)]),
+          SmbSection(title: T('已封存'), children: [for (final a in store.archivedAccounts) link(a)]),
       ],
     );
   }
 }
 
-/// Drag to reorder; saved when leaving with 完成.
-class ReorderScreen extends StatefulWidget {
-  const ReorderScreen({super.key, required this.title, required this.items, required this.onDone});
-  final String title;
-  final List<(String, String)> items;
-  final ValueChanged<List<String>> onDone;
+class GroupRenameForm extends StatefulWidget {
+  const GroupRenameForm(this.old, {super.key});
+  final String old;
 
   @override
-  State<ReorderScreen> createState() => _ReorderScreenState();
+  State<GroupRenameForm> createState() => _GroupRenameFormState();
 }
 
-class _ReorderScreenState extends State<ReorderScreen> {
-  late final _items = [...widget.items];
+class _GroupRenameFormState extends State<GroupRenameForm> {
+  late final _name = TextEditingController(text: widget.old);
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: SmbNavBar(
-      title: widget.title,
-      actions: [
-        TextButton(
-          onPressed: () {
-            widget.onDone([for (final i in _items) i.$1]);
-            Navigator.pop(context);
-          },
-          child: Text(T('完成')),
-        ),
-      ],
-    ),
-    body: SafeArea(
-      child: ReorderableListView(
-        padding: const EdgeInsets.all(12),
-        onReorderItem: (from, to) => setState(() => _items.insert(to, _items.removeAt(from))),
-        children: [for (final (id, name) in _items) ListTile(key: ValueKey(id), title: Text(name))],
-      ),
-    ),
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FormPage(
+    title: T('群組改名'),
+    onSave: () {
+      final store = context.store;
+      final ok = store.run((b) => b.renameAccountGroup(store.activeLedgerId, widget.old, _name.text));
+      return ok ? null : store.takeError();
+    },
+    builder: (_) => [Field(T('群組名稱'), _name)],
   );
 }
 
-/// Asks what to do with an account's records, then deletes it.
+/// Confirms deleting an account and says what happens to its records. True when it is gone.
 Future<bool> deleteAccount(BuildContext context, Account account) async {
   final store = context.store;
   final history = store.book.accountHasHistory(account.id);
   final count = store.book.removableAccountEntries(account.id).length;
-  bool? removing = false;
-  if (!history) {
-    if (!await confirm(context, T('刪除「{0}」？', [account.name]), action: T('刪除帳戶'))) return false;
-  } else {
-    removing = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => SimpleDialog(
-        title: Text(T('刪除「{0}」？', [account.name])),
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-            child: Text(
-              T('目前餘額 {0}。可刪除的紀錄 {1} 筆；和其他帳戶的轉帳會保留。保留的資料之後可在「備份與匯入 → 進階管理」刪除。刪除後無法復原。', [
-                accountMoney(context, store.money(account), account.id),
-                count,
-              ]),
-            ),
-          ),
-          SimpleDialogOption(onPressed: () => Navigator.pop(dialog, false), child: Text(T('刪除帳戶，保留資料'))),
-          if (count > 0)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: Text(T('刪除帳戶和資料'), style: TextStyle(color: context.smb.danger)),
-            ),
-          SimpleDialogOption(onPressed: () => Navigator.pop(dialog), child: Text(T('取消'))),
-        ],
-      ),
-    );
-  }
+  final removing = await actionSheet(
+    context,
+    history
+        ? T('刪除「{0}」？目前餘額 {1}。可刪除的紀錄 {2} 筆；和其他帳戶的轉帳會保留。保留的資料之後可在「資料管理與備份 → 進階管理」刪除。刪除後無法復原。', [
+            account.name,
+            accountMoney(context, store.money(account), account.id),
+            count,
+          ])
+        : T('刪除「{0}」？', [account.name]),
+    [
+      (history ? T('刪除帳戶，保留資料') : T('刪除帳戶'), false, destructive: true),
+      if (history && count > 0) (T('刪除帳戶和資料'), true, destructive: true),
+    ],
+  );
   if (removing == null) return false;
-  return store.run((b) => removing! ? b.deleteAccountWithData(account.id) : b.deleteAccount(account.id));
+  if (store.run((b) => removing ? b.deleteAccountWithData(account.id) : b.deleteAccount(account.id))) return true;
+  final error = store.takeError();
+  if (context.mounted) await alert(context, error);
+  return false;
 }
 
 class AccountScreen extends StatelessWidget {
@@ -395,62 +369,62 @@ class AccountScreen extends StatelessWidget {
     String dayOfMonth(int? day) => day == null ? T('未設定') : T('每月 {0} 日', [day]);
     final archived = account.archived == true;
 
+    Widget line(String title, String value, {Color? color}) => InfoRow(title, value, color: color, size: 15);
+    const title3 = TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
+
     final header = <Widget>[
       SmbCard(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
           children: [
             Row(
               children: [
-                IconBadge(accountIcon(account)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(account.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                ),
-                Text(money(balance), style: amountStyle(theme.text, 18, FontWeight.w700)),
+                Expanded(child: Text(account.name, style: title3)),
+                Text(money(balance), style: amountStyle(theme.text, 20, FontWeight.w700)),
               ],
             ),
-            if (archived) Text(T('此帳戶已封存'), style: TextStyle(color: theme.danger)),
-            const SizedBox(height: 8),
-            InfoRow(T('帳戶類型'), credit ? T('信用帳戶') : T('現金帳戶')),
+            if (archived) Text(T('此帳戶已封存'), style: TextStyle(color: theme.danger, fontSize: 13)),
+            line(T('帳戶類型'), credit ? T('信用帳戶') : T('現金帳戶')),
             if (credit) ...[
-              InfoRow(T('目前欠款'), money(debt), color: debt > 0 ? theme.danger : null),
+              line(T('目前欠款'), money(debt), color: debt > 0 ? theme.danger : null),
               if (limit != null) ...[
-                InfoRow(T('信用額度'), money(limit)),
-                InfoRow(T('可用額度'), money(limit > debt ? limit - debt : 0)),
+                line(T('信用額度'), money(limit)),
+                line(T('可用額度'), money(limit > debt ? limit - debt : 0)),
               ],
-              InfoRow(T('結帳日'), dayOfMonth(account.closeDay)),
-              InfoRow(T('繳款日'), dayOfMonth(account.dueDay)),
+              line(T('結帳日'), dayOfMonth(account.closeDay)),
+              line(T('繳款日'), dayOfMonth(account.dueDay)),
             ] else ...[
-              InfoRow(T('所屬群組'), account.group ?? T('未分組')),
-              InfoRow(T('列入群組統計'), account.countsInGroup ? T('是') : T('否')),
+              line(T('所屬群組'), account.group ?? T('未分組')),
+              line(T('列入群組統計'), account.countsInGroup ? T('是') : T('否')),
             ],
-            InfoRow(T('列入資產'), account.countsInAssets ? T('是') : T('否')),
+            line(T('列入資產'), account.countsInAssets ? T('是') : T('否')),
           ],
         ),
       ),
-      Text(T('交易紀錄（{0} 筆）', [rows.length]), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-      if (rows.isEmpty) EmptyState(T('還沒有交易紀錄'), icon: 'fa-receipt'),
+      Text(T('交易紀錄（{0} 筆）', [rows.length]), style: title3),
     ];
+    final red = TextButton.styleFrom(foregroundColor: theme.danger);
     final footer = <Widget>[
       if (archived)
-        WideButton(T('恢復帳戶'), secondary: true, onPressed: () => store.setArchivedAccount(false, accountId))
+        TextButton(onPressed: () => store.setArchivedAccount(false, accountId), child: Text(T('恢復帳戶')))
       else
-        WideButton(
-          T('封存帳戶'),
-          secondary: true,
+        TextButton(
+          style: red,
           onPressed: () async {
             if (await confirm(context, T('封存這個帳戶？交易紀錄會保留。'), action: T('封存帳戶'))) {
               store.setArchivedAccount(true, accountId);
             }
           },
+          child: Text(T('封存帳戶')),
         ),
-      WideButton(
-        T('刪除帳戶'),
-        destructive: true,
+      TextButton(
+        style: red,
         onPressed: () async {
           final navigator = Navigator.of(context);
           if (await deleteAccount(context, account)) navigator.pop();
         },
+        child: Text(T('刪除帳戶')),
       ),
     ];
 
@@ -469,20 +443,16 @@ class AccountScreen extends StatelessWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: contentWidth),
-            child: ListView.builder(
+            child: ListView.separated(
               padding: const EdgeInsets.all(16),
               itemCount: header.length + rows.length + footer.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
               itemBuilder: (context, i) {
-                if (i < header.length) return Padding(padding: const EdgeInsets.only(bottom: 12), child: header[i]);
+                if (i < header.length) return header[i];
                 final row = i - header.length;
-                if (row < rows.length) {
-                  final item = rows[row];
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: TransactionRow(item.transaction, history: item, historyAccountId: accountId),
-                  );
-                }
-                return Padding(padding: const EdgeInsets.only(top: 8), child: footer[row - rows.length]);
+                if (row >= rows.length) return Center(child: footer[row - rows.length]);
+                final item = rows[row];
+                return TransactionCard(item.transaction, history: item, historyAccountId: accountId);
               },
             ),
           ),
@@ -543,17 +513,10 @@ class _AccountFormState extends State<AccountForm> {
     return ok ? null : store.takeError();
   }
 
-  Widget _dayRow(String title, int? value, ValueChanged<int?> onChanged) => PickerRow(
-    title,
-    value?.toString() ?? '',
-    [
-      PickGroup(title, [
-        for (var d = 1; d <= 31; d++) PickOption('$d', T('{0} 日', [d])),
-      ]),
-    ],
-    emptyLabel: T('未設定'),
-    onChanged: (v) => setState(() => onChanged(int.tryParse(v))),
-  );
+  Widget _dayPicker(String title, int? value, ValueChanged<int?> onChanged) => MenuPicker<int?>(title, value, [
+    (null, T('未設定')),
+    for (var d = 1; d <= 31; d++) (d, T('{0} 日', [d])),
+  ], onChanged: (v) => setState(() => onChanged(v)));
 
   @override
   Widget build(BuildContext context) {
@@ -563,71 +526,67 @@ class _AccountFormState extends State<AccountForm> {
       title: widget.account == null ? T('新增帳戶') : T('編輯帳戶'),
       onSave: _save,
       builder: (context) => [
-        Field(T('帳戶名稱'), _name),
-        Segments(
-          [(AccountKind.cash, T('現金帳戶')), (AccountKind.credit, T('信用帳戶'))],
-          _profile.kind,
-          onChanged: (v) => setState(() => _profile.kind = v),
-        ),
-        if (cash) Field(T('所屬群組（選填）'), _group),
         SmbSection(
           children: [
-            PickerRow(T('幣別'), _profile.currency, [
-              PickGroup(T('幣別'), [for (final c in currencyCodes) PickOption(c, c)]),
+            Field(T('帳戶名稱'), _name),
+            MenuPicker(T('幣別'), _profile.currency, [
+              for (final c in currencyCodes) (c, c),
             ], onChanged: (v) => setState(() => _profile.currency = v)),
+            MenuPicker(T('帳戶類型'), _profile.kind, [
+              (AccountKind.cash, T('現金帳戶')),
+              (AccountKind.credit, T('信用帳戶')),
+            ], onChanged: (v) => setState(() => _profile.kind = v)),
+            if (cash) Field(T('所屬群組（選填）'), _group),
           ],
         ),
-        SmbCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(T('圖示'), style: TextStyle(color: theme.muted, fontSize: 13)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.spaceBetween,
-                children: [
-                  for (final icon in accountIcons)
-                    Semantics(
-                      button: true,
-                      selected: _profile.icon == icon,
-                      label: icon.substring(3),
-                      child: InkResponse(
-                        onTap: () => setState(() => _profile.icon = _profile.icon == icon ? '' : icon),
-                        child: Container(
-                          width: 46,
-                          height: 46,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: _profile.icon == icon ? theme.primary.withValues(alpha: 0.3) : theme.button,
-                          ),
-                          child: Fa(icon, size: 20, color: theme.primary),
+        SmbSection(
+          title: T('圖示'),
+          children: [
+            GridView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 6,
+                mainAxisSpacing: 10,
+                mainAxisExtent: 40,
+              ),
+              children: [
+                for (final icon in accountIcons)
+                  Semantics(
+                    button: true,
+                    selected: _profile.icon == icon,
+                    label: icon.substring(3),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => setState(() => _profile.icon = _profile.icon == icon ? '' : icon),
+                      child: Container(
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _profile.icon == icon ? theme.primary.withValues(alpha: 0.3) : null,
                         ),
+                        child: Fa(icon, color: theme.text),
                       ),
                     ),
-                ],
-              ),
-            ],
-          ),
+                  ),
+              ],
+            ),
+          ],
         ),
-        Field(
-          cash ? T('期初金額') : (widget.account == null ? T('目前欠款') : T('期初欠款（之後的交易另外累加）')),
-          _opening,
-          number: true,
-          signed: true,
-          hint: '0',
+        SmbSection(
+          title: cash ? T('期初金額') : (widget.account == null ? T('目前欠款') : T('期初欠款（之後的交易另外累加）')),
+          children: [Field('0', _opening, number: true, signed: true)],
         ),
-        if (!cash) ...[
-          Field(T('信用額度（選填）'), _limit, number: true),
+        if (!cash)
           SmbSection(
+            title: T('信用卡'),
             children: [
-              _dayRow(T('結帳日'), _profile.closeDay, (v) => _profile.closeDay = v),
-              _dayRow(T('繳款日'), _profile.dueDay, (v) => _profile.dueDay = v),
+              Field(T('信用額度（選填）'), _limit, number: true),
+              _dayPicker(T('結帳日'), _profile.closeDay, (v) => _profile.closeDay = v),
+              _dayPicker(T('繳款日'), _profile.dueDay, (v) => _profile.dueDay = v),
             ],
           ),
-        ],
         SmbSection(
           children: [
             SwitchRow(

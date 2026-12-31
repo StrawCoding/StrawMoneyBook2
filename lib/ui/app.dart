@@ -128,12 +128,13 @@ class _SmbAppState extends State<SmbApp> with WidgetsBindingObserver {
     _pendingLink = null;
     if (uri.host == 'add') {
       navigator.popUntil((r) => r.isFirst);
-      navigator.push(MaterialPageRoute<void>(builder: (_) => const EntryScreen(), fullscreenDialog: true));
+      homeRequests.value++;
+      navigator.push(SheetRoute<void>((_) => const EntryScreen()));
     } else if (uri.host == 'audit') {
       if (navigator.canPop()) {
         store.report(T('請先關閉目前的畫面，再點一次連結，或到「功能 → AI 查帳」貼上。'));
       } else {
-        navigator.push(MaterialPageRoute<void>(builder: (_) => AuditScreen(link: uri), fullscreenDialog: true));
+        navigator.push(SheetRoute<void>((_) => AuditReviewScreen('$uri')));
       }
     }
   }
@@ -250,22 +251,26 @@ class _LoadFailure extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
-      child: SmbList(
-        children: [
-          const SizedBox(height: 60),
-          Icon(Icons.warning_amber_rounded, size: 48, color: context.smb.danger),
-          Text(
-            T('無法開啟帳本'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            spacing: 12,
+            children: [
+              Text(
+                T('無法開啟帳本'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+              ),
+              Text(message, textAlign: TextAlign.center),
+              Text(
+                T('原始帳本檔沒有被修改。請先不要刪除 App，更新版本後再試一次。'),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: context.smb.muted),
+              ),
+            ],
           ),
-          Text(message, textAlign: TextAlign.center),
-          Text(
-            T('原始帳本檔沒有被修改。請先不要刪除 App，更新版本後再試一次。'),
-            textAlign: TextAlign.center,
-            style: TextStyle(color: context.smb.muted),
-          ),
-        ],
+        ),
       ),
     ),
   );
@@ -282,12 +287,10 @@ class _LockScreen extends StatelessWidget {
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          spacing: 16,
           children: [
-            Fa('fa-shield-halved', size: 56, color: context.smb.primary),
-            const SizedBox(height: 16),
-            const Text('StrawMB', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 20),
-            FilledButton(onPressed: context.services.lock.unlock, child: Text(T('解鎖'))),
+            Icon(CupertinoIcons.lock_fill, size: 34, color: context.smb.text),
+            TextLink(T('解鎖'), onTap: context.services.lock.unlock),
           ],
         ),
       ),

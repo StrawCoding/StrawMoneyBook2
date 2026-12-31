@@ -49,51 +49,28 @@ class ScheduleSection extends StatelessWidget {
       onChanged();
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SmbSection(
+      title: T('週期'),
       children: [
-        SmbCard(
-          child: Row(
-            children: [
-              Expanded(child: Text(T('每 {0} {1}', [draft.interval, unit]))),
-              IconButton(
-                tooltip: T('減'),
-                onPressed: draft.interval > 1 ? () => set(() => draft.interval--) : null,
-                icon: const Icon(Icons.remove),
-              ),
-              IconButton(
-                tooltip: T('加'),
-                onPressed: draft.interval < 365 ? () => set(() => draft.interval++) : null,
-                icon: const Icon(Icons.add),
-              ),
-            ],
-          ),
+        StepperRow(
+          T('每 {0} {1}', [draft.interval, unit]),
+          draft.interval,
+          min: 1,
+          max: 365,
+          onChanged: (v) => set(() => draft.interval = v),
         ),
-        const SizedBox(height: 10),
-        Segments(
+        SegmentRow(
           [('day', T('天')), ('month', T('月')), ('year', T('年'))],
           draft.unit,
           onChanged: (v) => set(() => draft.unit = v),
         ),
-        const SizedBox(height: 10),
-        SmbSection(
-          children: [
-            DayRow(T('開始日期'), draft.start, onChanged: (v) => set(() => draft.start = v)),
-            if (draft.unit == 'month')
-              PickerRow(
-                T('扣款日'),
-                draft.chargeDay?.toString() ?? '',
-                [
-                  PickGroup(T('扣款日'), [
-                    for (var d = 1; d <= 31; d++) PickOption('$d', T('{0} 日', [d])),
-                  ]),
-                ],
-                emptyLabel: T('同開始日'),
-                onChanged: (v) => set(() => draft.chargeDay = int.tryParse(v)),
-              ),
-            SwitchRow(T('暫停'), draft.paused, onChanged: (v) => set(() => draft.paused = v)),
-          ],
-        ),
+        DayRow(T('開始日期'), draft.start, onChanged: (v) => set(() => draft.start = v)),
+        if (draft.unit == 'month')
+          MenuPicker<int?>(T('扣款日'), draft.chargeDay, [
+            (null, T('同開始日')),
+            for (var d = 1; d <= 31; d++) (d, T('{0} 日', [d])),
+          ], onChanged: (v) => set(() => draft.chargeDay = v)),
+        SwitchRow(T('暫停'), draft.paused, onChanged: (v) => set(() => draft.paused = v)),
       ],
     );
   }
