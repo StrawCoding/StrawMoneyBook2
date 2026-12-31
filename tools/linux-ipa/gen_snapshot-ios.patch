@@ -1,0 +1,28 @@
+diff --git a/runtime/BUILD.gn b/runtime/BUILD.gn
+index 9da80ef6..8bae7923 100644
+--- a/runtime/BUILD.gn
++++ b/runtime/BUILD.gn
+@@ -114,7 +114,7 @@ config("dart_os_config") {
+     defines += [ "DART_TARGET_OS_ANDROID" ]
+   } else if (target_os == "fuchsia") {
+     defines += [ "DART_TARGET_OS_FUCHSIA" ]
+-  } else if (target_os == "ios") {
++  } else if (target_os == "ios" || dart_target_os_override == "ios") {
+     defines += [ "DART_TARGET_OS_MACOS" ]
+     defines += [ "DART_TARGET_OS_MACOS_IOS" ]
+   } else if (target_os == "watchos") {
+diff --git a/runtime/runtime_args.gni b/runtime/runtime_args.gni
+index d465b34f..72469840 100644
+--- a/runtime/runtime_args.gni
++++ b/runtime/runtime_args.gni
+@@ -66,6 +66,10 @@ declare_args() {
+   # Whether libdart should export the symbols of the Dart API.
+   dart_lib_export_symbols = true
+ 
++  # "ios" makes a non-Apple host build a VM that targets iOS, for cross
++  # compiling AOT snapshots with gen_snapshot. Empty follows target_os.
++  dart_target_os_override = ""
++
+   # Whether to use compressed pointers.
+   dart_use_compressed_pointers = false
+ 

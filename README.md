@@ -79,6 +79,8 @@ SMB_FRONTEND=/path/to/StrawMoneyBook/frontend TZ=Asia/Taipei node tools/export-g
 - 沒有 iCloud 權限的建置（例如側載）：`SMB_ICLOUD_CONTAINER` 留空，iCloud 雲碟、帳本同步與共享會回報不可用。
 - 新的 iCloud 容器要先在 CloudKit Dashboard 部署 schema（`Consent`、`Item`）到 Production，TestFlight 版的帳本同步才能用。
 
+沒有 Mac 時可用 `tools/linux-ipa/` 在 Linux 打出未簽章的 IPA（限制見該目錄的 README）。
+
 改回正式 App：
 
 1. `ios/Flutter/AppIdentity.xcconfig`：bundle id 與 iCloud 容器拿掉 `.test`，名稱改 `StrawMB`，scheme 改 `strawmb2`。
