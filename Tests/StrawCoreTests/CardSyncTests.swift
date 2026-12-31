@@ -5,9 +5,9 @@ final class CardSyncTests: XCTestCase {
     private let today = CivilDate(year: 2026, month: 12, day: 27)
     private let header = ["No.", "消費日", "入帳日", "消費明細", "消費明細", "國別", "幣別", "外幣金額", "新臺幣金額", "卡別/末四碼"]
 
-    private func page(_ lines: [(String, String, String)]) -> [[[String]]] {
+    private func page(_ lines: [(String, String, String)], posted: String = "") -> [[[String]]] {
         [[header] + lines.enumerated().map { i, line in
-            ["\(i + 1)", line.0, "", line.1, line.1, "TW", "TWD", "", line.2, "1234"]
+            ["\(i + 1)", line.0, posted, line.1, line.1, "TW", "TWD", "", line.2, "1234"]
         }]
     }
 
@@ -38,10 +38,13 @@ final class CardSyncTests: XCTestCase {
 
     func testEqualPurchasesInTwoPeriodsAreTwo() throws {
         var (b, ledger, account) = try newBook()
-        let rows = sync([page([coffee]), page([coffee])])
+        // Two periods, two posting days: two purchases.
+        let pages = [page([coffee], posted: "115/12/22"), page([coffee], posted: "115/12/23")]
+        let rows = sync(pages)
         XCTAssertEqual(Set(rows.map(\.id)).count, 2)
+        XCTAssertEqual(rows.compactMap(\.maybeRepeat), [])
         XCTAssertEqual(try b.importBankRows(rows, ledgerId: ledger, accountId: account), 2)
-        XCTAssertEqual(try b.importBankRows(sync([page([coffee]), page([coffee])]), ledgerId: ledger, accountId: account), 0)
+        XCTAssertEqual(try b.importBankRows(sync(pages), ledgerId: ledger, accountId: account), 0)
     }
 
     func testPurchaseBookedEarlierIsNotBookedAgain() throws {
@@ -53,9 +56,12 @@ final class CardSyncTests: XCTestCase {
         XCTAssertEqual(b.newBankRows(sync([page([]), page([coffee])]), accountId: account), [])
         // The same period read again.
         XCTAssertEqual(b.newBankRows(sync([page([coffee])]), accountId: account), [])
-        // It posted and another like it is unposted: exactly one is new.
-        XCTAssertEqual(try b.importBankRows(sync([page([coffee]), page([coffee])]), ledgerId: ledger, accountId: account), 1)
-        XCTAssertEqual(b.transactions.count, 2)
+        // An unposted and a posted one: the pages cannot say whether that is one or two, so the
+        // one not yet booked waits for the user.
+        let rows = sync([page([coffee]), page([coffee], posted: "115/12/22")])
+        XCTAssertEqual(b.newBankRows(rows, accountId: account).map(\.maybeRepeat), [true])
+        XCTAssertEqual(try b.importBankRows(rows, ledgerId: ledger, accountId: account,
+                                            skip: Set(rows.filter { $0.maybeRepeat == true }.map(\.id))), 0)
     }
 
     func testDeletedPurchaseStaysOutAndItsTwinComesIn() throws {
@@ -63,7 +69,96 @@ final class CardSyncTests: XCTestCase {
         try b.importBankRows(sync([page([coffee])]), ledgerId: ledger, accountId: account)
         try b.revokeImports(ids: Set(b.transactions.map(\.id)))
         XCTAssertEqual(b.newBankRows(sync([page([coffee])]), accountId: account), [])
-        XCTAssertEqual(b.newBankRows(sync([page([coffee]), page([coffee])]), accountId: account).count, 1)
+        let pages = [page([coffee], posted: "115/12/22"), page([coffee], posted: "115/12/23")]
+        XCTAssertEqual(b.newBankRows(sync(pages), accountId: account).count, 1)
+    }
+
+    /// An unavailable period answered with the page of another one.
+    func testTheSamePageForTwoPeriodsIsReadOnce() throws {
+        for posted in ["", "115/12/22"] {
+            let same = page([coffee, coffee], posted: posted)
+            XCTAssertEqual(sync([same, same]).map(\.id), sync([same]).map(\.id))
+            XCTAssertEqual(sync([same, same]).compactMap(\.maybeRepeat), [])
+        }
+        // Booked by a released version from one page: nothing is added.
+        var (b, ledger, account) = try newBook()
+        let same = page([coffee, coffee], posted: "115/12/22")
+        try b.importBankRows(BankRow.huaNan(tables: same, today: today), ledgerId: ledger, accountId: account)
+        XCTAssertEqual(b.newBankRows(sync([same, same]), accountId: account), [])
+    }
+
+    func testOverlappingPeriodsCountSharedLinesOnce() {
+        let first = page([books, coffee], posted: "115/12/22")
+        // The same coffee under another number, and one more line.
+        let second = page([coffee, ("115/12/23", "某超商", "40")], posted: "115/12/22")
+        XCTAssertEqual(sync([first, second]).map(\.summary), ["刷卡 某書店", "刷卡 某咖啡", "刷卡 某超商"])
+    }
+
+    func testPurchasePostedBetweenTwoQueriesIsNotBookedTwice() throws {
+        var (b, ledger, account) = try newBook()
+        // Two purchases; one posts after the unposted page was read and shows again.
+        let rows = sync([page([coffee, coffee]), page([coffee], posted: "115/12/22")])
+        XCTAssertEqual(rows.compactMap(\.maybeRepeat), [true])
+        XCTAssertEqual(rows.last?.maybeRepeat, true)
+        XCTAssertEqual(try b.importBankRows(rows, ledgerId: ledger, accountId: account,
+                                            skip: Set(rows.filter { $0.maybeRepeat == true }.map(\.id))), 2)
+        var pending = PendingImports()
+        pending.add(rows.filter { $0.maybeRepeat == true }, accountId: account, book: b)
+        XCTAssertEqual(pending.bank.map(\.row.maybeRepeat), [true])
+    }
+
+    func testLastPeriodLeavesNothingBehind() {
+        let t = Date(timeIntervalSince1970: 1_000)
+        var card = CardSync(ranges: [0, 1])
+        for range in [0, 1] {
+            XCTAssertEqual(card.range, range)
+            card.begin(now: t)
+            XCTAssertTrue(card.retry(now: t))
+            card.opened()
+            card.sent(now: t)
+            card.step()
+            card.pageAlreadyShown()
+            card.hold(now: t)
+            XCTAssertEqual(card.take(page([coffee]), today: today), range == 0)
+            XCTAssertFalse(card.submitted)
+            XCTAssertFalse(card.busy)
+            XCTAssertFalse(card.reload)
+            XCTAssertEqual([card.tries, card.opens, card.retries], [0, 0, 0])
+            XCTAssertNil(card.started)
+            XCTAssertFalse(card.reloadShown())
+        }
+        // The next send of a new period restarts the wait again.
+        card.begin(now: t)
+        card.sent(now: t + 20)
+        XCTAssertEqual(card.started, t + 20)
+    }
+
+    func testStateAfterARetry() {
+        let t = Date(timeIntervalSince1970: 1_000)
+        var card = CardSync(ranges: [0])
+        card.begin(now: t)
+        card.opened()
+        card.sent(now: t + 1)
+        card.step()
+        card.pageAlreadyShown()
+        card.hold(now: t + 2)
+        XCTAssertTrue(card.retry(now: t + 40))
+        XCTAssertFalse(card.submitted)
+        XCTAssertFalse(card.busy)
+        XCTAssertTrue(card.reload)
+        XCTAssertEqual([card.tries, card.opens, card.retries], [0, 0, 1])
+        XCTAssertEqual(card.started, t + 40)
+        XCTAssertFalse(card.reloadShown())
+        card.sent(now: t + 60)
+        XCTAssertEqual(card.started, t + 60)
+    }
+
+    func testBeginningAgainAndAgainStillRunsOut() {
+        let t = Date(timeIntervalSince1970: 1_000)
+        var card = CardSync(ranges: [0])
+        for second in 0...31 { card.begin(now: t + Double(second)) }
+        XCTAssertEqual(card.started, t)
+        XCTAssertTrue(card.overdue(now: t + 31))
     }
 
     func testPeriodsAreAskedInOrderAndReadOnesAreKept() {

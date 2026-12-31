@@ -73,8 +73,9 @@ struct EInvoiceView: View {
             guard done else { return }
             portal.autoImport(portal.invoices, into: bookStore)
             // What was not booked automatically waits in the list for the user.
-            PendingInbox.shared.change { $0.add(portal.invoices, book: bookStore.book) }
-            if portal.incomplete { portal.status = T("部分月份沒有查到回應，下次會再查") }
+            let kept = PendingInbox.shared.change { $0.add(portal.invoices, book: bookStore.book) }
+            if !kept { portal.status = T("待匯入清單無法儲存，下次同步會再試") }
+            else if portal.incomplete { portal.status = T("部分月份沒有查到回應，下次會再查") }
             else { InvoicePortal.markSynced() }
         }
         .sheet(isPresented: $showingRules) { NavigationView { AutomationView() }.navigationViewStyle(.stack) }
@@ -392,7 +393,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
     @discardableResult
     func autoImport(_ invoices: [EInvoice], into store: BookStore) -> Int {
         let defaults = UserDefaults.standard
-        guard Automation.write, let accountId = defaults.string(forKey: "einvoice.account"),
+        guard Automation.write, PendingInbox.shared.ready, let accountId = defaults.string(forKey: "einvoice.account"),
               let categoryId = defaults.string(forKey: "einvoice.category"),
               store.activeAccounts.contains(where: { $0.id == accountId }) else { return 0 }
         // What a bank or card seems to have booked waits for the user instead.

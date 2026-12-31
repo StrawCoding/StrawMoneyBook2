@@ -81,7 +81,7 @@ public struct CardSync {
 
     /// One period's answer; false when that was the last period.
     public mutating func take(_ tables: [[[String]]], today: CivilDate? = nil) -> Bool {
-        read += tables
+        read += unseen(tables)
         (submitted, tries, opens, reload, retries) = (false, 0, 0, false, 0)
         (busy, shown, restarted, started) = (false, false, false, nil)
         guard let next = ranges.first(where: { $0 > range }) else { return false }
@@ -89,11 +89,65 @@ public struct CardSync {
         return true
     }
 
+    /// A period may answer with lines another one already gave (the same page again, or an overlap):
+    /// a line equal in everything but its number is that line.
+    private func unseen(_ tables: [[[String]]]) -> [[[String]]] {
+        func key(_ row: [String], without number: Int?) -> [String] {
+            row.indices.filter { $0 != number }.map { row[$0].split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        }
+        var left: [[String]: Int] = [:]
+        for table in read {
+            guard let start = BankRow.cardHeader(table) else { continue }
+            let number = BankRow.column(table[start], ["No.", "序號"])
+            for row in table.dropFirst(start + 1) { left[key(row, without: number), default: 0] += 1 }
+        }
+        return tables.map { table in
+            guard let start = BankRow.cardHeader(table) else { return table }
+            let number = BankRow.column(table[start], ["No.", "序號"])
+            return Array(table.prefix(start + 1)) + table.dropFirst(start + 1).filter { row in
+                let line = key(row, without: number)
+                guard let count = left[line], count > 0 else { return true }
+                left[line] = count - 1
+                return false
+            }
+        }
+    }
+
     /// The purchases of every period read so far, from `since` on ("" for all). The periods are
     /// parsed together, so that equal purchases in two of them are numbered apart; the first of
-    /// each keeps the id it has when read alone. A purchase that has left the periods being read
-    /// cannot be told from an equal one that appears later: the pages carry nothing to do it with.
+    /// each keeps the id it has when read alone.
+    ///
+    /// Where one day, amount and shop show both unposted and posted, it may be one purchase that
+    /// posted between the two queries: the extra lines are marked `maybeRepeat`. A purchase that
+    /// has left the periods being read cannot be told from an equal one that appears later.
     public func rows(since: String, today: CivilDate? = nil) -> [BankRow] {
-        BankRow.huaNan(tables: read, today: today).filter { $0.summary.hasPrefix("刷卡") && $0.dayKey >= since }
+        func purchases(_ tables: [[[String]]]) -> [BankRow] {
+            BankRow.huaNan(tables: tables, today: today).filter { $0.summary.hasPrefix("刷卡") }
+        }
+        func content(_ row: BankRow) -> String { "\(row.dayKey)|\(row.amountMinor)|\(row.summary)" }
+        var posted: [String: Int] = [:], unposted: [String: Int] = [:]
+        for table in read {
+            guard let start = BankRow.cardHeader(table) else { continue }
+            let date = BankRow.column(table[start], ["入帳日"])
+            for line in table.dropFirst(start + 1) {
+                guard let row = purchases([[table[start], line]]).first else { continue }
+                // A posting date may come without a year; any digit counts.
+                if let date, line.indices.contains(date), line[date].contains(where: \.isNumber) {
+                    posted[content(row), default: 0] += 1
+                } else {
+                    unposted[content(row), default: 0] += 1
+                }
+            }
+        }
+        var extra = posted.merging(unposted) { min($0, $1) }.filter { posted[$0.key] != nil && unposted[$0.key] != nil }
+        var rows = purchases(read)
+        for i in rows.indices.reversed() {
+            let key = content(rows[i])
+            if let count = extra[key], count > 0 {
+                rows[i].maybeRepeat = true
+                extra[key] = count - 1
+            }
+        }
+        return rows.filter { $0.dayKey >= since }
     }
 }

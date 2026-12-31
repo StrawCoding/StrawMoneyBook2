@@ -721,19 +721,22 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     private func book(_ found: [BankRow], bankAccount: String, complete: Bool) {
         guard let store, let accountId = mapping[bankAccount] else { return }
-        if Automation.write {
+        let unkept = T("待匯入清單無法儲存，下次同步會再試")
+        if Automation.write && PendingInbox.shared.ready {
             let ledgerId = store.book.accounts.first { $0.id == accountId }?.ledgerId ?? store.activeLedgerId
             var count = 0
             // What an invoice seems to have booked waits for the user instead.
             let gone = Set(found.map(\.id)).subtracting(PendingInbox.shared.items.wanted(found, accountId: accountId).map(\.id))
             let doubtful = store.book.doubtful(found).union(store.book.doubtfulTopUps(found, accountId: accountId))
+                .union(found.filter { $0.maybeRepeat == true }.map(\.id))
             if store.run({ count = try $0.importBankRows(found, ledgerId: ledgerId, accountId: accountId,
                                                          learn: Automation.learn, skip: doubtful.union(gone)) }) {
-                PendingInbox.shared.change { $0.add(found.filter { doubtful.contains($0.id) }, accountId: accountId, book: store.book) }
+                let kept = PendingInbox.shared.change { $0.add(found.filter { doubtful.contains($0.id) }, accountId: accountId, book: store.book) }
                 // An unfinished range is asked for again next time.
-                if complete { Self.synced(bankAccount) }
+                if complete && kept { Self.synced(bankAccount) }
                 added += count
                 status = T("已自動匯入 \(added) 筆")
+                if !kept { (problem, status) = (unkept, unkept) }
             } else {
                 problem = store.takeError() ?? T("儲存失敗")
                 status = problem ?? ""
@@ -742,11 +745,12 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             // Entries already in the book still take the statement's date.
             var moved = store.book
             moved.redateCardEntries(found, accountId: accountId)
-            if moved != store.book { _ = store.run { $0.redateCardEntries(found, accountId: accountId) } }
-            PendingInbox.shared.change { $0.add(found, accountId: accountId, book: store.book) }
+            if moved != store.book, PendingInbox.shared.ready { _ = store.run { $0.redateCardEntries(found, accountId: accountId) } }
+            let kept = PendingInbox.shared.change { $0.add(found, accountId: accountId, book: store.book) }
             // Kept on the phone from here on, so the next run can continue after it.
-            if complete { Self.synced(bankAccount) }
+            if complete && kept { Self.synced(bankAccount) }
             status = T("已放入暫存清單，共 \(PendingInbox.shared.items.count) 筆待確認")
+            if !kept { (problem, status) = (unkept, unkept) }
         }
     }
 

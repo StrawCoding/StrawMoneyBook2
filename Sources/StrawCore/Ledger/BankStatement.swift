@@ -12,6 +12,8 @@ public struct BankRow: Codable, Equatable, Identifiable {
     public var time: String? = nil
     /// The later "card purchase" line of a debit card payment; dropped when its 簽帳扣 line is kept.
     public var isCardRecord: Bool? = nil
+    /// May be a line already counted (the card pages cannot say): never booked without the user.
+    public var maybeRepeat: Bool? = nil
     /// For a stored-value card's top-up: the account the money came from.
     public var transferFrom: String? = nil
     /// The stored value left after the line, when a card page shows it.
@@ -66,7 +68,14 @@ public struct BankRow: Codable, Equatable, Identifiable {
 
     /// Whether the tables hold the card statement, with or without purchases on it.
     public static func hasCardStatement(tables: [[[String]]]) -> Bool {
-        tables.contains { $0.contains { column($0, ["消費日"]) != nil && column($0, ["新臺幣金額", "新台幣金額", "臺幣金額", "台幣金額"]) != nil } }
+        tables.contains { cardHeader($0) != nil }
+    }
+
+    private static let cardAmountNames = ["新臺幣金額", "新台幣金額", "臺幣金額", "台幣金額"]
+
+    /// Where the column names of a card statement are; nil when the table is not one.
+    static func cardHeader(_ table: [[String]]) -> Int? {
+        table.firstIndex { column($0, ["消費日"]) != nil && column($0, cardAmountNames) != nil }
     }
 
     static func isCardText(_ text: String) -> Bool {
@@ -75,11 +84,9 @@ public struct BankRow: Codable, Equatable, Identifiable {
 
     /// The card statement page: 消費日｜入帳日｜消費明細｜…｜新臺幣金額. nil when the table is not one.
     private static func cardStatement(_ table: [[String]], today: CivilDate, seen: inout [String: Int]) -> [BankRow]? {
-        let amountNames = ["新臺幣金額", "新台幣金額", "臺幣金額", "台幣金額"]
-        guard let start = table.firstIndex(where: { column($0, ["消費日"]) != nil && column($0, amountNames) != nil })
-        else { return nil }
+        guard let start = cardHeader(table) else { return nil }
         let header = table[start]
-        let dateColumn = column(header, ["消費日"])!, amountColumn = column(header, amountNames)!
+        let dateColumn = column(header, ["消費日"])!, amountColumn = column(header, cardAmountNames)!
         let detailColumns = header.indices.filter { header[$0].contains("消費明細") }
         let numberColumn = column(header, ["No.", "序號"])
         var out: [BankRow] = []

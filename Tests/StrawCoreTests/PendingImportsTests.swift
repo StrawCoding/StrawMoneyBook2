@@ -58,6 +58,21 @@ final class PendingFileTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
     }
 
+    func testLinesFromMemoryJoinTheListReadLater() throws {
+        var book = LedgerBook()
+        let ledger = try book.addLedger(name: "個人").id
+        let account = try book.addAccount(ledgerId: ledger, name: "華南", openingMinor: 0).id
+        func line(_ id: String) -> BankRow { BankRow(id: id, dayKey: "2026-12-01", amountMinor: -100, summary: id) }
+        var disk = PendingImports(), memory = PendingImports()
+        disk.add([line("a"), line("b"), line("c")], accountId: account, book: book)
+        disk.discard(bank: ["gone-" + account], invoices: [])
+        memory.add([line("b"), line("d"), line("gone")], accountId: account, book: book)
+        memory.discard(bank: ["c-" + account], invoices: [])
+        disk.merge(memory)
+        XCTAssertEqual(disk.bank.map(\.row.id), ["a", "b", "d"])
+        XCTAssertEqual(disk.discarded, ["gone-" + account, "c-" + account])
+    }
+
     func testSavedListComesBack() throws {
         let url = folder.appendingPathComponent("pending.json")
         var items = PendingImports()

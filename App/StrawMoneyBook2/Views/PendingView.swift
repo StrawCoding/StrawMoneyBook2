@@ -16,6 +16,8 @@ final class PendingInbox: ObservableObject {
 
     /// False while the file cannot be read: it is left as it is.
     private var loaded = false
+    /// What is in memory has not reached the file.
+    private var unsaved = false
 
     private init() {
         items = PendingImports()
@@ -27,21 +29,35 @@ final class PendingInbox: ObservableObject {
         if let aside = result.setAside { AppLog.shared.write("暫存清單無法解讀，原檔保留為 \(aside.lastPathComponent)") }
         guard let found = result.items else { return AppLog.shared.write("暫存清單無法讀取，先不寫入") }
         loaded = true
-        items = found
+        // What arrived while the file could not be read joins it.
+        var merged = found
+        merged.merge(items)
+        unsaved = merged != found
+        items = merged
     }
 
-    func change(_ body: (inout PendingImports) -> Void) {
+    /// False while the file cannot be read; nothing is booked without the user then, as the list of
+    /// thrown away lines is in it.
+    var ready: Bool {
+        if !loaded { load() }
+        return loaded
+    }
+
+    /// True when the list is on disk afterwards.
+    @discardableResult
+    func change(_ body: (inout PendingImports) -> Void) -> Bool {
         if !loaded { load() }
         var next = items
         body(&next)
-        guard next != items else { return }
-        items = next
-        if loaded { save() }
+        if next != items { (items, unsaved) = (next, true) }
+        if loaded && unsaved { save() }
+        return loaded && !unsaved
     }
 
     private func save() {
         do {
             try JSONEncoder().encode(items).write(to: Self.url, options: [.atomic, .completeFileProtection])
+            unsaved = false
         } catch {
             AppLog.shared.write("暫存清單無法儲存：\(error.localizedDescription)")
         }
@@ -49,7 +65,7 @@ final class PendingInbox: ObservableObject {
 
     /// Asked for by the user, so it is written even over a file that could not be read.
     func clear() {
-        (items, loaded) = (PendingImports(), true)
+        (items, loaded, unsaved) = (PendingImports(), true, true)
         save()
         // The lists set aside as unreadable hold the same kind of lines.
         let folder = Self.url.deletingLastPathComponent()
@@ -132,7 +148,8 @@ struct PendingView: View {
                 ForEach(inbox.items.bank.filter { $0.accountId == accountId }) { line in
                     let income = line.row.amountMinor >= 0
                     item(line.id, line.row.summary, line.row.dayKey, MoneyFormat.text(line.row.amountMinor, signed: true),
-                         ledgerId: ledger(of: accountId), income: income) {
+                         ledgerId: ledger(of: accountId), income: income,
+                         doubt: line.row.maybeRepeat == true ? T("可能重複") : T("可能已記過")) {
                         inbox.change { $0.discard(bank: [line.id], invoices: []) }
                     }
                 }
@@ -225,7 +242,7 @@ struct PendingView: View {
     }
 
     private func item(_ id: String, _ title: String, _ day: String, _ amount: String, ledgerId: String, income: Bool,
-                      discard: @escaping () -> Void) -> some View {
+                      doubt: String = T("可能已記過"), discard: @escaping () -> Void) -> some View {
         Section {
             Button {
                 if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }
@@ -234,7 +251,7 @@ struct PendingView: View {
                     SelectMark(on: picked.contains(id))
                     EntryRow(icon: store.icon(ofCategory: (edited[id] ?? suggested[id])?.categoryId ?? ""),
                              title: title, detail: day,
-                             notes: maybe.contains(id) ? [T("可能已記過")] : [], noteTone: \.danger,
+                             notes: maybe.contains(id) ? [doubt] : [], noteTone: \.danger,
                              amount: amount, tone: income ? \.ok : \.danger)
                 }
             }
@@ -288,6 +305,7 @@ struct PendingView: View {
             let unsure = store.book.doubtfulTopUps(items.rows(accountId: accountId), accountId: accountId)
             doubtful.formUnion(items.bank.filter { $0.accountId == accountId && unsure.contains($0.row.id) }.map(\.id))
         }
+        doubtful.formUnion(items.bank.filter { $0.row.maybeRepeat == true }.map(\.id))
         maybe = doubtful
         picked = picked.intersection(ids).union(ids.subtracting(seen).subtracting(doubtful))
         seen = ids

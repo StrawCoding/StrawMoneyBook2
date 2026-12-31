@@ -116,7 +116,9 @@ final class BackgroundSync {
                 added += portal.autoImport(portal.invoices, into: store)
                 _ = store.takeError()
                 // What was not booked automatically waits in the list for the user.
-                PendingInbox.shared.change { $0.add(portal.invoices, book: store.book) }
+                guard PendingInbox.shared.change({ $0.add(portal.invoices, book: store.book) }) else {
+                    return T("待匯入清單無法儲存，下次同步會再試")
+                }
                 if portal.incomplete { return T("部分月份沒有查到回應，下次會再查") }
                 InvoicePortal.markSynced()
                 return nil
@@ -159,7 +161,8 @@ extension BackgroundSync {
         let rows = TransitCard.bookable(found, accountId: accountId, topUpFrom: defaults.string(forKey: card.topUpKey) ?? "")
         // Thrown away lines are still matched against, only not booked.
         let gone = Set(rows.map(\.id)).subtracting(PendingInbox.shared.items.wanted(rows, accountId: accountId).map(\.id))
-        if Automation.write {
+        let unkept = card.name + "：" + T("待匯入清單無法儲存，下次同步會再試")
+        if Automation.write && PendingInbox.shared.ready {
             let doubtful = store.book.doubtful(rows).union(store.book.doubtfulTopUps(rows, accountId: accountId))
             var count = 0
             guard store.run({ count = try $0.importBankRows(rows, ledgerId: account.ledgerId, accountId: accountId,
@@ -167,9 +170,10 @@ extension BackgroundSync {
                 return card.name + "：" + (store.takeError() ?? T("儲存失敗"))
             }
             added += count
-            PendingInbox.shared.change { $0.add(rows.filter { doubtful.contains($0.id) }, accountId: accountId, book: store.book) }
+            guard PendingInbox.shared.change({ $0.add(rows.filter { doubtful.contains($0.id) }, accountId: accountId, book: store.book) })
+            else { return unkept }
         } else {
-            PendingInbox.shared.change { $0.add(rows, accountId: accountId, book: store.book) }
+            guard PendingInbox.shared.change({ $0.add(rows, accountId: accountId, book: store.book) }) else { return unkept }
         }
         return nil
     }

@@ -17,6 +17,17 @@ public struct PendingImports: Codable, Equatable {
 
     public var count: Int { bank.count + invoices.count }
 
+    /// Adds what was gathered while the kept list could not be read.
+    public mutating func merge(_ other: PendingImports) {
+        let gone = (discarded ?? []) + (other.discarded ?? []).filter { !(discarded ?? []).contains($0) }
+        if !gone.isEmpty { discarded = Array(gone.suffix(500)) }
+        let have = Set(bank.map(\.id)), numbers = Set(invoices.map(\.number))
+        bank += other.bank.filter { !have.contains($0.id) }
+        invoices += other.invoices.filter { !numbers.contains($0.number) }
+        bank.removeAll { gone.contains($0.id) }
+        invoices.removeAll { gone.contains("einvoice-" + $0.number) }
+    }
+
     /// Reads the kept list; no file is an empty list. A file that cannot be decoded is renamed and
     /// kept (`setAside`). `items` is nil when the file is there but cannot be read or renamed: it
     /// must not be written over then.
@@ -47,6 +58,9 @@ public struct PendingImports: Codable, Equatable {
         var all = self.rows(accountId: accountId)
         let have = Set(all.map(\.id))
         let gone = Set(discarded ?? [])
+        // A later fetch that doubts a waiting line marks it.
+        let marked = Set(rows.filter { $0.maybeRepeat == true }.map(\.id))
+        for i in all.indices where marked.contains(all[i].id) { all[i].maybeRepeat = true }
         all += rows.filter { !have.contains($0.id) && !gone.contains($0.id + "-" + accountId) }
         bank.removeAll { $0.accountId == accountId }
         // Matched against the book as one set, so two equal payments stay two.
