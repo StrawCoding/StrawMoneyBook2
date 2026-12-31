@@ -76,6 +76,11 @@ struct AutomationView: View {
                     loginRow(T("電子發票"), .einvoice)
                 }
             }
+            if membership.isMember {
+                Section(T("華南銀行")) {
+                    NavigationLink { CardRangeView() } label: { Text(T("刷卡查詢期別")) }
+                }
+            }
             Section {
                 Toggle(T("自動登入"), isOn: $login)
                 Toggle(T("自動同步"), isOn: $sync)

@@ -20,7 +20,6 @@ struct SyncHubView: View {
             }
             Section(T("銀行")) {
                 NavigationLink { BankView() } label: { FALabel(T("華南銀行"), "fa-building-columns") }
-                NavigationLink { CardRangeView() } label: { FALabel(T("刷卡查詢期別"), "fa-credit-card") }
                 CustomBankRows()
             }
             Section(T("發票")) {
