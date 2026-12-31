@@ -99,6 +99,8 @@ enum DirectRequest {
         });
         var answer = frame.contentDocument;
         if (answer.querySelector('#USERIDTEXT, input[name="USERIDTEXT"]')) return ordinary('login');
+        // "Host busy, try again later": asking again is left to the caller.
+        if (/主機忙/.test(answer.body.innerText)) return {state: 'busy'};
         var tables = Array.from(answer.querySelectorAll('table')).map(smbGrid);
         var empty = /查無資料|沒有資料/.test(answer.body.innerText);
         if (!tables.length && !empty) return ordinary('no table');
