@@ -157,16 +157,35 @@ void main() {
   group('apart from the shipping app', () {
     tearDown(() => AppIdentity.bundleId = '');
 
-    test('membership is open only under a .test bundle id', () {
+    test('membership is open only under the test bundle id, a Team ID suffix allowed', () {
+      const app = 'com.strawcoding.strawmoneybook2';
       for (final (id, open) in [
         ('', false),
-        ('com.strawcoding.strawmoneybook2', false),
-        ('com.strawcoding.strawmoneybook2.test', true),
+        (app, false),
+        ('$app.test', true),
+        ('$app.test.ABCDE12345', true),
+        // The shipping app, signed again or not.
+        ('$app.ABCDE12345', false),
+        ('$app.ABCDE12345.test', false),
+        ('$app.test.ABCDE1234', false),
+        ('$app.test.ABCDE123456', false),
+        ('$app.test.abcde12345', false),
+        ('$app.test.ABCDE12345.more', false),
+        ('$app.test.widget', false),
+        ('other.$app.test', false),
       ]) {
         AppIdentity.bundleId = id;
         expect(AppIdentity.testApp.membershipUnlocked, open, reason: id);
         expect(AppIdentity.shipping.membershipUnlocked, isFalse, reason: id);
       }
+    });
+
+    test('iCloud is refused on a copy signed again', () {
+      // Swift only runs on a device; this guards against the checks being dropped.
+      final native = File('ios/Runner/Native.swift').readAsStringSync();
+      expect(native, contains('Bundle.main.bundleIdentifier == info("SMBBundleID")'));
+      expect(native, contains('withExtension: "mobileprovision"'));
+      expect(File('ios/Runner/Info.plist').readAsStringSync(), contains('<key>SMBBundleID</key>'));
     });
 
     test('the services set the backup prefix and the audit link', () async {

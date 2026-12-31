@@ -83,6 +83,8 @@
 	<string>連到你區域網路上的備份伺服器</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>選擇照片作為附件或背景</string>
+	<key>SMBBundleID</key>
+	<string>$(SMB_BUNDLE_ID)</string>
 	<key>SMBICloudContainer</key>
 	<string>$(SMB_ICLOUD_CONTAINER)</string>
 	<key>SMBKeychainGroup</key>

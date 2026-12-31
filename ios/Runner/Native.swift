@@ -14,7 +14,19 @@ import WidgetKit
 final class Native: NSObject, ASWebAuthenticationPresentationContextProviding, UICloudSharingControllerDelegate {
     static let shared = Native()
     /// Empty when this build has no iCloud of its own; everything iCloud is then refused.
-    static let containerID = Bundle.main.object(forInfoDictionaryKey: "SMBICloudContainer") as? String ?? ""
+    static let containerID: String = {
+        func info(_ key: String) -> String { Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "" }
+        let id = info("SMBICloudContainer")
+        // Signed again under another id (sideloading), the entitlement is gone and CloudKit traps.
+        guard !id.isEmpty, Bundle.main.bundleIdentifier == info("SMBBundleID") else { return "" }
+        // So does a copy under the same id whose signer's profile lacks the container. An App Store
+        // install has no profile, or one that lists it.
+        if let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+           let profile = try? Data(contentsOf: url), profile.range(of: Data("<string>\(id)</string>".utf8)) == nil {
+            return ""
+        }
+        return id
+    }()
 
     struct Failure: LocalizedError {
         let errorDescription: String?

@@ -22,9 +22,12 @@ class AppIdentity {
   /// The bundle id the app really runs under, asked from iOS at launch; "" when unknown.
   static String bundleId = '';
 
+  /// The test app's bundle id, alone or with the 10-character Team ID a sideloading tool appends.
+  static final _testBundle = RegExp(r'^com\.strawcoding\.strawmoneybook2\.test(\.[A-Z0-9]{10})?$');
+
   /// The App Store sells nothing to the test app, so member features are simply open there. Only
-  /// under a `.test` bundle id: a build that ships under another one never gives them away.
-  bool get membershipUnlocked => test && bundleId.endsWith('.test');
+  /// under its own bundle id: a build that ships under another one never gives them away.
+  bool get membershipUnlocked => test && _testBundle.hasMatch(bundleId);
 
   /// The test app has no Google client of its own, and the shipping app's would reach its backups.
   bool get googleDrive => !test;
