@@ -681,18 +681,29 @@ Future<String?> pickOption(
 
 /// A form row that opens a list with group titles (SMB `CustomSelect`).
 class PickerRow extends StatelessWidget {
-  const PickerRow(this.title, this.value, this.groups, {super.key, required this.onChanged, this.emptyLabel});
+  const PickerRow(
+    this.title,
+    this.value,
+    this.groups, {
+    super.key,
+    required this.onChanged,
+    this.emptyLabel,
+    this.placeholder,
+  });
   final String title, value;
   final List<PickGroup> groups;
   final ValueChanged<String> onChanged;
   final String? emptyLabel;
+
+  /// Shown on the form row instead of [emptyLabel] when set, without becoming a choice in the list.
+  final String? placeholder;
 
   @override
   Widget build(BuildContext context) {
     final selected = groups.expand((g) => g.options).where((o) => o.id == value).firstOrNull;
     return ValueRow(
       title,
-      selected?.name ?? emptyLabel ?? T('請選擇'),
+      selected?.name ?? placeholder ?? emptyLabel ?? T('請選擇'),
       icon: selected?.icon,
       onTap: () async {
         final picked = await pickOption(context, title, groups, selected: value, emptyLabel: emptyLabel);

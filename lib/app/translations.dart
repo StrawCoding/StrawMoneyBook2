@@ -1372,4 +1372,11 @@ Google Drive 回應 {0}|Google Drive responded {0}|Google Drive の応答 {0}
 由上往下比對，第一條符合的生效。沒有符合時沿用智慧記帳的關鍵字規則。|Rules are checked from the top; the first match wins. With no match, the smart-entry keyword rules apply.|上から順に照合し、最初に一致したルールを使います。一致しない場合はスマート記帳のキーワードルールを使います。
 捨棄這筆明細？|Discard this line?|この明細を破棄しますか？
 之後同步不會再匯入它。|Later syncs will not import it.|今後の同期では取り込まれません。
+捨棄已選（{0}）|Discard selected ({0})|選択分を破棄（{0}）
+批量修改{0}（{1} 筆）|Edit {0} together ({1})|{0}を一括変更（{1} 件）
+多種分類|Mixed|複数のカテゴリ
+刷卡查詢期別|Card statement periods|カード明細の期間
+未入帳|Unposted|未計上
+前二期|Two periods ago|前々期
+查詢簽帳金融卡帳單，不含信用卡。至少選一個。|Queries the debit card statement, not credit cards. Pick at least one.|デビットカードの明細を照会します（クレジットカードは対象外）。1 つ以上選んでください。
 ''';

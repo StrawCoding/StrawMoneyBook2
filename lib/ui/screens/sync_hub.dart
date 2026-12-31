@@ -373,6 +373,8 @@ class _BankPortalViewState extends State<_BankPortalView> with PortalHost {
     final portal = _portal;
     // Not while a form of this screen is up.
     if (portal == null || !mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    // The sync settings can also be changed from the button over the website.
+    portal.restartIfChanged();
     await portal.tick();
   }
 

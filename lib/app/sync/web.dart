@@ -97,6 +97,12 @@ class PortalWeb {
     }
   });
 
+  /// Gives up on a load that is taking too long, so that another page can be asked for.
+  Future<void> stop() async {
+    loading = false;
+    await run('window.stop()');
+  }
+
   /// Stops at once: whatever is still running gets nothing more from the page and sends nothing.
   void close() {
     if (_closed) return;

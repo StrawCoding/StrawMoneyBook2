@@ -482,6 +482,47 @@ class _InvoiceImportFormState extends State<InvoiceImportForm> {
   }
 }
 
+/// The values of the statement page's own 期別 options, 0 to 3.
+const cardRangeNames = ['未入帳', '本期', '上一期', '前二期'];
+
+/// Which periods of the debit card statement a sync asks for.
+class CardRangeScreen extends StatefulWidget {
+  const CardRangeScreen({super.key});
+
+  @override
+  State<CardRangeScreen> createState() => _CardRangeScreenState();
+}
+
+class _CardRangeScreenState extends State<CardRangeScreen> {
+  @override
+  Widget build(BuildContext context) {
+    final state = context.services.sync.state;
+    final picked = state.cardRanges;
+    return SmbPage(
+      title: T('刷卡查詢期別'),
+      children: [
+        SmbSection(
+          footer: T('查詢簽帳金融卡帳單，不含信用卡。至少選一個。'),
+          children: [
+            for (final (range, name) in cardRangeNames.indexed)
+              EntryRow(
+                title: T(name),
+                selected: picked.contains(range),
+                onTap: () {
+                  if (!picked.contains(range)) {
+                    setState(() => state.cardRanges = [...picked, range]);
+                  } else if (picked.length > 1) {
+                    setState(() => state.cardRanges = [...picked]..remove(range));
+                  }
+                },
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 /// 自動登入與同步設定, with the rules that pick a category for imported lines.
 class AutomationScreen extends StatefulWidget {
   const AutomationScreen({super.key});
@@ -537,6 +578,20 @@ class _AutomationScreenState extends State<AutomationScreen> {
               SmbSection(
                 title: T('帳號密碼'),
                 children: [login(T('華南銀行'), 'hncb', huaNanFields), login(T('電子發票'), 'einvoice', invoiceFields)],
+              ),
+            if (services.membership.isMember)
+              SmbSection(
+                title: T('華南銀行'),
+                children: [
+                  ValueRow(
+                    T('刷卡查詢期別'),
+                    [for (final range in services.sync.state.cardRanges) T(cardRangeNames[range])].join('、'),
+                    onTap: () async {
+                      await context.push(const CardRangeScreen());
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                ],
               ),
             SmbSection(
               footer: T('儲存的帳密會自動填入；圖形驗證碼由手機辨識，真人驗證由您操作。'),

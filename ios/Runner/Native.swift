@@ -363,7 +363,7 @@ final class Native: NSObject, ASWebAuthenticationPresentationContextProviding, U
             switch value {
             case let data as Data: found[key] = data.base64EncodedString()
             case let date as Date: found[key] = date.timeIntervalSince1970
-            case is String, is NSNumber, is [String: String]: found[key] = value
+            case is String, is NSNumber, is [String: String], is [NSNumber], is [String]: found[key] = value
             default: continue
             }
         }

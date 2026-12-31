@@ -134,9 +134,11 @@ class _PendingScreenState extends State<PendingScreen> {
       ..addAll(ids);
   }
 
-  Future<void> _discard({Set<String> bank = const {}, Set<String> invoices = const {}}) async {
+  ImportChoice _choiceOf(String id) => _edited[id] ?? _suggested[id] ?? const ImportChoice('', false);
+
+  Future<void> _discard({Set<String> bank = const {}, Set<String> invoices = const {}, String? title}) async {
     // Discarded lines are left out of every later sync.
-    if (!await confirm(context, T('捨棄這筆明細？'), message: T('之後同步不會再匯入它。'), action: T('捨棄'))) return;
+    if (!await confirm(context, title ?? T('捨棄這筆明細？'), message: T('之後同步不會再匯入它。'), action: T('捨棄'))) return;
     if (!mounted) return;
     context.services.sync.pending.change((d) => d.discard(bank, invoices));
     setState(_refresh);
@@ -200,6 +202,90 @@ class _PendingScreenState extends State<PendingScreen> {
     });
   }
 
+  /// Picked lines that can share one category are grouped by book and direction.
+  Map<(String, bool), List<String>> _batchGroups(bool showInvoices) {
+    final items = context.services.sync.pending.items;
+    final lines = showInvoices
+        ? [for (final i in items.invoices) (i.number, context.store.activeLedgerId, false)]
+        : [for (final b in items.bank) (b.id, _ledgerOf(b.accountId), b.row.amountMinor >= 0)];
+    final groups = <(String, bool), List<String>>{};
+    for (final (id, ledgerId, income) in lines) {
+      if (_picked.contains(id)) groups.putIfAbsent((ledgerId, income), () => []).add(id);
+    }
+    return groups;
+  }
+
+  /// Select all, discard the picked ones, and one category or claim mark for all of them.
+  List<Widget> _batchActions(bool showInvoices, List<String> onScreen, Set<String> pickedHere) {
+    final store = context.store;
+    final all = pickedHere.length == onScreen.length;
+    final groups = _batchGroups(showInvoices);
+    final manyBooks = {for (final (ledgerId, _) in groups.keys) ledgerId}.length > 1;
+    void change(List<String> ids, ImportChoice Function(ImportChoice) next) => setState(() {
+      for (final id in ids) {
+        _edited[id] = next(_choiceOf(id));
+      }
+    });
+    // An id no category has, so that "uncategorised" can still be chosen when the lines differ.
+    const mixed = 'mixed';
+    return [
+      SmbSection(
+        children: [
+          TextButton(
+            onPressed: () => setState(() => all ? _picked.removeAll(onScreen) : _picked.addAll(onScreen)),
+            child: Text(all ? T('取消全選') : T('全選')),
+          ),
+          if (pickedHere.isNotEmpty)
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: context.smb.danger),
+              onPressed: () => _discard(
+                bank: showInvoices ? const {} : pickedHere,
+                invoices: showInvoices ? pickedHere : const {},
+                title: T('捨棄已選（{0}）', [pickedHere.length]),
+              ),
+              child: Text(T('捨棄已選（{0}）', [pickedHere.length])),
+            ),
+        ],
+      ),
+      for (final MapEntry(key: (ledgerId, income), value: ids) in groups.entries)
+        Builder(
+          key: ValueKey('batch-$ledgerId-$income'),
+          builder: (context) {
+            final now = [for (final id in ids) _choiceOf(id)];
+            final shared = {for (final c in now) c.categoryId};
+            final book = manyBooks
+                ? '${store.book.ledgers.where((l) => l.id == ledgerId).firstOrNull?.name ?? ''} · '
+                : '';
+            return SmbSection(
+              title: book + T('批量修改{0}（{1} 筆）', [income ? T('收入') : T('支出'), ids.length]),
+              children: [
+                PickerRow(
+                  T('分類'),
+                  shared.length == 1 ? shared.first : mixed,
+                  categoryGroups([
+                    for (final c in store.book.categoriesOf(
+                      ledgerId,
+                      income ? CategoryKind.income : CategoryKind.expense,
+                    ))
+                      if (c.archived != true && c.deleted != true) c,
+                  ]),
+                  emptyLabel: T('未分類'),
+                  placeholder: shared.length == 1 ? null : T('多種分類'),
+                  onChanged: (v) => change(ids, (c) => ImportChoice(v, c.reimbursable)),
+                ),
+                if (!income)
+                  SwitchRow(
+                    T('可報銷'),
+                    now.every((c) => c.reimbursable),
+                    onChanged: (v) => change(ids, (c) => ImportChoice(c.categoryId, v)),
+                  ),
+              ],
+            );
+          },
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -221,7 +307,7 @@ class _PendingScreenState extends State<PendingScreen> {
           bool income,
           VoidCallback discard,
         ) {
-          final choice = _edited[id] ?? _suggested[id] ?? const ImportChoice('', false);
+          final choice = _choiceOf(id);
           return SmbCard(
             padding: EdgeInsets.zero,
             child: Column(
@@ -284,6 +370,7 @@ class _PendingScreenState extends State<PendingScreen> {
             ),
             if (_message != null) Text(_message!, style: TextStyle(color: context.smb.danger)),
             if (onScreen.isEmpty) EmptyState(T('沒有待匯入的明細')),
+            if (onScreen.isNotEmpty) ..._batchActions(showInvoices, onScreen, pickedHere),
             if (!showInvoices)
               for (final accountId in {for (final b in items.bank) b.accountId}.toList()..sort()) ...[
                 Text(store.accountName(accountId), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),

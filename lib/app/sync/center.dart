@@ -41,8 +41,9 @@ class SyncCenter {
     ]);
   }
 
-  /// Changes when the saved login or the switches did, so that an open screen can start over.
-  String get settingsStamp => '${vault.revision}-${automation.login}-${automation.sync}';
+  /// Changes when the saved login, the switches or the statement periods did, so that an open screen
+  /// can start over.
+  String get settingsStamp => '${vault.revision}-${automation.login}-${automation.sync}-${state.cardRanges}';
 
   /// After a restore the older book needs its days asked for again.
   void forgetProgress() {

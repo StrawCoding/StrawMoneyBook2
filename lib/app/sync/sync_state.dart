@@ -75,6 +75,10 @@ class SyncState {
     _save();
   }
 
+  /// Which account goes where and how far each was read. The picked statement periods are a
+  /// setting and stay.
+  void forgetBankMapping() => removeWhere((k) => k.startsWith('bank.hncb.') && k != cardRangesKey);
+
   /// Seconds since the epoch, as the old preferences kept them.
   DateTime? date(String key) {
     final t = number(key);
@@ -82,6 +86,21 @@ class SyncState {
   }
 
   void setDate(String key, DateTime at) => set(key, at.millisecondsSinceEpoch / 1000);
+
+  static const cardRangesKey = 'bank.hncb.card.ranges';
+
+  /// Which periods of the debit card statement a sync asks for (the page's 期別 box, 0 to 3).
+  /// Never empty, in the page's order; only the unposted lines until the user picks more.
+  List<int> get cardRanges {
+    final saved = [
+      if (_values[cardRangesKey] case final List list)
+        for (var range = 0; range <= 3; range++)
+          if (list.contains(range)) range,
+    ];
+    return saved.isEmpty ? [0] : saved;
+  }
+
+  set cardRanges(List<int> ranges) => set(cardRangesKey, [...ranges]..sort());
 
   List<CustomBank> get customBanks {
     try {

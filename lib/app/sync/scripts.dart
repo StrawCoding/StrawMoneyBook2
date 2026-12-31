@@ -24,7 +24,10 @@ function smbGrid(table) {
   return grid.map(function(r){ return Array.from(r, function(c){ return c || ''; }); });
 }''';
 
-const bankSendScript = r'''
+/// [gridScript] comes along: the answer's tables are read with it.
+const bankSendScript =
+    '$gridScript\n'
+    r'''
 function smbPress(win, link) {
   var href = link.getAttribute('href') || '';
   // A javascript: link clicked from here would run later, after the capture has ended.
@@ -80,6 +83,8 @@ async function smbSend(docs, trigger) {
     });
     var answer = frame.contentDocument;
     if (answer.querySelector('#USERIDTEXT, input[name="USERIDTEXT"]')) return ordinary('login');
+    // "Host busy, try again later": asking again is left to the caller.
+    if (/主機忙/.test(answer.body.innerText)) return {state: 'busy'};
     var tables = Array.from(answer.querySelectorAll('table')).map(smbGrid);
     var empty = /查無資料|沒有資料/.test(answer.body.innerText);
     if (!tables.length && !empty) return ordinary('no table');
@@ -203,12 +208,25 @@ const bankFillScript = r'''
 })''';
 
 const cardScript = r'''
-(async function(range, open, direct){
+(async function(range, open, direct, reload){
   var docs = [];
   (function visit(win) { try { docs.push([win.document, win]); for (var i = 0; i < win.frames.length; i++) visit(win.frames[i]); } catch (e) {} })(window);
   if (docs.some(function(d){ return d[0].querySelector('#USERIDTEXT, input[name="USERIDTEXT"]'); })) return {state: 'login'};
+  var inquiry = '/netbank/servlet/TrxDispatcher?trx=com.lb.wibc.trx.CrdDetailInq&state=prompt';
+  function stale(doc) { return doc.body && doc.body.hasAttribute('data-smb-stale'); }
+  if (reload) {
+    // The pages on screen are marked, so that a slow load is not mistaken for the fresh page.
+    docs.forEach(function(d){ if (d[0].body) d[0].body.setAttribute('data-smb-stale', '1'); });
+    var again = null;
+    docs.forEach(function(d){ again = again || d[0].querySelector('a[href*="CrdDetailInq"]'); });
+    if (window.frames['main']) window.frames['main'].location.href = inquiry;
+    else if (again) again.click();
+    else window.location.reload();
+    return {state: 'opened'};
+  }
   for (var i = 0; i < docs.length; i++) {
     var doc = docs[i][0], win = docs[i][1];
+    if (stale(doc)) continue;
     var type = doc.querySelector('select[name="TYPE"]'), period = doc.querySelector('select[name="RANGE"]');
     if (!type || !period || !type.querySelector('option[value="002"]')) continue;
     type.value = '002'; type.dispatchEvent(new Event('change', {bubbles: true}));
@@ -229,15 +247,45 @@ const cardScript = r'''
     trigger();
     return {state: 'submitted'};
   }
-  if (docs.some(function(d){ return String(d[1].location.href).indexOf('CrdDetailInq') >= 0; })) return {state: 'present'};
+  if (docs.some(function(d){ return !stale(d[0]) && String(d[1].location.href).indexOf('CrdDetailInq') >= 0; })) return {state: 'present'};
   if (!open) return {state: 'waiting'};
   var menu = null;
   docs.forEach(function(d){ menu = menu || d[0].querySelector('a[href*="CrdDetailInq"]'); });
   if (menu) menu.click();
-  else if (window.frames['main']) window.frames['main'].location.href = '/netbank/servlet/TrxDispatcher?trx=com.lb.wibc.trx.CrdDetailInq&state=prompt';
+  else if (window.frames['main']) window.frames['main'].location.href = inquiry;
   else return {state: 'waiting'};
   return {state: 'opened'};
 })''';
+
+/// Cell texts of every table in this page and its same-site frames. Form fields are not read.
+const tablesScript =
+    '(function(){\n'
+    '$gridScript\n'
+    r'''
+  var out = [];
+  function visit(win) {
+    try {
+      win.document.querySelectorAll('table').forEach(function(table) {
+        if (window.__smbFresh && table.hasAttribute('data-smb-old')) return;
+        out.push(smbGrid(table));
+      });
+      for (var i = 0; i < win.frames.length; i++) visit(win.frames[i]);
+    } catch (e) {}
+  }
+  visit(window);
+  return out;
+})()''';
+
+/// The bank's "host busy" page, among what arrived since the query was sent.
+const hostBusyScript = r'''
+(function visit(win) {
+  try {
+    var body = win.document.body;
+    if (body && !body.hasAttribute('data-smb-old') && /主機忙/.test(body.innerText)) return true;
+    for (var i = 0; i < win.frames.length; i++) if (visit(win.frames[i])) return true;
+  } catch (e) {}
+  return false;
+})(window);''';
 
 const cardShapeScript = r'''
 (function(){

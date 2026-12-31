@@ -11,6 +11,7 @@ import '../../core/sync_timing.dart';
 import '../app_log.dart';
 import '../l10n.dart';
 import '../store.dart';
+import 'card_statement.dart';
 import 'center.dart';
 import 'scripts.dart';
 import 'web.dart';
@@ -39,6 +40,8 @@ class BankPortal extends ChangeNotifier {
         _notify();
       },
       onAlert: (message) {
+        // Closed without a word: there is nothing for the user to decide.
+        if (_cards.alert(message)) return;
         if (!quiet) {
           status = message;
           _notify();
@@ -67,24 +70,9 @@ class BankPortal extends ChangeNotifier {
       'https://netbank.hncb.com.tw/netbank/servlet/TrxDispatcher'
       '?Recognition=private&state=prompt&target=InsAnTr&trx=com.lb.wibc.trx.Login';
 
-  /// Cell texts of every table in this page and its same-site frames. Form fields are not read.
-  static const _tables =
-      '''
-(function(){
-  $gridScript
-  var out = [];
-  function visit(win) {
-    try {
-      win.document.querySelectorAll('table').forEach(function(table) {
-        if (window.__smbFresh && table.hasAttribute('data-smb-old')) return;
-        out.push(smbGrid(table));
-      });
-      for (var i = 0; i < win.frames.length; i++) visit(win.frames[i]);
-    } catch (e) {}
-  }
-  visit(window);
-  return out;
-})()''';
+  /// For now a run reads only the card statement, for the periods the user picked; the account
+  /// statements are kept for a later step.
+  static const cardOnly = true;
 
   static bool _isBank(String host) => host == 'hncb.com.tw' || host.endsWith('.hncb.com.tw');
 
@@ -139,10 +127,8 @@ class BankPortal extends ChangeNotifier {
   var _directOff = false;
   final _done = <String>{};
 
-  // The debit card statement page, read after the accounts.
-  var _cardRange = 0, _cardTries = 0, _cardOpens = 0;
-  var _cardSubmitted = false, _cardDone = false;
-  var _cardRows = <BankRow>[];
+  // The debit card statement page.
+  late CardStatementReader _cards = _newReader();
 
   /// Where the card's purchases go, and the first day wanted.
   ({String bank, String since})? _cardAccount;
@@ -200,7 +186,7 @@ class BankPortal extends ChangeNotifier {
   }
 
   void resetMapping() {
-    center.state.removeWhere((k) => k.startsWith('bank.hncb.'));
+    center.state.forgetBankMapping();
     needsStart = true;
     _done.clear();
     _part = 0;
@@ -226,12 +212,19 @@ class BankPortal extends ChangeNotifier {
 
   /// One step of the script per call: fill the login, open the inquiry, query, read.
   Future<void> tick() async {
-    if (_ticking || _disposed) return;
+    if (_ticking || _disposed || preview != null || needsMapping) return;
+    // Checked before waiting on the page, so that one that never finishes loading is retried too.
+    final overdue = center.automation.sync && _cards.overdue;
     final host = web.url?.host;
-    if (host == null || !_isBank(host) || web.loading || preview != null || needsMapping) return;
+    if (!overdue && (host == null || !_isBank(host) || web.loading)) return;
     _ticking = true;
     try {
-      await _step();
+      if (overdue) {
+        await _advanceCards((cards) => cards.retry());
+        if (_cards.done) finished = true;
+      } else {
+        await _step();
+      }
     } finally {
       _ticking = false;
       _notify();
@@ -240,8 +233,9 @@ class BankPortal extends ChangeNotifier {
 
   Future<void> _step() async {
     if (_queried case final account?) return _readResult(account);
-    final mapped = mapping;
     final syncing = center.automation.sync;
+    if (cardOnly && syncing && _cardAccount != null && !finished) return _readCardsOnly();
+    final mapped = mapping;
     final next = !syncing || needsStart
         ? null
         : bankAccounts.where((a) => (mapped[a.id] ?? '').isNotEmpty && !_done.contains(a.id)).firstOrNull;
@@ -250,15 +244,15 @@ class BankPortal extends ChangeNotifier {
       final windows = _windows(next.id);
       range = windows[min(_part, windows.length - 1)];
     }
-    if (syncing && next == null && _done.isNotEmpty && !finished) {
-      if (!_cardDone) return _readCards();
+    if (syncing && !cardOnly && next == null && _done.isNotEmpty && !finished) {
+      if (!_cards.done) return _readCards();
       finished = true;
     }
     // ROC year, month, day of both ends, as the bank's form wants them.
     List<int> roc(CivilDate d) => [d.year - 1911, d.month, d.day];
     final step = await _send('($bankStepScript)(cfg)', {
       'cfg': {
-        'submit': next != null,
+        'submit': !cardOnly && next != null,
         'account': next?.id ?? '',
         'direct': !_directOff,
         'start': range == null ? [] : roc(range.start),
@@ -311,6 +305,7 @@ class BankPortal extends ChangeNotifier {
           _asked = true; // cancelling does not bring it straight back
           needsMapping = true;
         }
+        if (cardOnly && !needsStart && !needsMapping && !finished) await _readCardsOnly();
       case 'submitted':
         _queried = next?.id;
         _waited = 0;
@@ -396,7 +391,7 @@ class BankPortal extends ChangeNotifier {
     }
     if (failed) {
       problem = T('這一頁沒有找到交易明細');
-      AppLog.write('華南自動查詢 0 筆，表格結構：${BankParse.layout(PortalWeb.tables(await web.eval(_tables)))}');
+      AppLog.write('華南自動查詢 0 筆，表格結構：${BankParse.layout(PortalWeb.tables(await web.eval(tablesScript)))}');
     }
     if (found.isEmpty) {
       if (!failed) synced(account);
@@ -456,86 +451,70 @@ class BankPortal extends ChangeNotifier {
   }
 
   void _resetCards() {
-    _cardRange = _cardTries = _cardOpens = 0;
-    _cardSubmitted = _cardDone = false;
-    _cardRows = [];
+    _cards = _newReader();
     _cardAccount = null;
   }
 
-  /// One step per call: open the statement page, then ask for the unposted lines and three periods.
-  Future<void> _readCards() async {
+  CardStatementReader _newReader() => CardStatementReader(
+    ranges: center.state.cardRanges,
+    eval: web.eval,
+    send: _send,
+    stop: web.stop,
+    direct: () => !_directOff,
+    directFailed: () => _directOff = true,
+  );
+
+  /// Card purchases go to the mapped account that already holds some, else the first mapped one.
+  Future<void> _readCardsOnly() async {
     if (_cardAccount == null) {
-      _cardDone = true;
-      return;
+      final current = mapping;
+      final mapped = bankAccounts.where((a) => (current[a.id] ?? '').isNotEmpty).toList();
+      final used = mapped.where(
+        (bank) => store.book.transactions.any(
+          (t) =>
+              t.accountId == current[bank.id] &&
+              t.id.startsWith('bank-hncb-') &&
+              (t.note.startsWith('刷卡') || t.note.contains('簽帳扣')),
+        ),
+      );
+      final account = (used.firstOrNull ?? mapped.firstOrNull)?.id;
+      if (account == null) return;
+      // The picked periods say how far back to go; a date set for this run still narrows them.
+      _cardAccount = (bank: account, since: _picked == null ? '' : '${taipeiDay(_picked!)}');
     }
+    if (!_cards.done) await _readCards();
+    if (_cards.done) finished = true;
+  }
+
+  Future<void> _readCards() async {
+    if (_cardAccount == null) return _cards.skip();
     status = T('讀取簽帳卡刷卡紀錄…');
-    _cardTries++;
-    if (_cardSubmitted) {
-      await web.eval('window.__smbFresh = true');
-      final tables = PortalWeb.tables(await web.eval(_tables));
-      var answered = BankParse.hasCardStatement(tables);
-      // A period without purchases may come back as a plain "no data" page.
-      if (!answered && _cardTries > 2) answered = await web.eval(nothingFoundScript) == true;
-      if (answered) return _takeCards(tables);
-    } else {
-      // Opened once; once more only if nothing has shown up after a while.
-      final open = _cardOpens == 0 || (_cardOpens == 1 && _cardTries > 10);
-      final step = await _send('($cardScript)(range, open, direct)', {
-        'range': _cardRange,
-        'open': open,
-        'direct': !_directOff,
-      });
-      switch (step['state']) {
-        case 'submitted':
-          _cardSubmitted = true;
-          _cardTries = 0;
-        case 'answer':
-          final tables = PortalWeb.tables(step['tables']);
-          if (BankParse.hasCardStatement(tables) || step['empty'] == true) {
-            _takeCards(tables);
-          } else {
-            _directOff = true;
-            AppLog.write('華南直接查詢讀不到刷卡紀錄，表格結構：${BankParse.layout(tables)}');
-          }
-          return;
-        case 'opened':
-          _cardOpens++;
-        case 'login':
-          _finishCards(complete: false);
-      }
-    }
-    if (_cardTries > 20) {
-      final tables = PortalWeb.tables(await web.eval(_tables));
-      final page = await web.eval(cardShapeScript) ?? '';
-      AppLog.write('華南刷卡紀錄讀取失敗（期別 $_cardRange，已送出 $_cardSubmitted），頁面：$page，表格結構：${BankParse.layout(tables)}');
-      _finishCards(complete: false);
-    }
+    await _advanceCards((cards) => cards.step());
   }
 
-  /// One period of the statement has been read.
-  void _takeCards(List<List<List<String>>> tables) {
-    _cardRows.addAll(BankParse.huaNan(tables).where((r) => r.summary.startsWith('刷卡')));
-    _cardSubmitted = false;
-    _cardTries = _cardOpens = 0;
-    _cardRange++;
-    if (_cardRange > 3) _finishCards(complete: true);
+  /// Runs one step of the reader and books what it got once it is through.
+  Future<void> _advanceCards(Future<void> Function(CardStatementReader cards) act) async {
+    final cards = _cards;
+    final was = cards.done;
+    await act(cards);
+    // Started over while the page was answering.
+    if (!identical(cards, _cards) || was || !cards.done) return;
+    _finishCards(cards);
   }
 
-  void _finishCards({required bool complete}) {
-    _cardDone = true;
+  void _finishCards(CardStatementReader cards) {
     final target = _cardAccount;
     if (target == null) return;
     final found = [
-      for (final r in _cardRows)
+      for (final r in cards.rows)
         if (r.dayKey.compareTo(target.since) >= 0) r,
     ];
-    _cardRows = [];
     if (found.isNotEmpty) {
       _book(found, bankAccount: target.bank, complete: false);
-    } else if (added == 0 && complete) {
+    } else if (added == 0 && cards.complete) {
       status = T('刷卡紀錄沒有新明細');
     }
-    if (!complete) {
+    if (!cards.complete) {
       problem = T('簽帳卡刷卡紀錄沒有讀完，下次同步會再試');
       status = problem!;
     }
@@ -560,7 +539,7 @@ class BankPortal extends ChangeNotifier {
     final host = web.url?.host;
     if (host == null || !_isBank(host)) return [];
     await web.eval('window.__smbFresh = $fresh');
-    final tables = PortalWeb.tables(await web.eval(_tables));
+    final tables = PortalWeb.tables(await web.eval(tablesScript));
     final rows = BankParse.huaNan(tables);
     // Without a real sample of the page, this is what a fix is made from. No contents.
     if (rows.isEmpty && !fresh) AppLog.write('華南擷取 0 筆，表格結構：${BankParse.layout(tables)}');
