@@ -17,7 +17,7 @@ class MembershipScreen extends StatelessWidget {
   const MembershipScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => SmbPage(title: T('會員權益'), children: const [MembershipBody()]);
+  Widget build(BuildContext context) => SmbPage(title: T('會員權益'), large: true, children: const [MembershipBody()]);
 }
 
 /// Also the last page of the introduction.
@@ -219,6 +219,7 @@ class _LogScreenState extends State<LogScreen> {
   @override
   Widget build(BuildContext context) => SmbPage(
     title: T('執行紀錄'),
+    large: true,
     actions: [
       Builder(
         builder: (context) => IconButton(

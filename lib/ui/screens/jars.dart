@@ -34,8 +34,6 @@ class JarsScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Fa('fa-piggy-bank', size: 20, color: theme.primary),
-                      const SizedBox(width: 10),
                       Expanded(
                         child: Text(store.accountName(jar.id), style: const TextStyle(fontWeight: FontWeight.w700)),
                       ),
@@ -56,31 +54,19 @@ class JarsScreen extends StatelessWidget {
                       rule.paused ? T('自動存錢已暫停') : T('下次自動存 {0}', [rule.next(store.today) ?? '-']),
                       style: TextStyle(color: theme.muted, fontSize: 12.5),
                     ),
-                  const SizedBox(height: 10),
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Expanded(
-                        child: WideButton(
-                          T('存入'),
-                          onPressed: () => context.push(MoveMoneyForm(jar.id, deposit: true), dialog: true),
+                      for (final (label, page) in [
+                        (T('存入'), () => MoveMoneyForm(jar.id, deposit: true) as Widget),
+                        (T('提領'), () => MoveMoneyForm(jar.id, deposit: false) as Widget),
+                        (T('編輯'), () => JarForm(jar: jar) as Widget),
+                      ])
+                        TextButton(
+                          style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                          onPressed: () => context.push(page(), dialog: true),
+                          child: Text(label, style: const TextStyle(fontSize: 17)),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: WideButton(
-                          T('提領'),
-                          secondary: true,
-                          onPressed: () => context.push(MoveMoneyForm(jar.id, deposit: false), dialog: true),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: WideButton(
-                          T('編輯'),
-                          secondary: true,
-                          onPressed: () => context.push(JarForm(jar: jar), dialog: true),
-                        ),
-                      ),
                     ],
                   ),
                 ],

@@ -162,7 +162,7 @@ class _SyncGateState extends State<SyncGate> {
         }
         if (!services.sync.consent.signed) {
           return Scaffold(
-            appBar: AppBar(title: Text(widget.title)),
+            appBar: SmbNavBar(title: widget.title),
             body: SafeArea(child: ConsentView(done: () => setState(() {}))),
           );
         }
@@ -428,8 +428,8 @@ class _BankPortalViewState extends State<_BankPortalView> with PortalHost {
         // With automatic sync off the user works on the website, so it is not covered.
         final hidden = sync.automation.sync && !_showPage && !checking;
         return Scaffold(
-          appBar: AppBar(
-            title: Text(T('華南銀行')),
+          appBar: SmbNavBar(
+            title: T('華南銀行'),
             actions: [
               _Menu([
                 (T('自動登入設定'), () => _open(LoginForm(site: 'hncb', fields: huaNanFields))),
@@ -572,8 +572,8 @@ class _InvoiceViewState extends State<_InvoiceView> with PortalHost {
       builder: (context, _) {
         final hidden = sync.automation.sync && !_showPage && !portal.needsHelp;
         return Scaffold(
-          appBar: AppBar(
-            title: Text(T('電子發票')),
+          appBar: SmbNavBar(
+            title: T('電子發票'),
             actions: [
               _Menu([
                 (T('自動登入設定'), () => _open(login)),
@@ -729,8 +729,8 @@ class _TransitViewState extends State<_TransitView> with PortalHost {
       builder: (context, _) {
         final covered = !_showPage && !portal.waitingTap;
         return Scaffold(
-          appBar: AppBar(
-            title: Text(widget.card.title),
+          appBar: SmbNavBar(
+            title: widget.card.title,
             actions: [
               _Menu([
                 (T('卡片資料設定'), _settings),
@@ -817,8 +817,8 @@ class _CustomBankViewState extends State<_CustomBankView> with PortalHost {
       listenable: portal,
       builder: (context, _) {
         return Scaffold(
-          appBar: AppBar(
-            title: Text(widget.bank.name),
+          appBar: SmbNavBar(
+            title: widget.bank.name,
             actions: [
               _Menu([(T('自動登入設定'), _settings), (T('忘記查詢步驟'), portal.forgetSteps), (T('重新連線'), portal.reload)]),
             ],
@@ -862,8 +862,8 @@ class ReportTextScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(T('回報內容')),
+    appBar: SmbNavBar(
+      title: T('回報內容'),
       actions: [
         TextButton(onPressed: () => shareBytes(context, 'StrawMB-report.txt', utf8.encode(text)), child: Text(T('分享'))),
       ],

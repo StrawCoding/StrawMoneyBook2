@@ -39,28 +39,24 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     Widget row(LedgerCategory c) => EntryRow(
       icon: c.icon ?? 'fa-tag',
       title: c.name,
-      chevron: true,
       onTap: () => context.push(CategoryForm(category: c, kind: c.kind), dialog: true),
     );
 
     return SmbPage(
-      title: T('分類管理'),
-      actions: [IconButton(tooltip: T('新增分類'), onPressed: add, icon: const Icon(Icons.add))],
+      title: T('分類'),
+      large: true,
+      actions: [
+        TextButton(onPressed: () => context.push(CategoryOrderScreen(_kind)), child: Text(T('排序'))),
+        IconButton(tooltip: T('新增分類'), onPressed: add, icon: const Icon(Icons.add)),
+      ],
       children: [
-        Segments(
-          [(CategoryKind.expense, T('支出')), (CategoryKind.income, T('收入'))],
-          _kind,
-          onChanged: (v) => setState(() => _kind = v),
-        ),
-        SmbSection(
-          children: [
-            EntryRow(
-              leading: const Fa('fa-arrow-right-arrow-left', size: 16),
-              title: T('排序與群組'),
-              chevron: true,
-              onTap: () => context.push(CategoryOrderScreen(_kind)),
-            ),
-          ],
+        SmbCard(
+          padding: const EdgeInsets.all(16),
+          child: Segments(
+            [(CategoryKind.expense, T('支出')), (CategoryKind.income, T('收入'))],
+            _kind,
+            onChanged: (v) => setState(() => _kind = v),
+          ),
         ),
         if (groups.isEmpty) EmptyState(T('還沒有分類'), action: T('新增分類'), onAction: add),
         for (final MapEntry(key: name, value: list) in groups.entries)
@@ -274,7 +270,7 @@ class IconPickerScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(T('選擇圖示'))),
+    appBar: SmbNavBar(title: T('選擇圖示')),
     body: SafeArea(
       child: GridView.builder(
         padding: const EdgeInsets.all(16),
@@ -346,7 +342,7 @@ class _CategoryOrderScreenState extends State<CategoryOrderScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(T('排序與群組'))),
+      appBar: SmbNavBar(title: T('排序與群組')),
       body: SafeArea(
         child: Column(
           children: [

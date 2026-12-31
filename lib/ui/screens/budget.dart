@@ -47,7 +47,7 @@ class BudgetSummaryCard extends StatelessWidget {
               Row(
                 children: [
                   SizedBox(
-                    width: 210,
+                    width: 180,
                     child: Segments(
                       [(false, T('本期')), (true, T('當日可用'))],
                       daily,
@@ -56,7 +56,7 @@ class BudgetSummaryCard extends StatelessWidget {
                   ),
                   const Spacer(),
                   TextButton(
-                    onPressed: () => context.push(BudgetScreen(day: day)),
+                    onPressed: () => context.push(BudgetScreen(day: day), dialog: true),
                     child: Text(T('查看')),
                   ),
                 ],
@@ -82,8 +82,15 @@ class BudgetSummaryCard extends StatelessWidget {
               const SizedBox(height: 8),
               Meter(ratio, label: T('預算')),
               if (reserved > 0)
-                Text(T('保留 {0}', [MoneyFormat.text(reserved)]), style: TextStyle(color: theme.muted, fontSize: 12.5)),
-              const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    T('保留 {0}', [MoneyFormat.text(reserved)]),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: theme.muted, fontSize: 13),
+                  ),
+                ),
+              const SizedBox(height: 8),
               _Ends(T('預算 {0}', [MoneyFormat.text(budget)]), T('已用 {0}', [MoneyFormat.text(spent)])),
             ],
           ),
@@ -137,13 +144,9 @@ class _BudgetScreenState extends State<BudgetScreen> {
 
     void addItem() => context.push(BudgetForm(periodKey: period.key), dialog: true);
 
-    Widget action(String title, String icon, VoidCallback run, {String value = ''}) => EntryRow(
-      leading: Fa(icon, size: 18),
-      title: title,
-      amount: value,
-      amountColor: theme.muted,
-      chevron: true,
-      onTap: run,
+    // Each tool is a card of its own.
+    Widget action(String title, String icon, VoidCallback run, {String value = '', IconData? symbol}) => SmbSection(
+      children: [MenuRow(title, icon, detail: value, symbol: symbol, onTap: run)],
     );
 
     Widget meterCard({
@@ -164,17 +167,24 @@ class _BudgetScreenState extends State<BudgetScreen> {
             children: [
               icon,
               const SizedBox(width: 8),
-              Flexible(
-                child: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    text: name,
+                    children: [
+                      if (daily)
+                        TextSpan(
+                          text: '  ${T('日均')}',
+                          style: TextStyle(color: theme.primary, fontSize: 11),
+                        ),
+                    ],
+                  ),
+                  style: TextStyle(color: theme.text, fontSize: 17),
+                ),
               ),
-              if (daily) ...[
-                const SizedBox(width: 6),
-                Text(T('日均'), style: TextStyle(color: theme.primary, fontSize: 11)),
-              ],
-              const Spacer(),
               Text(
                 T('剩 {0}', [MoneyFormat.text(remain)]),
-                style: amountStyle(remain < 0 ? theme.danger : theme.text, 14.5),
+                style: amountStyle(remain < 0 ? theme.danger : theme.text, 17, FontWeight.w400),
               ),
             ],
           ),
@@ -220,7 +230,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
         ),
         for (final row in overview.rows)
           meterCard(
-            icon: CategoryIcon(store.categoryIcon(row.item.categoryId), size: 18, color: theme.primary),
+            icon: CategoryIcon(store.categoryIcon(row.item.categoryId), size: 18, color: theme.text),
             name: store.categoryName(row.item.categoryId),
             daily: row.item.isDaily,
             remain: row.remainMinor,
@@ -233,7 +243,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
           () {
             final s = store.book.poolStats(pool, period.range, store.today);
             return meterCard(
-              icon: Fa('fa-vault', size: 16, color: theme.primary),
+              icon: Icon(Icons.layers, size: 20, color: theme.text),
               name: pool.name,
               remain: s.periodRemainMinor,
               ratio: s.periodBudgetMinor > 0 ? s.spentPeriodMinor / s.periodBudgetMinor : 0,
@@ -243,27 +253,28 @@ class _BudgetScreenState extends State<BudgetScreen> {
             );
           }(),
         if (empty) EmptyState(T('這一期還沒有預算'), icon: 'fa-chart-pie', action: T('新增分類預算'), onAction: addItem),
-        SmbSection(
-          children: [
-            if (empty && store.book.hasBudget(ledgerId, previous.key))
-              action(
-                T('沿用上期預算'),
-                'fa-rotate-left',
-                () => store.run((b) => b.copyBudget(ledgerId, previous.key, period.key)),
-              ),
-            if (!empty) action(T('新增分類預算'), 'fa-tag', addItem),
-            action(T('新增共享額度池'), 'fa-vault', () => context.push(PoolForm(periodKey: period.key), dialog: true)),
-            if (!empty)
-              action(
-                T('結餘自動轉帳'),
-                'fa-arrow-right-arrow-left',
-                () => context.push(AutoSaveScreen(period.key)),
-                value: rules > 0 ? T('已啟用 {0} 項', [rules]) : T('關閉'),
-              ),
-            if (period.range.end < store.today && overview.remainMinor > 0)
-              action(T('結餘存入帳戶'), 'fa-piggy-bank', () => context.push(SurplusForm(overview.remainMinor), dialog: true)),
-          ],
+        if (empty && store.book.hasBudget(ledgerId, previous.key))
+          action(
+            T('沿用上期預算'),
+            'fa-rotate-left',
+            () => store.run((b) => b.copyBudget(ledgerId, previous.key, period.key)),
+          ),
+        if (!empty) action(T('新增分類預算'), '', addItem, symbol: Icons.add),
+        action(
+          T('新增共享額度池'),
+          '',
+          () => context.push(PoolForm(periodKey: period.key), dialog: true),
+          symbol: Icons.layers_outlined,
         ),
+        if (!empty)
+          action(
+            T('結餘自動轉帳'),
+            'fa-arrow-right-arrow-left',
+            () => context.push(AutoSaveScreen(period.key)),
+            value: rules > 0 ? T('已啟用 {0} 項', [rules]) : T('關閉'),
+          ),
+        if (period.range.end < store.today && overview.remainMinor > 0)
+          action(T('結餘存入帳戶'), 'fa-piggy-bank', () => context.push(SurplusForm(overview.remainMinor), dialog: true)),
       ],
     );
   }

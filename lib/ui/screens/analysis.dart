@@ -78,8 +78,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     final assets = _assetCards(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(T('分析')),
+      appBar: SmbNavBar(
+        title: T('分析'),
         actions: [
           Builder(
             builder: (context) => TextButton(onPressed: () => csv(context), child: const Text('CSV')),

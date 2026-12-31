@@ -48,31 +48,37 @@ class AccountsScreen extends StatelessWidget {
       ),
     );
 
-    Widget drill(String title, int minor, Widget page, {Color? color}) => EntryRow(
-      title: title,
-      amount: MoneyFormat.text(minor),
-      amountColor: color,
-      chevron: true,
-      onTap: () => context.push(page),
+    Widget drill(String title, int minor, Widget page, {Color? color}) => InkWell(
+      onTap: () => context.push(page, dialog: true),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(title, style: TextStyle(color: theme.text, fontSize: 17)),
+            ),
+            Text(MoneyFormat.text(minor), style: amountStyle(color ?? theme.text, 17, FontWeight.w400)),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right, size: 18, color: theme.muted),
+          ],
+        ),
+      ),
     );
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(T('資產')),
-        leadingWidth: 130,
-        leading: const Padding(
-          padding: EdgeInsets.only(left: 12),
-          child: FittedBox(child: LedgerSwitcher()),
-        ),
+      appBar: SmbNavBar(
+        title: T('資產'),
+        leading: const Glass(child: LedgerSwitcher(iconOnly: true)),
         actions: [
-          TextButton.icon(
-            onPressed: () => context.push(const AccountManagementScreen()),
-            icon: Fa('fa-gear', size: 16, color: theme.primary),
-            label: Text(T('管理帳戶')),
+          IconButton(
+            tooltip: T('管理帳戶'),
+            onPressed: () => context.push(const AccountManagementScreen(), dialog: true),
+            icon: Fa('fa-gear', size: 20, color: theme.text),
           ),
         ],
       ),
       body: SafeArea(
+        top: false,
         bottom: false,
         child: SmbList(
           children: [
@@ -107,14 +113,24 @@ class AccountsScreen extends StatelessWidget {
                 ],
               ),
             ),
-            SmbSection(
-              title: T('資產簡表'),
-              children: [
-                drill(T('借出'), loans.receivable, const LoansScreen(lend: true)),
-                drill(T('借入'), loans.payable, const LoansScreen(lend: false)),
-                drill(T('有價證券'), store.book.includedSecuritiesMinor(ledgerId), const SecuritiesScreen()),
-                drill(T('信用卡欠款'), debt, const CardsScreen(), color: debt > 0 ? theme.danger : null),
-              ],
+            SmbCard(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                    child: Text(
+                      T('資產簡表'),
+                      style: TextStyle(color: theme.text, fontSize: 17, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  drill(T('借出'), loans.receivable, const LoansScreen(lend: true)),
+                  drill(T('借入'), loans.payable, const LoansScreen(lend: false)),
+                  drill(T('有價證券'), store.book.includedSecuritiesMinor(ledgerId), const SecuritiesScreen()),
+                  drill(T('信用卡欠款'), debt, const CardsScreen(), color: debt > 0 ? theme.danger : null),
+                ],
+              ),
             ),
             Text(T('資產帳戶'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             if (groups.isEmpty)
@@ -137,22 +153,37 @@ class AccountsScreen extends StatelessWidget {
                   listenable: settings,
                   builder: (context, _) {
                     final closed = settings.string('assets.collapsed').split('\n').contains(key);
-                    return SmbSection(
-                      children: [
-                        EntryRow(
-                          title: name,
-                          amount: MoneyFormat.text(total),
-                          amountColor: theme.muted,
-                          leading: Icon(closed ? Icons.chevron_right : Icons.expand_more, color: theme.muted),
-                          onTap: () {
-                            final all = settings.string('assets.collapsed').split('\n').toSet();
-                            all.contains(key) ? all.remove(key) : all.add(key);
-                            settings.set('assets.collapsed', all.where((e) => e.isNotEmpty).join('\n'));
-                          },
-                        ),
-                        if (!closed)
-                          for (final a in members) AccountRow(a),
-                      ],
+                    return SmbCard(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Column(
+                        children: [
+                          InkWell(
+                            onTap: () {
+                              final all = settings.string('assets.collapsed').split('\n').toSet();
+                              all.contains(key) ? all.remove(key) : all.add(key);
+                              settings.set('assets.collapsed', all.where((e) => e.isNotEmpty).join('\n'));
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      name,
+                                      style: TextStyle(color: theme.text, fontSize: 17, fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
+                                  Text(MoneyFormat.text(total), style: amountStyle(theme.muted, 17, FontWeight.w400)),
+                                  const SizedBox(width: 4),
+                                  Icon(closed ? Icons.chevron_right : Icons.expand_more, size: 18, color: theme.muted),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (!closed)
+                            for (final a in members) AccountRow(a, chevron: false),
+                        ],
+                      ),
                     );
                   },
                   key: ValueKey('$key$closed'),
@@ -166,7 +197,8 @@ class AccountsScreen extends StatelessWidget {
 }
 
 class AccountRow extends StatelessWidget {
-  const AccountRow(this.account, {super.key, this.trailing});
+  const AccountRow(this.account, {super.key, this.trailing, this.chevron = true});
+  final bool chevron;
   final Account account;
   final Widget? trailing;
 
@@ -184,7 +216,7 @@ class AccountRow extends StatelessWidget {
         title: account.name,
         detail: note,
         amount: accountMoney(context, context.store.money(account), account.id),
-        chevron: true,
+        chevron: chevron,
         onTap: () => context.push(AccountScreen(account.id)),
       ),
     );
@@ -284,8 +316,8 @@ class _ReorderScreenState extends State<ReorderScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.title),
+    appBar: SmbNavBar(
+      title: widget.title,
       actions: [
         TextButton(
           onPressed: () {
@@ -423,8 +455,8 @@ class AccountScreen extends StatelessWidget {
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(T('帳戶詳情')),
+      appBar: SmbNavBar(
+        title: T('帳戶詳情'),
         actions: [
           if (!archived)
             TextButton(

@@ -58,9 +58,46 @@ class ThemeScreen extends StatelessWidget {
 
         return SmbPage(
           title: T('主題'),
+          large: true,
           children: [
             SmbSection(
-              title: T('配色'),
+              title: T('預覽'),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Container(
+                    width: double.infinity,
+                    color: theme.bg,
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(color: theme.card, borderRadius: BorderRadius.circular(theme.radius)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(T('本月'), style: TextStyle(color: theme.muted, fontSize: 13)),
+                            Text('12,345', style: amountStyle(theme.text, 22, FontWeight.w700)),
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                              decoration: ShapeDecoration(color: theme.primary, shape: const StadiumBorder()),
+                              child: Text(
+                                T('快速新增'),
+                                style: TextStyle(color: theme.onPrimary, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            SmbSection(
+              title: T('主題方案'),
               children: [
                 for (final t in SmbTheme.all)
                   Semantics(
@@ -80,13 +117,12 @@ class ThemeScreen extends StatelessWidget {
                         padding: const EdgeInsets.all(14),
                         child: Row(
                           children: [
-                            Expanded(child: Text(L(t.name))),
                             for (final c in [t.bg, t.card, t.primary, t.text])
-                              Padding(padding: const EdgeInsets.only(left: 4), child: dot(c)),
-                            SizedBox(
-                              width: 32,
-                              child: t.id == settings.themeId ? Icon(Icons.check, color: theme.primary) : null,
+                              Padding(padding: const EdgeInsets.only(right: 6), child: dot(c)),
+                            Expanded(
+                              child: Text(L(t.name), style: TextStyle(color: theme.text, fontSize: 17)),
                             ),
+                            if (t.id == settings.themeId) Icon(Icons.check, color: theme.primary),
                           ],
                         ),
                       ),

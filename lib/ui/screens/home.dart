@@ -119,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
             const SizedBox(height: 8),
-            InfoRow(T('結餘'), MoneyFormat.text(totals.netMinor, signed: true)),
+            InfoRow(T('結餘'), MoneyFormat.text(totals.netMinor)),
           ],
         ),
       ),
@@ -136,13 +136,13 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           IconButton(
             tooltip: T('搜尋交易'),
-            onPressed: () => context.push(const SearchScreen()),
-            icon: const Fa('fa-magnifying-glass', size: 18),
+            onPressed: () => context.push(const SearchScreen(), dialog: true),
+            icon: Fa('fa-magnifying-glass', size: 18, color: theme.primary),
           ),
           IconButton(
             tooltip: T('交易日曆'),
-            onPressed: () => context.push(const CalendarScreen()),
-            icon: const Fa('fa-calendar-days', size: 18),
+            onPressed: () => context.push(const CalendarScreen(), dialog: true),
+            icon: Fa('fa-calendar-days', size: 18, color: theme.primary),
           ),
         ],
       ),
@@ -152,28 +152,65 @@ class _HomeScreenState extends State<HomeScreen> {
           action: T('立即記帳'),
           onAction: () => context.push(const EntryScreen(), dialog: true),
         ),
+      // A day and its entries share one card.
       for (final group in groups)
-        SmbSection(
-          title: group.dayKey,
-          trailing: Text(
-            [
-              if (group.incomeMinor != 0) '${T('收')} ${MoneyFormat.text(group.incomeMinor)}',
-              if (group.expenseMinor != 0) '${T('支')} ${MoneyFormat.text(group.expenseMinor)}',
-            ].join('  '),
-            style: TextStyle(color: theme.muted, fontSize: 12.5),
+        SmbCard(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        group.dayKey,
+                        style: TextStyle(color: theme.text, fontSize: 15, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Text(
+                      '${T('收')} ${MoneyFormat.text(group.incomeMinor)}',
+                      style: TextStyle(color: theme.ok, fontSize: 12),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${T('支')} ${MoneyFormat.text(group.expenseMinor)}',
+                      style: TextStyle(color: theme.danger, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              for (final tx in group.items) TransactionRow(tx, showsDay: false),
+            ],
           ),
-          children: [for (final tx in group.items) TransactionRow(tx, showsDay: false)],
         ),
     ];
 
+    // The bar's height arrives as bottom padding; the button floats just above it.
+    final bar = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'add',
-        onPressed: () => context.push(const EntryScreen(), dialog: true),
-        icon: const Icon(Icons.add),
-        label: Text(T('快速新增')),
+      body: SafeArea(
+        bottom: false,
+        child: Stack(
+          children: [
+            SmbList(padBottom: 76, children: children),
+            Positioned(
+              right: 20,
+              bottom: bar + 12,
+              child: FilledButton(
+                key: const ValueKey('home-fab'),
+                onPressed: () => context.push(const EntryScreen(), dialog: true),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+                child: Text('+ ${T('快速新增')}'),
+              ),
+            ),
+          ],
+        ),
       ),
-      body: SafeArea(bottom: false, child: SmbList(padBottom: 96, children: children)),
     );
   }
 }

@@ -1,4 +1,4 @@
-/// The four tabs.
+/// The five tabs, as SMB's nav items.
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +8,7 @@ import 'accounts.dart';
 import 'analysis.dart';
 import 'features.dart';
 import 'home.dart';
+import 'settings.dart';
 
 /// Bumped when a flow ends on the home tab.
 final homeRequests = ValueNotifier<int>(0);
@@ -37,13 +38,20 @@ class _RootScreenState extends State<RootScreen> {
     super.dispose();
   }
 
-  static const _pages = [HomeScreen(), AnalysisScreen(), AccountsScreen(), FeaturesScreen()];
+  static const _pages = [HomeScreen(), AnalysisScreen(), AccountsScreen(), FeaturesScreen(), SettingsScreen()];
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.smb;
-    final tabs = [(T('首頁'), 'fa-house'), (T('分析'), 'fa-chart-pie'), (T('資產'), 'fa-wallet'), (T('功能'), 'fa-grip')];
+    final tabs = [
+      (T('首頁'), 'fa-house'),
+      (T('分析'), 'fa-chart-pie'),
+      (T('資產'), 'fa-wallet'),
+      (T('功能'), 'fa-grip'),
+      (T('設定'), 'fa-gear'),
+    ];
     return Scaffold(
+      // Lists scroll behind the floating bar.
+      extendBody: true,
       body: IndexedStack(
         index: _tab,
         children: [
@@ -51,20 +59,13 @@ class _RootScreenState extends State<RootScreen> {
           for (var i = 0; i < _pages.length; i++) _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() {
+      bottomNavigationBar: SmbTabBar(
+        tabs: tabs,
+        index: _tab,
+        onSelected: (i) => setState(() {
           _tab = i;
           _built.add(i);
         }),
-        destinations: [
-          for (final (title, icon) in tabs)
-            NavigationDestination(
-              label: title,
-              icon: Fa(icon, size: 20, color: theme.muted),
-              selectedIcon: Fa(icon, size: 20, color: theme.primary),
-            ),
-        ],
       ),
     );
   }

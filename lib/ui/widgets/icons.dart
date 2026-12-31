@@ -99,7 +99,7 @@ class CategoryIcon extends StatelessWidget {
 
 /// A category or account icon in its tinted circle.
 class IconBadge extends StatelessWidget {
-  const IconBadge(this.icon, {super.key, this.size = 40});
+  const IconBadge(this.icon, {super.key, this.size = 32});
   final String? icon;
   final double size;
 

@@ -30,8 +30,8 @@ class SettingsScreen extends StatelessWidget {
     final settings = services.settings;
     final theme = context.smb;
 
-    Widget row(String title, String icon, Widget Function() page, {String detail = ''}) =>
-        EntryRow(icon: icon, title: title, detail: detail, chevron: true, onTap: () => context.push(page()));
+    Widget row(String title, String icon, Widget Function() page) =>
+        MenuRow(title, icon, onTap: () => context.push(page()));
 
     Future<void> refreshReminders() => services.reminders.refresh(services.cardDues(store.book, store.today));
 
@@ -55,7 +55,7 @@ class SettingsScreen extends StatelessWidget {
         SmbSection(
           title: T('帳本與記帳'),
           children: [
-            row(T('帳本管理'), 'fa-book', LedgersScreen.new, detail: store.activeLedgerName),
+            row(T('帳本管理'), 'fa-book', LedgersScreen.new),
             row(T('分類管理'), 'fa-tags', CategoriesScreen.new),
             row(T('附加項目'), 'fa-receipt', AddonsScreen.new),
             row(T('自動分類規則'), 'fa-wand-magic-sparkles', RulesScreen.new),
@@ -128,11 +128,7 @@ class SettingsScreen extends StatelessWidget {
           children: [
             row(T('會員權益'), 'fa-money-check-dollar', MembershipScreen.new),
             row(T('執行紀錄'), 'fa-receipt', LogScreen.new),
-            InfoRow(
-              T('版本資訊'),
-              AppIdentity.current.test ? '$appVersion ${T('測試版')}' : appVersion,
-              color: theme.muted,
-            ),
+            InfoRow(T('版本資訊'), AppIdentity.current.test ? '$appVersion ${T('測試版')}' : appVersion, color: theme.muted),
           ],
         ),
       ],

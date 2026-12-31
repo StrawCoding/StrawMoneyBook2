@@ -38,6 +38,7 @@ import 'package:strawmoneybook2/ui/screens/sync_hub.dart';
 import 'package:strawmoneybook2/ui/screens/pending.dart';
 import 'package:strawmoneybook2/ui/screens/text_entry.dart';
 import 'package:strawmoneybook2/ui/screens/theme_screen.dart';
+import 'package:strawmoneybook2/ui/widgets/ios.dart';
 
 final _shots = Platform.environment['SMB_SHOTS'];
 
@@ -85,8 +86,11 @@ void main() {
     expect(store.loadFailure, isNull);
     expect(store.needsSetup, isFalse);
 
-    tester.view.physicalSize = const Size(1170, 2532);
+    // An iPhone 17, as in the reference pictures of the SwiftUI app.
+    tester.view.physicalSize = const Size(1206, 2622);
     tester.view.devicePixelRatio = 3;
+    tester.view.padding = const FakeViewPadding(top: 186, bottom: 102);
+    tester.view.viewPadding = const FakeViewPadding(top: 186, bottom: 102);
     addTearDown(tester.view.reset);
     final boundary = GlobalKey();
     await tester.pumpWidget(
@@ -116,7 +120,7 @@ void main() {
 
     await check('00-home');
     var index = 1;
-    for (final tab in ['分析', '資產', '功能']) {
+    for (final tab in ['分析', '資產', '功能', '設定']) {
       await tester.tap(find.text(tab).last);
       await check('0${index++}-tab');
     }
@@ -155,7 +159,27 @@ void main() {
     };
     final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
     for (final entry in screens.entries) {
-      navigator.push(MaterialPageRoute<void>(builder: (_) => entry.value));
+      // Settings pages and the advanced tools are pushed; the rest come up as sheets.
+      const pushed = {
+        'categories',
+        'ledgers',
+        'rates',
+        'addons',
+        'rules',
+        'theme',
+        'membership',
+        'data',
+        'audit',
+        'sync',
+        'analysis',
+        'features',
+        'settings',
+      };
+      navigator.push<void>(
+        pushed.contains(entry.key)
+            ? MaterialPageRoute<void>(builder: (_) => entry.value)
+            : SheetRoute<void>((_) => entry.value),
+      );
       await check(entry.key);
       navigator.pop();
       await tester.pump(const Duration(seconds: 1));

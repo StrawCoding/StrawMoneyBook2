@@ -105,7 +105,7 @@ class _LoginFormState extends State<LoginForm> {
         if (_values[i].text.isEmpty && !widget.optional.contains(i)) i,
     ];
     return Scaffold(
-      appBar: AppBar(title: Text(T('自動登入'))),
+      appBar: SmbNavBar(title: T('自動登入')),
       body: SafeArea(
         child: SmbList(
           children: [

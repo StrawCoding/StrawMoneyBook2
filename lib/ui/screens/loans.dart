@@ -29,19 +29,32 @@ class _LoansScreenState extends State<LoansScreen> {
     }
     void add() => context.push(LoanForm(isLend: _lend), dialog: true);
     return SmbPage(
-      title: T('借貸'),
+      title: T('借貸清單'),
       actions: [IconButton(tooltip: T('新增借貸'), onPressed: add, icon: const Icon(Icons.add))],
       children: [
-        SmbCard(
-          child: Column(
-            children: [
-              InfoRow(T('應收'), MoneyFormat.text(totals.receivable)),
-              InfoRow(T('應付'), MoneyFormat.text(totals.payable)),
-            ],
-          ),
+        SmbSection(
+          title: T('概覽'),
+          children: [
+            EntryRow(title: T('應收'), amount: MoneyFormat.text(totals.receivable)),
+            EntryRow(title: T('應付'), amount: MoneyFormat.text(totals.payable)),
+          ],
         ),
-        Segments([(true, T('借出')), (false, T('借入'))], _lend, onChanged: (v) => setState(() => _lend = v)),
-        Segments([(false, T('進行中')), (true, T('已結束'))], _finished, onChanged: (v) => setState(() => _finished = v)),
+        SmbSection(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Segments([(true, T('借出')), (false, T('借入'))], _lend, onChanged: (v) => setState(() => _lend = v)),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Segments(
+                [(false, T('進行中')), (true, T('已結束'))],
+                _finished,
+                onChanged: (v) => setState(() => _finished = v),
+              ),
+            ),
+          ],
+        ),
         if (names.isEmpty)
           EmptyState(
             _finished ? T('目前沒有已結束借貸') : T('目前沒有進行中借貸'),

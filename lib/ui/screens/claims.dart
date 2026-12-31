@@ -843,7 +843,7 @@ class _ClaimLineFormState extends State<ClaimLineForm> {
   Widget build(BuildContext context) {
     final store = context.store;
     return Scaffold(
-      appBar: AppBar(title: Text(T('編輯項目'))),
+      appBar: SmbNavBar(title: T('編輯項目')),
       body: SafeArea(
         child: SmbList(
           children: [

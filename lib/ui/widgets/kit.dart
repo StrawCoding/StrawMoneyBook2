@@ -2,6 +2,7 @@
 library;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoAlertDialog, CupertinoDialogAction, CupertinoTextField;
 
 import '../../app/format.dart';
 import '../../app/l10n.dart';
@@ -9,36 +10,70 @@ import '../../app/theme.dart';
 import '../../core/models.dart';
 import '../../core/dates.dart';
 import 'icons.dart';
+import 'ios.dart';
 
 export '../../app/format.dart';
 export '../../app/l10n.dart';
 export '../../app/theme.dart';
 export 'icons.dart';
+export 'ios.dart';
 
 extension ThemeContext on BuildContext {
   SmbTheme get smb => SmbTheme.of(this);
-  Future<T?> push<T>(Widget page, {bool dialog = false}) =>
-      Navigator.of(this).push<T>(MaterialPageRoute<T>(builder: (_) => page, fullscreenDialog: dialog));
+
+  /// [dialog] opens a sheet; anything pushed from inside a sheet stays in it.
+  Future<T?> push<T>(Widget page, {bool dialog = false}) {
+    final inside = SheetScope.of(this) != null;
+    return Navigator.of(this).push<T>(
+      dialog || inside ? SheetRoute<T>((_) => page, inner: !dialog) : MaterialPageRoute<T>(builder: (_) => page),
+    );
+  }
 }
 
 /// Keeps content readable on wide screens.
 const contentWidth = 640.0;
 
-/// A screen: title bar and a scrolling column of blocks.
+/// A screen: navigation bar and a scrolling column of blocks.
 class SmbPage extends StatelessWidget {
-  const SmbPage({super.key, required this.title, required this.children, this.actions, this.fab, this.bottom});
+  const SmbPage({
+    super.key,
+    required this.title,
+    required this.children,
+    this.actions,
+    this.fab,
+    this.bottom,
+    this.large = false,
+  });
   final String title;
   final List<Widget> children;
   final List<Widget>? actions;
   final Widget? fab, bottom;
 
+  /// The title is written large at the top of the page, as settings pages do.
+  final bool large;
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title), actions: actions),
+    appBar: SmbNavBar(title: large ? '' : title, actions: actions),
     floatingActionButton: fab,
     bottomNavigationBar: bottom,
     body: SafeArea(
-      child: SmbList(children: children, padBottom: fab == null ? 24 : 96),
+      top: false,
+      bottom: false,
+      child: SmbList(
+        padBottom: fab == null ? 24 : 96,
+        children: [
+          if (large)
+            Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: TextStyle(color: context.smb.text, fontSize: 34, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ...children,
+        ],
+      ),
     ),
   );
 }
@@ -54,7 +89,8 @@ class SmbList extends StatelessWidget {
       final side = box.maxWidth > contentWidth + 32 ? (box.maxWidth - contentWidth) / 2 : 16.0;
       return ListView.separated(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: EdgeInsets.fromLTRB(side, 12, side, padBottom),
+        // Room for the home indicator or the floating tab bar.
+        padding: EdgeInsets.fromLTRB(side, 8, side, padBottom + MediaQuery.paddingOf(context).bottom),
         itemCount: children.length,
         separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (_, i) => children[i],
@@ -94,13 +130,13 @@ class SmbSection extends StatelessWidget {
       children: [
         if (title != null || trailing != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
                     title ?? '',
-                    style: TextStyle(color: theme.muted, fontSize: 13, fontWeight: FontWeight.w600),
+                    style: TextStyle(color: theme.muted, fontSize: 17, fontWeight: FontWeight.w600),
                   ),
                 ),
                 ?trailing,
@@ -110,15 +146,19 @@ class SmbSection extends StatelessWidget {
         if (children.isNotEmpty)
           Card(
             clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(listRadius)),
             child: Column(
               children: [
-                for (var i = 0; i < children.length; i++) ...[if (i > 0) const Divider(indent: 16), children[i]],
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) const Divider(indent: 16, endIndent: 16),
+                  children[i],
+                ],
               ],
             ),
           ),
         if (footer != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
             child: Text(footer!, style: TextStyle(color: theme.muted, fontSize: 12)),
           ),
       ],
@@ -158,7 +198,7 @@ class EntryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.smb;
-    final small = TextStyle(color: theme.muted, fontSize: 12.5);
+    final small = TextStyle(color: theme.muted, fontSize: 12);
     return Semantics(
       selected: selected ?? false,
       button: onTap != null,
@@ -166,9 +206,9 @@ class EntryRow extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
+          constraints: const BoxConstraints(minHeight: 52),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
               children: [
                 if (selected != null) ...[
@@ -185,10 +225,7 @@ class EntryRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        title,
-                        style: TextStyle(color: theme.text, fontSize: 15.5, fontWeight: FontWeight.w500),
-                      ),
+                      Text(title, style: TextStyle(color: theme.text, fontSize: 17)),
                       if (detail.isNotEmpty) Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis, style: small),
                       for (final note in notes) Text(note, style: small.copyWith(color: noteColor)),
                     ],
@@ -205,7 +242,7 @@ class EntryRow extends StatelessWidget {
                         if (amount.isNotEmpty)
                           FittedBox(
                             fit: BoxFit.scaleDown,
-                            child: Text(amount, style: amountStyle(amountColor ?? theme.text, 15.5)),
+                            child: Text(amount, style: amountStyle(amountColor ?? theme.text, 17, FontWeight.w400)),
                           ),
                         if (caption != null) Text(caption!, maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
                       ],
@@ -213,6 +250,62 @@ class EntryRow extends StatelessWidget {
                   ),
                 ],
                 if (chevron) ...[const SizedBox(width: 4), Icon(Icons.chevron_right, color: theme.muted)],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A destination in a menu: a plain tinted icon and its name.
+class MenuRow extends StatelessWidget {
+  const MenuRow(
+    this.title,
+    this.icon, {
+    super.key,
+    required this.onTap,
+    this.detail = '',
+    this.chevron = true,
+    this.symbol,
+  });
+
+  /// A system symbol in place of the bundled [icon].
+  final IconData? symbol;
+  final String title, icon, detail;
+  final VoidCallback onTap;
+
+  /// Without one the row reads as a button, and is written in the tint.
+  final bool chevron;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.smb;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 26,
+                  child: Center(
+                    child: symbol != null
+                        ? Icon(symbol, size: 22, color: theme.primary)
+                        : Fa(icon, size: 19, color: theme.primary),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(title, style: TextStyle(color: chevron ? theme.text : theme.primary, fontSize: 17)),
+                ),
+                if (detail.isNotEmpty) Text(detail, style: TextStyle(color: theme.muted, fontSize: 17)),
+                if (chevron) ...[const SizedBox(width: 6), Icon(Icons.chevron_right, size: 20, color: theme.muted)],
               ],
             ),
           ),
@@ -349,31 +442,31 @@ Future<bool> confirm(
   String? message,
   String? action,
   bool destructive = true,
-}) async {
-  final theme = context.smb;
-  return await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          content: message == null ? null : Text(message),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(T('取消'))),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(action ?? T('確定'), style: TextStyle(color: destructive ? theme.danger : theme.primary)),
-            ),
-          ],
-        ),
-      ) ??
-      false;
-}
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => CupertinoAlertDialog(
+        title: Text(title),
+        content: message == null ? null : Text(message),
+        actions: [
+          CupertinoDialogAction(onPressed: () => Navigator.pop(context, false), child: Text(T('取消'))),
+          CupertinoDialogAction(
+            isDestructiveAction: destructive,
+            isDefaultAction: !destructive,
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(action ?? T('確定')),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 Future<void> alert(BuildContext context, String title, [String? message]) => showDialog<void>(
   context: context,
-  builder: (context) => AlertDialog(
+  builder: (context) => CupertinoAlertDialog(
     title: Text(title),
-    content: message == null ? null : SingleChildScrollView(child: SelectableText(message)),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(T('好')))],
+    content: message == null ? null : Text(message),
+    actions: [CupertinoDialogAction(onPressed: () => Navigator.pop(context), child: Text(T('好')))],
   ),
 );
 
@@ -384,17 +477,21 @@ Future<String?> askText(BuildContext context, String title, {String initial = ''
   final controller = TextEditingController(text: initial);
   return showDialog<String>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => CupertinoAlertDialog(
       title: Text(title),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        decoration: InputDecoration(hintText: hint),
-        onSubmitted: (v) => Navigator.pop(context, v),
+      content: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: CupertinoTextField(
+          controller: controller,
+          autofocus: true,
+          placeholder: hint,
+          style: TextStyle(color: context.smb.text),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(T('取消'))),
-        TextButton(onPressed: () => Navigator.pop(context, controller.text), child: Text(T('好'))),
+        CupertinoDialogAction(onPressed: () => Navigator.pop(context), child: Text(T('取消'))),
+        CupertinoDialogAction(onPressed: () => Navigator.pop(context, controller.text), child: Text(T('好'))),
       ],
     ),
   );
@@ -427,37 +524,28 @@ class _FormPageState extends State<FormPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.title),
-      leading: IconButton(
-        icon: const Icon(Icons.close),
-        tooltip: T('取消'),
-        onPressed: () => Navigator.of(context).pop(),
+    appBar: SmbNavBar(
+      title: widget.title,
+      leading: Glass(
+        child: TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(T('取消'))),
+      ),
+      actions: widget.onSave == null ? null : [TextButton(onPressed: _save, child: Text(widget.saveLabel ?? T('儲存')))],
+    ),
+    body: SafeArea(
+      top: false,
+      bottom: false,
+      child: SmbList(
+        children: [
+          if (_error != null)
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: context.smb.danger),
+            ),
+          ...widget.builder(context),
+        ],
       ),
     ),
-    bottomNavigationBar: widget.onSave == null
-        ? null
-        : SafeArea(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + MediaQuery.viewInsetsOf(context).bottom),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        _error!,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: context.smb.danger),
-                      ),
-                    ),
-                  WideButton(widget.saveLabel ?? T('儲存'), onPressed: _save),
-                ],
-              ),
-            ),
-          ),
-    body: SafeArea(child: SmbList(children: widget.builder(context))),
   );
 }
 
@@ -492,8 +580,11 @@ class Field extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Padding(
-        padding: const EdgeInsets.only(left: 4, bottom: 4),
-        child: Text(label, style: TextStyle(color: context.smb.muted, fontSize: 13)),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: Text(
+          label,
+          style: TextStyle(color: context.smb.muted, fontSize: 17, fontWeight: FontWeight.w600),
+        ),
       ),
       TextField(
         controller: controller,
@@ -531,10 +622,10 @@ class ValueRow extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 52),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             children: [
-              Text(title, style: TextStyle(color: theme.muted)),
+              Text(title, style: TextStyle(color: theme.text, fontSize: 17)),
               const SizedBox(width: 12),
               Expanded(
                 child: Row(
@@ -545,7 +636,7 @@ class ValueRow extends StatelessWidget {
                       child: Text(
                         value,
                         textAlign: TextAlign.end,
-                        style: TextStyle(color: theme.text),
+                        style: TextStyle(color: theme.muted, fontSize: 17),
                       ),
                     ),
                   ],
@@ -569,45 +660,72 @@ class SwitchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SwitchListTile.adaptive(
-    title: Text(title),
+    title: Text(title, style: TextStyle(color: context.smb.text, fontSize: 17)),
     subtitle: detail == null ? null : Text(detail!, style: TextStyle(color: context.smb.muted, fontSize: 12)),
     value: value,
     onChanged: onChanged,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+    activeTrackColor: const Color(0xff30d158),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
   );
 }
 
-/// Two to four exclusive choices in one row.
+/// The system's segmented control; [pills] is the separate capsules of the entry screen.
 class Segments<V> extends StatelessWidget {
-  const Segments(this.options, this.value, {super.key, required this.onChanged});
+  const Segments(this.options, this.value, {super.key, required this.onChanged, this.pills = false});
   final List<(V, String)> options;
   final V value;
   final ValueChanged<V> onChanged;
+  final bool pills;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.smb;
-    return Row(
-      children: [
-        for (var i = 0; i < options.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            child: Semantics(
-              selected: options[i].$1 == value,
-              child: FilledButton(
-                onPressed: () => onChanged(options[i].$1),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(44),
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  backgroundColor: options[i].$1 == value ? theme.primary : theme.button,
-                  foregroundColor: options[i].$1 == value ? theme.onPrimary : theme.text,
+    final track = (theme.dark ? Colors.white : Colors.black).withValues(alpha: theme.dark ? 0.12 : 0.07);
+    final thumb = theme.dark ? Colors.white.withValues(alpha: 0.28) : Colors.white;
+    Widget item((V, String) option) {
+      final on = option.$1 == value;
+      return Expanded(
+        child: Semantics(
+          selected: on,
+          button: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onChanged(option.$1),
+            child: Container(
+              height: pills ? 40 : 32,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: ShapeDecoration(
+                color: pills ? (on ? theme.primary : theme.button) : (on ? thumb : null),
+                shape: const StadiumBorder(),
+              ),
+              child: FittedBox(
+                child: Text(
+                  option.$2,
+                  style: TextStyle(
+                    color: pills && on ? theme.onPrimary : theme.text,
+                    fontSize: pills ? 17 : 13,
+                    fontWeight: on || pills ? FontWeight.w600 : FontWeight.w500,
+                  ),
                 ),
-                child: FittedBox(child: Text(options[i].$2)),
               ),
             ),
           ),
+        ),
+      );
+    }
+
+    if (pills) {
+      return Row(
+        children: [
+          for (final (i, option) in options.indexed) ...[if (i > 0) const SizedBox(width: 8), item(option)],
         ],
-      ],
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: ShapeDecoration(color: track, shape: const StadiumBorder()),
+      child: Row(children: [for (final option in options) item(option)]),
     );
   }
 }
@@ -754,7 +872,7 @@ class Stepper2 extends StatelessWidget {
       IconButton(
         tooltip: T('上一期'),
         onPressed: onStep == null ? null : () => onStep!(-1),
-        icon: const Icon(Icons.chevron_left),
+        icon: Icon(Icons.chevron_left, color: context.smb.primary),
       ),
       Expanded(
         child: TextButton(
@@ -766,7 +884,7 @@ class Stepper2 extends StatelessWidget {
                 child: Text(
                   title,
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: context.smb.text, fontWeight: FontWeight.w600, fontSize: 16),
+                  style: TextStyle(color: context.smb.text, fontWeight: FontWeight.w600, fontSize: 17),
                 ),
               ),
               if (onTitle != null) Icon(Icons.expand_more, size: 18, color: context.smb.muted),
@@ -777,7 +895,7 @@ class Stepper2 extends StatelessWidget {
       IconButton(
         tooltip: T('下一期'),
         onPressed: onStep == null ? null : () => onStep!(1),
-        icon: const Icon(Icons.chevron_right),
+        icon: Icon(Icons.chevron_right, color: context.smb.primary),
       ),
     ],
   );

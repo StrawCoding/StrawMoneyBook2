@@ -69,8 +69,8 @@ class _SearchScreenState extends State<SearchScreen> {
     );
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(T('搜尋交易')),
+      appBar: SmbNavBar(
+        title: T('搜尋交易'),
         actions: [
           TextButton(
             onPressed: () => setState(() {
@@ -213,7 +213,7 @@ class _BatchEditFormState extends State<BatchEditForm> {
     final store = context.store;
     bool? flag(int v) => v == 0 ? null : v == 1;
     return Scaffold(
-      appBar: AppBar(title: Text(T('批次編輯 {0} 筆', [widget.ids.length]))),
+      appBar: SmbNavBar(title: T('批次編輯 {0} 筆', [widget.ids.length])),
       body: SafeArea(
         child: SmbList(
           children: [

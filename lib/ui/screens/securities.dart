@@ -25,20 +25,25 @@ class SecuritiesScreen extends StatelessWidget {
       title: T('有價證券'),
       actions: [IconButton(tooltip: T('新增標的'), onPressed: add, icon: const Icon(Icons.add))],
       children: [
-        Segments(
-          [(false, T('市值估價')), (true, T('只認成本'))],
-          costMode,
-          onChanged: (on) => store.run((b) => b.securitiesCostMode = on),
-        ),
-        SmbCard(
-          child: Column(
-            children: [
-              InfoRow(T('總投入'), MoneyFormat.text(invested)),
-              InfoRow(T('市值'), MoneyFormat.text(market)),
-              if (!costMode) InfoRow(T('市值與投入差額'), MoneyFormat.text(market - invested, signed: true)),
-              InfoRow(T('計入總資產'), MoneyFormat.text(store.book.includedSecuritiesMinor(store.activeLedgerId))),
-            ],
-          ),
+        SmbSection(
+          title: T('投資摘要'),
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Segments(
+                [(false, T('市值估價')), (true, T('只認成本'))],
+                costMode,
+                onChanged: (on) => store.run((b) => b.securitiesCostMode = on),
+              ),
+            ),
+            EntryRow(title: T('總投入'), amount: MoneyFormat.text(invested)),
+            EntryRow(title: T('市值'), amount: MoneyFormat.text(market)),
+            if (!costMode) EntryRow(title: T('市值與投入差額'), amount: MoneyFormat.text(market - invested, signed: true)),
+            EntryRow(
+              title: T('計入總資產'),
+              amount: MoneyFormat.text(store.book.includedSecuritiesMinor(store.activeLedgerId)),
+            ),
+          ],
         ),
         if (positions.isEmpty)
           EmptyState(T('尚未新增有價證券'), icon: 'fa-chart-line', action: T('新增標的'), onAction: add)

@@ -189,8 +189,8 @@ class PdfScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(T('匯出')),
+    appBar: SmbNavBar(
+      title: T('匯出'),
       actions: [
         Builder(
           builder: (context) => TextButton(onPressed: () => shareBytes(context, name, bytes), child: Text(T('分享檔案'))),

@@ -212,17 +212,15 @@ class SmbTheme {
         indicatorColor: primary.withValues(alpha: 0.18),
         elevation: 0,
       ),
+      // A field is a card of its own, as in a grouped form.
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: input,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: muted.withValues(alpha: 0.3)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: muted.withValues(alpha: 0.3)),
-        ),
+        fillColor: card,
+        hintStyle: TextStyle(color: muted.withValues(alpha: 0.6)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,

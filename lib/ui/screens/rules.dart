@@ -81,6 +81,7 @@ class _RatesScreenState extends State<RatesScreen> {
         final at = DateTime.fromMillisecondsSinceEpoch((last * 1000).round());
         return SmbPage(
           title: T('匯率'),
+          large: true,
           children: [
             SmbSection(
               footer: last > 0
@@ -162,6 +163,7 @@ class _AddonsScreenState extends State<AddonsScreen> {
     final store = context.store;
     return SmbPage(
       title: T('附加項目'),
+      large: true,
       children: [
         Field(T('名稱'), _name, onChanged: (_) => setState(() {})),
         Segments([(false, T('加 +')), (true, T('減 −'))], _minus, onChanged: (v) => setState(() => _minus = v)),
@@ -225,6 +227,7 @@ class RulesScreen extends StatelessWidget {
 
     return SmbPage(
       title: T('自動分類規則'),
+      large: true,
       actions: [IconButton(tooltip: T('新增規則'), onPressed: add, icon: const Icon(Icons.add))],
       children: [
         Text(T('備註或 AI 記帳的文字符合關鍵字時，自動帶入規則設定的欄位。'), style: TextStyle(color: context.smb.muted, fontSize: 12.5)),

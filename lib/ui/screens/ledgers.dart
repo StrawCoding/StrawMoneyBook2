@@ -14,7 +14,8 @@ class LedgersScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     return SmbPage(
-      title: T('帳本管理'),
+      title: T('帳本'),
+      large: true,
       actions: [
         IconButton(
           tooltip: T('新增帳本'),

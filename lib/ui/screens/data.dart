@@ -94,6 +94,7 @@ class _DataScreenState extends State<DataScreen> {
 
     return SmbPage(
       title: T('備份與匯入'),
+      large: true,
       children: [
         SmbSection(
           title: T('備份'),

@@ -367,6 +367,18 @@ class _EntryScreenState extends State<EntryScreen> {
     );
   }
 
+  Widget _chip(String text, VoidCallback onTap) => FilledButton(
+    onPressed: onTap,
+    style: FilledButton.styleFrom(
+      backgroundColor: context.smb.button,
+      foregroundColor: context.smb.text,
+      minimumSize: const Size(0, 36),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      textStyle: const TextStyle(fontSize: 17),
+    ),
+    child: Text(text),
+  );
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -384,9 +396,11 @@ class _EntryScreenState extends State<EntryScreen> {
     final extrasCount = (_note.text.isEmpty ? 0 : 1) + _addons.length + (_reimbursable ? 1 : 0);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tx == null ? T('快速新增') : T('編輯交易')),
-        leading: IconButton(icon: const Icon(Icons.close), tooltip: T('取消'), onPressed: () => Navigator.pop(context)),
+      appBar: SmbNavBar(
+        title: tx == null ? T('快速新增') : T('編輯交易'),
+        leading: Glass(
+          child: TextButton(onPressed: () => Navigator.pop(context), child: Text(T('取消'))),
+        ),
         actions: [
           if (tx != null && !locked && !isRefund && tx.kind.isFlow && store.book.refundOfEntry(tx.id) == null)
             TextButton(onPressed: () => context.push(RefundScreen(tx), dialog: true), child: Text(T('退款'))),
@@ -413,31 +427,47 @@ class _EntryScreenState extends State<EntryScreen> {
                           padding: const EdgeInsets.only(bottom: 8),
                           child: Text(T('這筆由借貸、請款單或證券管理，請到該功能內修改'), style: TextStyle(color: theme.danger)),
                         ),
-                      if (tx == null) ...[
-                        WideButton(
-                          T('AI 記帳'),
-                          secondary: true,
-                          onPressed: () async {
-                            final done = await context.push<bool>(const TextEntryScreen(), dialog: true);
-                            if (done == true && context.mounted) Navigator.pop(context);
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                      Segments(
-                        [
-                          (TransactionKind.expense, T('支出')),
-                          (TransactionKind.income, T('收入')),
-                          (TransactionKind.transfer, T('轉帳')),
+                      // AI 記帳 sits in the same row as the kinds.
+                      Row(
+                        children: [
+                          if (tx == null) ...[
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: () async {
+                                  final done = await context.push<bool>(const TextEntryScreen(), dialog: true);
+                                  if (done == true && context.mounted) Navigator.pop(context);
+                                },
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: theme.button,
+                                  foregroundColor: theme.primary,
+                                  minimumSize: const Size.fromHeight(40),
+                                  padding: EdgeInsets.zero,
+                                ),
+                                child: FittedBox(child: Text(T('AI 記帳'))),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            flex: 3,
+                            child: Segments(
+                              pills: true,
+                              [
+                                (TransactionKind.expense, T('支出')),
+                                (TransactionKind.income, T('收入')),
+                                (TransactionKind.transfer, T('轉帳')),
+                              ],
+                              _kind,
+                              onChanged: (v) {
+                                if (locked || v == _kind) return;
+                                setState(() {
+                                  _kind = v;
+                                  _category = '';
+                                });
+                              },
+                            ),
+                          ),
                         ],
-                        _kind,
-                        onChanged: (v) {
-                          if (locked || v == _kind) return;
-                          setState(() {
-                            _kind = v;
-                            _category = '';
-                          });
-                        },
                       ),
                       const SizedBox(height: 10),
                       SmbCard(
@@ -463,42 +493,58 @@ class _EntryScreenState extends State<EntryScreen> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      SmbSection(
-                        children: [
-                          PickerRow(
-                            transfer ? T('轉出帳戶') : T('帳戶'),
-                            _account,
-                            accounts,
-                            onChanged: (v) => setState(() => _account = v),
-                          ),
-                          if (transfer)
-                            PickerRow(T('轉入帳戶'), _peer, accounts, onChanged: (v) => setState(() => _peer = v))
-                          else
-                            PickerRow(
-                              T('分類'),
-                              _category,
-                              categoryGroups(_categories),
-                              onChanged: (v) {
-                                setState(() {
-                                  _category = v;
-                                  _applyDefaults();
-                                });
-                              },
+                      SmbCard(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Column(
+                          children: [
+                            // Date and time as the system's compact picker shows them.
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
+                              child: Row(
+                                children: [
+                                  // Narrow phones and large text shrink the chips instead of overflowing.
+                                  Expanded(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: Row(
+                                        children: [
+                                          _chip('${_date.year}年${_date.month}月${_date.day}日', _pickDate),
+                                          const SizedBox(width: 6),
+                                          _chip(DayKeys.time(_date), _pickTime),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: _extras,
+                                    child: Text(extrasCount == 0 ? T('附加資訊') : '${T('附加資訊')} $extrasCount'),
+                                  ),
+                                ],
+                              ),
                             ),
-                          Row(
-                            children: [
-                              Expanded(child: ValueRow(T('日期'), '${CivilDate.fromDateTime(_date)}', onTap: _pickDate)),
-                              SizedBox(width: 130, child: ValueRow(T('時間'), DayKeys.time(_date), onTap: _pickTime)),
-                            ],
-                          ),
-                          ValueRow(
-                            T('附加資訊'),
-                            extrasCount == 0
-                                ? T('備註、附加項目')
-                                : (_note.text.isEmpty ? T('{0} 項', [extrasCount]) : _note.text.split('\n').first),
-                            onTap: _extras,
-                          ),
-                        ],
+                            PickerRow(
+                              transfer ? T('轉出帳戶') : T('帳戶'),
+                              _account,
+                              accounts,
+                              onChanged: (v) => setState(() => _account = v),
+                            ),
+                            if (transfer)
+                              PickerRow(T('轉入帳戶'), _peer, accounts, onChanged: (v) => setState(() => _peer = v))
+                            else
+                              PickerRow(
+                                T('分類'),
+                                _category,
+                                categoryGroups(_categories),
+                                onChanged: (v) {
+                                  setState(() {
+                                    _category = v;
+                                    _applyDefaults();
+                                  });
+                                },
+                              ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -539,6 +585,7 @@ class _EntryScreenState extends State<EntryScreen> {
                                           backgroundColor: theme.button,
                                           foregroundColor: '÷×-+='.contains(row[i]) ? theme.primary : theme.text,
                                           textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                                         ),
                                         child: Text(row[i]),
                                       ),
