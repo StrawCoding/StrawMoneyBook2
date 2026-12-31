@@ -448,6 +448,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var cardRange = 0
     private var cardSubmitted = false
     private var cardTries = 0
+    /// When the current try at the card page began; after 30 seconds the page is loaded again, twice at most.
+    private var cardStarted: Date?
+    private var cardRetries = 0
+    private var cardReload = false
     /// Times the statement page was asked for, for the period being read.
     private var cardOpens = 0
     private var cardRows: [BankRow] = []
@@ -505,6 +509,11 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     /// One step of the script per call: fill the login, open the inquiry, query, read.
     func tick() async {
         let syncing = Automation.sync
+        // Checked before waiting on the page, so that one that never finishes loading is retried too.
+        if syncing, !cardDone, preview == nil, !needsMapping,
+           let began = cardStarted, Date().timeIntervalSince(began) > 30 {
+            return await retryCards()
+        }
         guard let host = view.url?.host, Self.isBank(host), !view.isLoading,
               preview == nil, !needsMapping else { return }
         if let account = queried { return await readResult(account) }
@@ -705,6 +714,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     private func resetCards() {
         (cardRange, cardSubmitted, cardTries, cardOpens, cardRows, cardDone, cardAccount) = (0, false, 0, 0, [], false, nil)
+        (cardStarted, cardRetries, cardReload) = (nil, 0, false)
     }
 
     /// Card purchases go to the mapped account that already holds some, else the first mapped one.
@@ -731,6 +741,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private func readCards() async {
         guard cardAccount != nil else { cardDone = true; return }
         status = T("讀取簽帳卡刷卡紀錄…")
+        if cardStarted == nil { cardStarted = Date() }
         cardTries += 1
         if cardSubmitted {
             _ = await run("window.__smbFresh = true")
@@ -743,10 +754,9 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 return
             }
         } else {
-            // Opened once; once more only if nothing has shown up after a while.
-            let open = cardOpens == 0 || (cardOpens == 1 && cardTries > 10)
-            let step = await send(Self.cardScript + "(range, open, direct)",
-                                  ["range": cardRange, "open": open, "direct": !directOff])
+            let step = await send(Self.cardScript + "(range, open, direct, reload)",
+                                  ["range": cardRange, "open": cardOpens == 0, "direct": !directOff,
+                                   "reload": cardReload])
             switch step["state"] as? String {
             case "submitted": (cardSubmitted, cardTries) = (true, 0)
             case "answer":
@@ -758,23 +768,34 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                     AppLog.shared.write("華南直接查詢讀不到刷卡紀錄，表格結構：\(BankRow.layout(tables: tables))")
                 }
                 return
-            case "opened": cardOpens += 1
+            case "opened": (cardOpens, cardReload) = (cardOpens + 1, false)
             case "login": finishCards(complete: false)
             default: break
             }
         }
-        if cardTries > 20 {
-            let tables = await run(Self.tables) as? [[[String]]] ?? []
-            let page = await run(Self.cardShape) as? String ?? ""
-            AppLog.shared.write("華南刷卡紀錄讀取失敗（期別 \(cardRange)，已送出 \(cardSubmitted)），頁面：\(page)，表格結構：\(BankRow.layout(tables: tables))")
-            finishCards(complete: false)
+    }
+
+    /// Loads the statement page afresh, or gives up after the second reload.
+    private func retryCards() async {
+        if cardRetries < 2 {
+            cardRetries += 1
+            (cardSubmitted, cardTries, cardOpens, cardReload, cardStarted) = (false, 0, 0, true, Date())
+            view.stopLoading()
+            AppLog.shared.write("華南刷卡紀錄等待 30 秒沒有結果，重新載入（第 \(cardRetries) 次）")
+            return
         }
+        let tables = await run(Self.tables) as? [[[String]]] ?? []
+        let page = await run(Self.cardShape) as? String ?? ""
+        AppLog.shared.write("華南刷卡紀錄讀取失敗（期別 \(cardRange)，已送出 \(cardSubmitted)），頁面：\(page)，表格結構：\(BankRow.layout(tables: tables))")
+        finishCards(complete: false)
+        finished = true
     }
 
     /// One period of the statement has been read.
     private func takeCards(_ tables: [[[String]]]) {
         cardRows += BankRow.huaNan(tables: tables).filter { $0.summary.hasPrefix("刷卡") }
         (cardSubmitted, cardTries, cardOpens) = (false, 0, 0)
+        (cardStarted, cardRetries, cardReload) = (nil, 0, false)
         cardRange += 1
         if cardRange > (Self.cardOnly ? 0 : 3) { finishCards(complete: true) }
     }
@@ -863,12 +884,25 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     /// Asks for one period of the debit card statement. When the page is not there yet and `open` is
     /// set, goes to it; a page already showing is never loaded again.
     private static let cardScript = """
-    (async function(range, open, direct){
+    (async function(range, open, direct, reload){
       var docs = [];
       (function visit(win) { try { docs.push([win.document, win]); for (var i = 0; i < win.frames.length; i++) visit(win.frames[i]); } catch (e) {} })(window);
       if (docs.some(function(d){ return d[0].querySelector('#USERIDTEXT, input[name="USERIDTEXT"]'); })) return {state: 'login'};
+      var inquiry = '/netbank/servlet/TrxDispatcher?trx=com.lb.wibc.trx.CrdDetailInq&state=prompt';
+      function stale(doc) { return doc.body && doc.body.hasAttribute('data-smb-stale'); }
+      if (reload) {
+        // The pages on screen are marked, so that a slow load is not mistaken for the fresh page.
+        docs.forEach(function(d){ if (d[0].body) d[0].body.setAttribute('data-smb-stale', '1'); });
+        var again = null;
+        docs.forEach(function(d){ again = again || d[0].querySelector('a[href*="CrdDetailInq"]'); });
+        if (window.frames['main']) window.frames['main'].location.href = inquiry;
+        else if (again) again.click();
+        else window.location.reload();
+        return {state: 'opened'};
+      }
       for (var i = 0; i < docs.length; i++) {
         var doc = docs[i][0], win = docs[i][1];
+        if (stale(doc)) continue;
         var type = doc.querySelector('select[name="TYPE"]'), period = doc.querySelector('select[name="RANGE"]');
         if (!type || !period || !type.querySelector('option[value="002"]')) continue;
         type.value = '002'; type.dispatchEvent(new Event('change', {bubbles: true}));
@@ -889,12 +923,12 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         trigger();
         return {state: 'submitted'};
       }
-      if (docs.some(function(d){ return String(d[1].location.href).indexOf('CrdDetailInq') >= 0; })) return {state: 'present'};
+      if (docs.some(function(d){ return !stale(d[0]) && String(d[1].location.href).indexOf('CrdDetailInq') >= 0; })) return {state: 'present'};
       if (!open) return {state: 'waiting'};
       var menu = null;
       docs.forEach(function(d){ menu = menu || d[0].querySelector('a[href*="CrdDetailInq"]'); });
       if (menu) menu.click();
-      else if (window.frames['main']) window.frames['main'].location.href = '/netbank/servlet/TrxDispatcher?trx=com.lb.wibc.trx.CrdDetailInq&state=prompt';
+      else if (window.frames['main']) window.frames['main'].location.href = inquiry;
       else return {state: 'waiting'};
       return {state: 'opened'};
     })
