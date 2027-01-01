@@ -124,5 +124,6 @@ struct SyncScreen: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(T("完成")) { dismiss() } } }
         }
         .navigationViewStyle(.stack)
+        .appTheme()
     }
 }

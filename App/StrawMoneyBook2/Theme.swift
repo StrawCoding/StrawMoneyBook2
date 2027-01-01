@@ -158,6 +158,17 @@ struct ThemeModifier: ViewModifier {
     }
 }
 
+/// The chosen theme, for a screen opened outside the app's own view tree.
+private struct AppTheme: ViewModifier {
+    @AppStorage("theme") private var themeID = Theme.defaultID
+    @AppStorage(ThemeCustom.key) private var themeCustom = ""
+
+    func body(content: Content) -> some View {
+        content.modifier(ThemeModifier(theme: Theme.resolve(themeID, custom: themeCustom),
+                                       font: ThemeCustom(themeCustom).font))
+    }
+}
+
 private struct ThemeColor: ViewModifier {
     let color: KeyPath<Theme, Color>
     @Environment(\.theme) private var theme
@@ -194,6 +205,7 @@ extension View {
     /// A colour of the current theme, for views that do not otherwise read it.
     func themeColor(_ color: KeyPath<Theme, Color>) -> some View { modifier(ThemeColor(color: color)) }
     func themedPage() -> some View { modifier(ThemedPage()) }
+    func appTheme() -> some View { modifier(AppTheme()) }
 }
 
 /// `Form` with the theme's background and card colour.

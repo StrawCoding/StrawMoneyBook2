@@ -384,13 +384,15 @@ private struct ChallengeView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(T("請勾選下方的驗證")).font(.headline)
+            Text(T("請勾選下方的驗證")).font(.headline).themeColor(\.text)
             HostedWeb(web: web).frame(height: 90)
-            Text(T("勾選後會自動登入並繼續同步")).font(.footnote).foregroundColor(.secondary)
+            Text(T("勾選後會自動登入並繼續同步")).font(.footnote).themeColor(\.muted)
             Button(T("取消"), action: close)
             Spacer()
         }
         .padding()
+        .themedPage()
+        .appTheme()
     }
 }
 
