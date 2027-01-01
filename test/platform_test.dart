@@ -149,6 +149,29 @@ void main() {
     expect(calls, isEmpty);
   });
 
+  testWidgets("a menu row's value sits at the right end", variant: _android, (tester) async {
+    await tester.pumpWidget(
+      SmbThemeScope(
+        theme: SmbTheme.resolve(SmbTheme.defaultId, ThemeCustom()),
+        child: MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                for (final icon in [null, 'fa-language'])
+                  MenuPicker('Lang', 1, [(1, 'Value ${icon ?? ''}')], icon: icon, onChanged: (_) {}),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final end = tester.getRect(find.byType(Scaffold)).right;
+    // The padding of the row, then the arrows and the gap before them.
+    for (final value in ['Value ', 'Value fa-language']) {
+      expect(tester.getRect(find.text(value)).right, moreOrLessEquals(end - 16 - 14 - 4, epsilon: 1));
+    }
+  });
+
   test('a category icon becomes a picture for the system menu', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final icon = await menuIcon('fa-tag');

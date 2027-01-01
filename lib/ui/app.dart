@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalCupertinoLocalizations, GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
@@ -183,35 +184,39 @@ class _SmbAppState extends State<SmbApp> with WidgetsBindingObserver {
           ],
           builder: (context, child) {
             final media = MediaQuery.of(context);
-            return SmbThemeScope(
-              theme: theme,
-              child: MediaQuery(
-                data: scale == null ? media : media.copyWith(textScaler: TextScaler.linear(scale)),
-                child: ListenableBuilder(
-                  listenable: services.lock,
-                  builder: (context, _) => Stack(
-                    children: [
-                      // The website of a background sync, hidden behind the app so that it keeps running.
-                      ListenableBuilder(
-                        listenable: services.background,
-                        builder: (context, _) => switch (services.background.web) {
-                          null => const SizedBox.shrink(),
-                          final web => Positioned.fill(
-                            child: IgnorePointer(
-                              child: ExcludeSemantics(child: WebViewWidget(controller: web.controller)),
+            // No `AppBar` here to set it: the clock and battery follow the theme, not the phone.
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: theme.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+              child: SmbThemeScope(
+                theme: theme,
+                child: MediaQuery(
+                  data: scale == null ? media : media.copyWith(textScaler: TextScaler.linear(scale)),
+                  child: ListenableBuilder(
+                    listenable: services.lock,
+                    builder: (context, _) => Stack(
+                      children: [
+                        // The website of a background sync, hidden behind the app so that it keeps running.
+                        ListenableBuilder(
+                          listenable: services.background,
+                          builder: (context, _) => switch (services.background.web) {
+                            null => const SizedBox.shrink(),
+                            final web => Positioned.fill(
+                              child: IgnorePointer(
+                                child: ExcludeSemantics(child: WebViewWidget(controller: web.controller)),
+                              ),
                             ),
-                          ),
-                        },
-                      ),
-                      // Kept in the tree while locked so that a half-written entry survives.
-                      ColoredBox(
-                        color: theme.data.scaffoldBackgroundColor,
-                        child: ExcludeSemantics(excluding: services.lock.locked, child: child!),
-                      ),
-                      if (services.lock.locked) const Positioned.fill(child: _LockScreen()),
-                      if (_hidden && !services.lock.locked)
-                        Positioned.fill(child: ColoredBox(color: theme.data.scaffoldBackgroundColor)),
-                    ],
+                          },
+                        ),
+                        // Kept in the tree while locked so that a half-written entry survives.
+                        ColoredBox(
+                          color: theme.data.scaffoldBackgroundColor,
+                          child: ExcludeSemantics(excluding: services.lock.locked, child: child!),
+                        ),
+                        if (services.lock.locked) const Positioned.fill(child: _LockScreen()),
+                        if (_hidden && !services.lock.locked)
+                          Positioned.fill(child: ColoredBox(color: theme.data.scaffoldBackgroundColor)),
+                      ],
+                    ),
                   ),
                 ),
               ),

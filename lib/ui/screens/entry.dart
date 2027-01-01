@@ -301,13 +301,22 @@ class _EntryScreenState extends State<EntryScreen> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Flexible(child: Text(row.name)),
+                            ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(sheet).width * 0.4),
+                              child: Text(row.name),
+                            ),
                             Expanded(
                               child: TextField(
                                 controller: row.amount,
                                 textAlign: TextAlign.end,
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                decoration: InputDecoration(hintText: T('金額'), filled: false),
+                                decoration: InputDecoration(
+                                  hintText: T('金額'),
+                                  filled: false,
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                ),
                               ),
                             ),
                           ],
@@ -527,7 +536,7 @@ class _EntryScreenState extends State<EntryScreen> {
                     children: [
                       DateChip(DateChip.day(context, CivilDate.fromDateTime(_date)), onTap: _pickDate),
                       const SizedBox(width: 6),
-                      DateChip(DayKeys.time(_date), onTap: _pickTime),
+                      DateChip(TimeOfDay.fromDateTime(_date).format(context), onTap: _pickTime),
                     ],
                   ),
                 ),

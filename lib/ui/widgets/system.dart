@@ -45,7 +45,11 @@ class MenuPicker<V> extends StatelessWidget implements FormRow {
         padding: inset ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8) : EdgeInsets.zero,
         child: Row(
           children: [
-            if (icon == null) Text(title) else Flexible(child: FaLabel(title, icon!)),
+            // Not flexible: it would share the room with the value and keep the value from the end.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.6),
+              child: icon == null ? Text(title) : FaLabel(title, icon!),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -100,7 +104,10 @@ class AmountRow extends StatelessWidget implements FormRow {
     child: Row(
       spacing: 8,
       children: [
-        title,
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.5),
+          child: title,
+        ),
         Expanded(
           child: TextField(
             controller: controller,
@@ -109,6 +116,9 @@ class AmountRow extends StatelessWidget implements FormRow {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               hintText: hint,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
               filled: false,
               contentPadding: const EdgeInsets.symmetric(vertical: 15),
             ),
@@ -143,7 +153,7 @@ class StepperRow extends StatelessWidget implements FormRow {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
     child: Row(
       children: [
         Expanded(child: Text(title)),
@@ -189,7 +199,15 @@ class LinkRow extends StatelessWidget implements FormRow {
       child: Row(
         children: [
           Expanded(child: child),
-          if (value != null) Text(value!, style: TextStyle(color: context.smb.muted)),
+          if (value != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.5),
+              child: Text(
+                value!,
+                textAlign: TextAlign.end,
+                style: TextStyle(color: context.smb.muted),
+              ),
+            ),
           if (chevron) ...[
             const SizedBox(width: 6),
             Icon(CupertinoIcons.chevron_right, size: 16, color: context.smb.muted),

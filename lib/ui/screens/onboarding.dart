@@ -142,6 +142,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
             hintText: placeholder,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
             filled: false,
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(vertical: 4),
@@ -452,14 +455,7 @@ class _IntroScreenState extends State<IntroScreen> {
       ),
       _ => Column(
         children: [
-          Expanded(
-            child: SmbList(
-              children: [
-                Text(T('會員權益'), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
-                const MembershipBody(),
-              ],
-            ),
-          ),
+          Expanded(child: SmbList(children: [const MembershipBody()])),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
             child: ListenableBuilder(

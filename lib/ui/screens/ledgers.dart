@@ -15,7 +15,6 @@ class LedgersScreen extends StatelessWidget {
     final store = context.store;
     return SmbPage(
       title: T('帳本'),
-      large: true,
       actions: [AddButton(T('新增帳本'), onPressed: () => context.push(const LedgerForm(), dialog: true))],
       children: [
         SmbSection(

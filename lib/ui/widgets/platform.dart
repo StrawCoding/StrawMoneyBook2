@@ -43,10 +43,19 @@ List<double> _place(BuildContext context) {
   return [rect.left, rect.top, rect.width, rect.height];
 }
 
+/// Puts the keyboard away and waits until the page has settled, so that the place measured for a
+/// popover is where the control ends up.
+Future<void> _settle(BuildContext context) async {
+  if (!onIos) return;
+  FocusManager.instance.primaryFocus?.unfocus();
+  final view = View.of(context);
+  for (var i = 0; i < 20 && view.viewInsets.bottom > 0; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+}
+
 /// Shows the system's control. [own] is the way out when the system cannot show it.
 Future<R?> _system<R>(String method, Map<String, Object?> arguments, Future<R?> Function() own) async {
-  // The keyboard would take the room of a popover.
-  if (method != 'ui.alert') FocusManager.instance.primaryFocus?.unfocus();
   try {
     return await _channel.invokeMethod<R>(method, arguments);
   } on PlatformException {
@@ -218,6 +227,8 @@ class SmbMenu extends StatelessWidget {
 
   Future<void> _open(BuildContext context) async {
     final choices = [for (final group in groups) ...group.choices];
+    await _settle(context);
+    if (!context.mounted) return;
     final place = _place(context);
     if (atEnd && place[2] > 160) {
       place[0] += place[2] - 160;
@@ -298,6 +309,8 @@ Future<CivilDate?> pickDay(BuildContext context, CivilDate initial, {DateTime? f
     return day == null ? null : [day.year, day.month, day.day];
   }
 
+  await _settle(context);
+  if (!context.mounted) return null;
   final picked = onIos
       ? await _system<List<Object?>>('ui.date', {
           ..._look(context),
@@ -319,6 +332,8 @@ Future<TimeOfDay?> pickTime(BuildContext context, TimeOfDay initial) async {
     return time == null ? null : [time.hour, time.minute];
   }
 
+  await _settle(context);
+  if (!context.mounted) return null;
   final picked = onIos
       ? await _system<List<Object?>>('ui.time', {
           ..._look(context),

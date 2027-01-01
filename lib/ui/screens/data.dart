@@ -97,7 +97,6 @@ class _DataScreenState extends State<DataScreen> {
 
     return SmbPage(
       title: T('備份與匯入'),
-      large: true,
       children: [
         SmbSection(
           footer: T('匯出時也可以選「儲存到檔案」自己挑位置。'),
@@ -263,7 +262,6 @@ class DeletedDataScreen extends StatelessWidget {
 
     return SmbPage(
       title: T('進階管理'),
-      large: true,
       form: true,
       children: [
         if (all.isEmpty) Text(T('沒有已刪除帳戶或分類留下的資料')),

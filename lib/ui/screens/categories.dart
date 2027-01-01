@@ -42,7 +42,6 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
 
     return SmbPage(
       title: T('分類'),
-      large: true,
       actions: [
         TextButton(onPressed: () => context.push(CategoryOrderScreen(_kind), dialog: true), child: Text(T('排序'))),
         AddButton(T('新增分類'), onPressed: () => context.push(CategoryForm(kind: _kind), dialog: true)),
@@ -256,7 +255,7 @@ class IconPickerScreen extends StatelessWidget {
         itemCount: faPicker.length,
         itemBuilder: (context, i) => Semantics(
           button: true,
-          selected: faPicker[i] == icon,
+          selected: faPicker[i] == faName(icon),
           label: faPicker[i].substring(3),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -268,7 +267,7 @@ class IconPickerScreen extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(8),
-                  color: faPicker[i] == icon ? context.smb.primary.withValues(alpha: 0.3) : null,
+                  color: faPicker[i] == faName(icon) ? context.smb.primary.withValues(alpha: 0.3) : null,
                 ),
                 child: Fa(faPicker[i], color: context.smb.text),
               ),

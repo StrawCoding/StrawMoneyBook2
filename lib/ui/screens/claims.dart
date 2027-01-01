@@ -426,8 +426,8 @@ class _ClaimsScreenState extends State<ClaimsScreen> {
                         Row(
                           spacing: 6,
                           children: [
-                            Flexible(child: _Badge(claimStatusLabel(sheet, store.book))),
-                            Flexible(child: Text(T('{0} 項', [store.book.claimItems(sheet).length]), style: small)),
+                            _Badge(claimStatusLabel(sheet, store.book)),
+                            Text(T('{0} 項', [store.book.claimItems(sheet).length]), style: small),
                             Expanded(
                               child: Text(
                                 sheet.counterparty ?? '',
@@ -498,7 +498,10 @@ class ClaimScreen extends StatelessWidget {
     if (!context.mounted) return;
     final name = sheet.title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
     final short = sheet.id.length > 8 ? sheet.id.substring(0, 8) : sheet.id;
-    await context.push(PdfScreen(name: '${name.isEmpty ? 'claim-sheet' : name}_$short.pdf', bytes: bytes));
+    await context.push(
+      PdfScreen(name: '${name.isEmpty ? 'claim-sheet' : name}_$short.pdf', bytes: bytes),
+      dialog: true,
+    );
   }
 
   @override

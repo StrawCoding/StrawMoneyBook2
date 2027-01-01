@@ -23,7 +23,6 @@ class CloudSyncScreen extends StatelessWidget {
         final busy = cloud.busy;
         return SmbPage(
           title: T('帳本同步與共享'),
-          large: true,
           form: true,
           children: [
             if (!services.native.available)

@@ -80,7 +80,6 @@ class _RatesScreenState extends State<RatesScreen> {
         final at = DateTime.fromMillisecondsSinceEpoch((last * 1000).round());
         return SmbPage(
           title: T('匯率'),
-          large: true,
           form: true,
           children: [
             SmbSection(
@@ -142,7 +141,6 @@ class _AddonsScreenState extends State<AddonsScreen> {
     final store = context.store;
     return SmbPage(
       title: T('附加項目'),
-      large: true,
       children: [
         SmbSection(
           title: T('新增'),
@@ -202,7 +200,6 @@ class RulesScreen extends StatelessWidget {
 
     return SmbPage(
       title: T('自動分類規則'),
-      large: true,
       actions: [AddButton(T('新增規則'), onPressed: () => context.push(const RuleForm(), dialog: true))],
       children: [
         SmbSection(

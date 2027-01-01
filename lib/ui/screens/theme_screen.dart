@@ -50,7 +50,6 @@ class ThemeScreen extends StatelessWidget {
 
         return SmbPage(
           title: T('主題'),
-          large: true,
           children: [
             SmbSection(
               title: T('預覽'),

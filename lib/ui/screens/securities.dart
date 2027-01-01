@@ -7,7 +7,15 @@ import '../../core/ledger_book.dart';
 import '../scope.dart';
 import '../widgets/kit.dart';
 
-String _number(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : '$v';
+/// For a field to start with.
+String _editable(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : '$v';
+
+/// With thousands separators, as `.formatted()` writes a number.
+String _number(double v) {
+  final parts = _editable(v).split('.');
+  parts[0] = parts[0].replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
+  return parts.join('.');
+}
 
 class SecuritiesScreen extends StatelessWidget {
   const SecuritiesScreen({super.key});
@@ -246,7 +254,7 @@ class _HoldingFormState extends State<HoldingForm> {
   late final _holding = widget.holding;
   late final _symbol = TextEditingController(text: _holding?.symbol ?? '');
   late final _name = TextEditingController(text: _holding?.name ?? '');
-  late final _price = TextEditingController(text: _holding?.priceMajor == null ? '' : _number(_holding!.priceMajor!));
+  late final _price = TextEditingController(text: _holding?.priceMajor == null ? '' : _editable(_holding!.priceMajor!));
   late var _kind = _holding?.assetClass ?? 'stock';
   late var _account = _holding?.settlementAccountId ?? '';
   late var _include = _holding?.countsInAssets ?? true;
@@ -338,8 +346,8 @@ class _TradeFormState extends State<TradeForm> {
     }
     _account = trade.accountId;
     _funds = trade.fundsOnly;
-    if (trade.quantity > 0) _quantity.text = _number(trade.quantity);
-    if (trade.priceMajor > 0) _price.text = _number(trade.priceMajor);
+    if (trade.quantity > 0) _quantity.text = _editable(trade.quantity);
+    if (trade.priceMajor > 0) _price.text = _editable(trade.priceMajor);
     if (trade.feeMinor > 0) _fee.text = MoneyFormat.editable(trade.feeMinor);
     _lot = trade.sourceBuyId ?? '';
     // Keeps the way the fee was counted when the trade was saved.

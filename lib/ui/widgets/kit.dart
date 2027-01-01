@@ -50,7 +50,9 @@ class SmbPage extends StatelessWidget {
     this.large = false,
     this.closes = true,
     this.form = false,
+    this.leading,
   });
+  final Widget? leading;
 
   /// Off for a sheet that is left by its confirming button only.
   final bool closes;
@@ -67,7 +69,7 @@ class SmbPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: SmbNavBar(title: large ? '' : title, actions: actions, automaticLeading: closes),
+    appBar: SmbNavBar(title: large ? '' : title, leading: leading, actions: actions, automaticLeading: closes),
     floatingActionButton: fab,
     bottomNavigationBar: bottom,
     body: SafeArea(
@@ -618,6 +620,9 @@ class Field extends StatelessWidget implements FormRow {
           : (lines > 1 ? TextInputType.multiline : TextInputType.text),
       decoration: InputDecoration(
         hintText: hint ?? label,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
         filled: false,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       ),
@@ -700,7 +705,10 @@ class ValueRow extends StatelessWidget implements FormRow {
           padding: inset ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8) : EdgeInsets.zero,
           child: Row(
             children: [
-              Text(title, style: TextStyle(color: grouped ? theme.muted : theme.text, fontSize: 17)),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.5),
+                child: Text(title, style: TextStyle(color: grouped ? theme.muted : theme.text, fontSize: 17)),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Row(
@@ -717,7 +725,10 @@ class ValueRow extends StatelessWidget implements FormRow {
                   ],
                 ),
               ),
-              if (onTap != null) Icon(CupertinoIcons.chevron_up_chevron_down, size: 14, color: theme.muted),
+              if (onTap != null) ...[
+                const SizedBox(width: 6),
+                Icon(CupertinoIcons.chevron_up_chevron_down, size: 14, color: theme.muted),
+              ],
             ],
           ),
         ),
@@ -741,7 +752,8 @@ class SwitchRow extends StatelessWidget implements FormRow {
     value: value,
     onChanged: onChanged,
     activeTrackColor: const Color(0xff30d158),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+    // The iOS switch brings 4 points of its own around the track.
+    contentPadding: EdgeInsets.only(left: 16, right: onIos ? 12 : 16),
   );
 }
 
@@ -861,6 +873,9 @@ Future<String?> pickOption(
       );
       return SmbPage(
         title: title,
+        leading: Glass(
+          child: TextButton(onPressed: () => Navigator.pop(context), child: Text(T('取消'))),
+        ),
         children: [
           if (emptyLabel != null) SmbSection(children: [row(PickOption('', emptyLabel))]),
           for (final group in groups) SmbSection(title: group.title, children: [for (final o in group.options) row(o)]),
@@ -952,7 +967,7 @@ class DayRow extends StatelessWidget implements FormRow {
   @override
   Widget build(BuildContext context) => Container(
     constraints: const BoxConstraints(minHeight: 52),
-    padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
     child: Row(
       children: [
         Expanded(child: Text(title)),

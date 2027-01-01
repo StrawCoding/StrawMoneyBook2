@@ -99,7 +99,12 @@ class _BackupScreenState extends State<BackupScreen> {
     final data = await context.services.backups.download(_kind, name);
     if (!mounted) return;
     if (await confirm(context, T('還原會取代目前所有資料'), action: T('取代並還原'))) {
-      if (!store.restore(utf8.decode(data))) _message = store.takeError();
+      if (!store.restore(utf8.decode(data))) {
+        _message = store.takeError();
+      } else if (widget.restoreOnly && mounted) {
+        // The welcome screens have given way to the app underneath.
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
     }
   });
 
@@ -137,7 +142,6 @@ class _BackupScreenState extends State<BackupScreen> {
     final off = _busy || !_ready;
     return SmbPage(
       title: _kind.title,
-      large: true,
       form: true,
       children: [
         if (_server)

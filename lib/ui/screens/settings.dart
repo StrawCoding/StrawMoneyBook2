@@ -94,7 +94,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             if (settings.flag('reminder.daily'))
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 child: Row(
                   children: [
                     Expanded(child: Text(T('提醒時間'))),
