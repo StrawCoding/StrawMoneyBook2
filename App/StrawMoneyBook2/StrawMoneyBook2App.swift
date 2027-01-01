@@ -109,7 +109,7 @@ struct StrawMoneyBook2App: App {
                 UNUserNotificationCenter.current().delegate = NoticePresenter.shared
             }
             .onChange(of: scenePhase) { phase in
-                if phase == .background { wasAway = true }
+                if phase == .background { (wasAway, openedFresh) = (true, true) }
                 if phase != .inactive { AppLog.shared.setActive(phase == .active) }
                 if phase == .background { BackgroundSync.shared.enterBackground() }
                 if phase == .active {
@@ -158,7 +158,7 @@ struct StrawMoneyBook2App: App {
         let opened = openedFresh
         openedFresh = false
         let member = store.membership.isMember
-        var due = AutoSync.due(member: member)
+        var due = AutoSync.due(member: member, opened: opened)
         let again = BackgroundSync.shared.interrupted.filter {
             AutoSync.eligible(member: member).contains($0) && !due.contains($0)
         }
@@ -177,6 +177,7 @@ struct StrawMoneyBook2App: App {
         RootTabs()
             // Looked at before the sync starts: what it books now is asked about next time.
             .task {
+                wasAway = false
                 checkReview()
                 checkBalances()
                 await startAutoSync()
@@ -207,7 +208,6 @@ struct StrawMoneyBook2App: App {
                 guard phase == .active else { return }
                 if wasAway {
                     wasAway = false
-                    openedFresh = true
                     checkReview()
                     checkBalances()
                 }

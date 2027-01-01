@@ -193,13 +193,16 @@ enum AutoSync {
     }
 
     /// The sources to run now that the app was opened.
-    static func due(member: Bool) -> [Source] {
+    /// `opened`: the app has just come to the front, not merely lost an overlay such as Control Center.
+    static func due(member: Bool, opened: Bool) -> [Source] {
+        let every = Double(Automation.hours) * 3600
+        guard every > 0 || opened else { return [] }
         let sources = eligible(member: member)
         let defaults = UserDefaults.standard
         return sources.filter {
             SyncThrottle.due(now: Date().timeIntervalSince1970, succeeded: defaults.double(forKey: "auto.ok." + key($0)),
                              tried: defaults.double(forKey: "auto.try." + key($0)),
-                             failures: defaults.integer(forKey: "auto.fail." + key($0)))
+                             failures: defaults.integer(forKey: "auto.fail." + key($0)), every: every)
         }
     }
 }

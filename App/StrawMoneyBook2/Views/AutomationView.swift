@@ -5,6 +5,9 @@ import StrawCore
 enum Automation {
     static let loginKey = "auto.login", syncKey = "auto.sync", writeKey = "auto.write", learnKey = "auto.learn"
     static let notifyKey = "auto.notify"
+    /// Hours between syncs on opening the app; 0 is every time it is opened.
+    static let hoursKey = "auto.hours"
+    static var hours: Int { UserDefaults.standard.object(forKey: hoursKey) as? Int ?? 8 }
     static var notify: Bool { UserDefaults.standard.object(forKey: notifyKey) as? Bool ?? true }
     static var learn: Bool { UserDefaults.standard.object(forKey: learnKey) as? Bool ?? true }
     static var login: Bool { UserDefaults.standard.object(forKey: loginKey) as? Bool ?? true }
@@ -41,6 +44,7 @@ struct AutomationView: View {
     @AppStorage(Automation.writeKey) private var write = false
     @AppStorage(Automation.learnKey) private var learn = true
     @AppStorage(Automation.notifyKey) private var notify = true
+    @AppStorage(Automation.hoursKey) private var hours = 8
     @EnvironmentObject private var membership: Membership
     @State private var editing: Editing?
     @State private var loginSite: LoginSite?
@@ -85,6 +89,12 @@ struct AutomationView: View {
             Section {
                 Toggle(T("自動登入"), isOn: $login)
                 Toggle(T("自動同步"), isOn: $sync)
+                if sync {
+                    Picker(T("同步頻率"), selection: $hours) {
+                        Text(T("每 8 小時一次")).tag(8)
+                        Text(T("每次開啟 App")).tag(0)
+                    }
+                }
                 Toggle(T("自動寫入"), isOn: $write)
                 Toggle(T("機器學習分類"), isOn: $learn)
                 Toggle(T("同步完成通知"), isOn: $notify)

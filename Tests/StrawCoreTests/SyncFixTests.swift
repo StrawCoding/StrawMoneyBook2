@@ -79,9 +79,14 @@ final class SyncFixTests: XCTestCase {
     }
 
     func testThrottle() {
-        XCTAssertTrue(SyncThrottle.due(now: 10000, succeeded: 0, tried: 0))
-        XCTAssertFalse(SyncThrottle.due(now: 10000, succeeded: 9000, tried: 9000))
-        XCTAssertFalse(SyncThrottle.due(now: 10000, succeeded: 0, tried: 9900))
+        XCTAssertTrue(SyncThrottle.due(now: 100000, succeeded: 0, tried: 0))
+        XCTAssertFalse(SyncThrottle.due(now: 100000, succeeded: 100000 - 7 * 3600, tried: 0))
+        XCTAssertTrue(SyncThrottle.due(now: 100000, succeeded: 100000 - 8 * 3600, tried: 0))
+        XCTAssertTrue(SyncThrottle.due(now: 100000, succeeded: 99999, tried: 99999, every: 0))
+        XCTAssertFalse(SyncThrottle.due(now: 100000, succeeded: 0, tried: 99999, failures: 1, every: 0))
+        XCTAssertTrue(SyncThrottle.due(now: 10000, succeeded: 0, tried: 0, every: 3600))
+        XCTAssertFalse(SyncThrottle.due(now: 10000, succeeded: 9000, tried: 9000, every: 3600))
+        XCTAssertFalse(SyncThrottle.due(now: 10000, succeeded: 0, tried: 9900, every: 3600))
     }
 
     private func cardDay(_ day: String, _ from: String) -> BankRow {
