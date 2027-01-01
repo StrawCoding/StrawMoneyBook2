@@ -585,6 +585,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     // The debit card statement page, read before the accounts.
+    /// A direct answer had no lines in it, so the statement is read from the page for this run.
+    private var cardByPage = false
     private var card = CardSync(ranges: BankPortal.cardRanges)
     private var cardDone = false
 
@@ -916,7 +918,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     private func resetCards() {
         card = CardSync(ranges: Self.cardRanges)
-        (cardDone, cardStarted, cardRows) = (false, false, nil)
+        (cardDone, cardStarted, cardRows, cardByPage) = (false, false, nil, false)
         (advanceAccounts, recordAccounts, unread) = ([], [], [])
     }
 
@@ -934,17 +936,15 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         if card.submitted {
             _ = await run("window.__smbFresh = true")
             let tables = await run(Self.tables) as? [[[String]]] ?? []
-            var answered = BankRow.hasCardStatement(tables: tables)
-            // A period without purchases may come back as a plain "no data" page.
-            if !answered, card.tries > 2 { answered = await run(Self.nothingFound) as? Bool ?? false }
-            if answered {
+            let saysEmpty = await run(Self.nothingFound) as? Bool ?? false
+            if card.ready(tables, saysEmpty: saysEmpty) {
                 takeCards(tables)
                 return
             }
             if await run(Self.hostBusy) as? Bool == true { return holdCards() }
         } else {
             let step = await send(Self.cardScript + "(range, open, direct, reload)",
-                                  ["range": card.range, "open": card.opens == 0, "direct": !directOff,
+                                  ["range": card.range, "open": card.opens == 0, "direct": !directOff && !cardByPage,
                                    "reload": card.reload])
             if card.reloadShown() { return }
             switch step["state"] as? String {
@@ -952,10 +952,12 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             case "busy": holdCards()
             case "answer":
                 let tables = step["tables"] as? [[[String]]] ?? []
-                if BankRow.hasCardStatement(tables: tables) || step["empty"] as? Bool == true {
+                // Only lines are proof: an answer without any is asked for again on the page itself,
+                // where they can be waited for.
+                if CardSync.purchaseCount(tables) > 0 {
                     takeCards(tables)
                 } else {
-                    directOff = true
+                    cardByPage = true
                     AppLog.shared.write("華南直接查詢讀不到刷卡紀錄，表格結構：\(BankRow.layout(tables: tables))")
                 }
                 return

@@ -27,6 +27,12 @@ public struct CardSync {
     private var restarted = false
     /// When the current try began.
     public private(set) var started: Date?
+    /// Purchases on the page at the last look.
+    private var seen = 0
+    /// Looks since the answer showed, and looks in a row with the same number of purchases.
+    private var looks = 0, unchanged = 0
+    /// Looks at an answer without a purchase before it is believed: the lines may still be coming.
+    static let emptyLooks = 8
     /// The tables of every period read so far.
     private var read: [[[String]]] = []
 
@@ -49,7 +55,7 @@ public struct CardSync {
     public mutating func opened() { (opens, reload) = (opens + 1, false) }
 
     public mutating func sent(now: Date = Date()) {
-        (submitted, tries) = (true, 0)
+        (submitted, tries, seen, looks, unchanged) = (true, 0, 0, 0, 0)
         // The query may follow a background request that took most of the wait; it gets its own,
         // once per try, so that a page refusing again and again still runs out.
         if !restarted { (restarted, started) = (true, now) }
@@ -76,7 +82,29 @@ public struct CardSync {
         retries += 1
         restarted = false
         (busy, shown, submitted, tries, opens, reload, started) = (false, false, false, 0, 0, true, now)
+        (seen, looks, unchanged) = (0, 0, 0)
         return true
+    }
+
+    public static func purchaseCount(_ tables: [[[String]]]) -> Int {
+        BankRow.huaNan(tables: tables).filter { $0.summary.hasPrefix("刷卡") }.count
+    }
+
+    /// Whether the page being watched has finished answering. A statement's column names show before
+    /// its lines do: lines count once they stop arriving, and having none only after a wait that
+    /// starts when the answer does.
+    public mutating func ready(_ tables: [[[String]]], saysEmpty: Bool, now: Date = Date()) -> Bool {
+        let count = Self.purchaseCount(tables)
+        guard count > 0 || saysEmpty || BankRow.hasCardStatement(tables: tables) else {
+            (seen, looks, unchanged) = (0, 0, 0)
+            return false
+        }
+        // A slow answer leaves the lines the full time to arrive.
+        if looks == 0 { started = max(started ?? now, now.addingTimeInterval(-5)) }
+        looks += 1
+        unchanged = count == seen ? unchanged + 1 : 0
+        seen = count
+        return count > 0 ? unchanged >= 2 : looks >= Self.emptyLooks
     }
 
     /// One period's answer; false when that was the last period.
@@ -84,6 +112,7 @@ public struct CardSync {
         read += unseen(tables)
         (submitted, tries, opens, reload, retries) = (false, 0, 0, false, 0)
         (busy, shown, restarted, started) = (false, false, false, nil)
+        (seen, looks, unchanged) = (0, 0, 0)
         guard let next = ranges.first(where: { $0 > range }) else { return false }
         range = next
         return true
