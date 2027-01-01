@@ -111,9 +111,9 @@ struct StrawMoneyBook2App: App {
             .onChange(of: scenePhase) { phase in
                 if phase == .background { wasAway = true }
                 if phase != .inactive { AppLog.shared.setActive(phase == .active) }
-                // A half-run sign-in is not picked up again later.
-                if phase == .background { BackgroundSync.shared.cancel() }
+                if phase == .background { BackgroundSync.shared.enterBackground() }
                 if phase == .active {
+                    BackgroundSync.shared.enterForeground()
                     store.refreshToday()
                     Task {
                         await store.membership.refresh()
@@ -158,7 +158,11 @@ struct StrawMoneyBook2App: App {
         let opened = openedFresh
         openedFresh = false
         let member = store.membership.isMember
-        let due = AutoSync.due(member: member)
+        var due = AutoSync.due(member: member)
+        let again = BackgroundSync.shared.interrupted.filter {
+            AutoSync.eligible(member: member).contains($0) && !due.contains($0)
+        }
+        due = again + due
         guard due.isEmpty else { return BackgroundSync.shared.start(due, store: store) }
         guard opened else { return }
         let eligible = AutoSync.eligible(member: member)

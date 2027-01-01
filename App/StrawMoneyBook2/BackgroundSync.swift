@@ -26,6 +26,12 @@ final class BackgroundSync: ObservableObject {
     private weak var web: WKWebView?
     /// Sync screens open by hand. While one is, nothing signs in behind it.
     private var held: Set<String> = []
+    /// The time iOS gives to carry on after the user leaves the app.
+    private var grace = UIBackgroundTaskIdentifier.invalid
+    /// Sources of the run in progress that have not finished.
+    private var unfinished: [AutoSync.Source] = []
+    /// Cut off when that time ran out: run again on return, without waiting for the usual pause.
+    private(set) var interrupted: [AutoSync.Source] = []
     /// Entries booked by the run in progress.
     private var added = 0
 
@@ -35,6 +41,35 @@ final class BackgroundSync: ObservableObject {
     }
 
     func release(_ screen: String) { held.remove(screen) }
+
+    /// A run, or a sync screen opened by hand, carries on behind the home screen for as long as iOS
+    /// lets it (about half a minute).
+    func enterBackground() {
+        guard !unfinished.isEmpty && task != nil || !held.isEmpty else { return cancel() }
+        guard grace == .invalid else { return }
+        grace = UIApplication.shared.beginBackgroundTask(withName: "sync") { [weak self] in
+            MainActor.assumeIsolated { self?.expire() }
+        }
+        if grace == .invalid { expire() }
+    }
+
+    func enterForeground() { endGrace() }
+
+    /// A half-run sign-in is not picked up again where it stopped: the source starts over.
+    private func expire() {
+        if task != nil {
+            interrupted = unfinished
+            AppLog.shared.write("背景時間用完，同步中斷，回到 App 後重跑")
+            cancel()
+        }
+        endGrace()
+    }
+
+    private func endGrace() {
+        guard grace != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(grace)
+        grace = .invalid
+    }
 
     func cancel() {
         task?.cancel()
@@ -74,6 +109,7 @@ final class BackgroundSync: ObservableObject {
         notice?.cancel()
         notice = nil
         status = nil
+        (unfinished, interrupted) = (sources, [])
         task = Task { @MainActor in
             // Right after launch the window may not be up yet; the pages need one.
             for _ in 0..<10 where window == nil { await pause() }
@@ -105,6 +141,7 @@ final class BackgroundSync: ObservableObject {
                     AutoSync.succeeded(source)
                 }
                 if problem != nil { AutoSync.failed(source) }
+                unfinished.removeAll { $0 == source }
             }
             SyncNotice.post(finished: finished, added: added,
                             waiting: max(0, PendingInbox.shared.items.count - waiting),
@@ -121,6 +158,7 @@ final class BackgroundSync: ObservableObject {
             if Task.isCancelled { return }
             status = nil
             task = nil
+            if held.isEmpty { endGrace() }
         }
     }
 
