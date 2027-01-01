@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:strawmoneybook2/core/dates.dart';
 import 'package:strawmoneybook2/main.dart' as app;
 import 'package:strawmoneybook2/ui/app.dart';
 import 'package:strawmoneybook2/ui/widgets/ios.dart';
@@ -71,6 +72,10 @@ Future<void> main() async {
   _request = File('${support.path}/shot');
   await _wait(4000);
   final shell = _elements().map((e) => e.widget).whereType<SmbApp>().first;
+  // The sample book ends on this day, and so do the pictures of the SwiftUI app.
+  shell.store.today = CivilDate(2026, 12, 31);
+  // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+  shell.store.notifyListeners();
   try {
     await _shoot('00-home');
     for (var tab = 1; tab <= 4; tab++) {

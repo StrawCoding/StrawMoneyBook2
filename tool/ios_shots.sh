@@ -23,7 +23,7 @@ mkdir -p "$SUPPORT/StrawMoneyBook2"
 cp test/fixtures/swift/swift-book.json "$SUPPORT/StrawMoneyBook2/ledger.json"
 xcrun simctl launch --stdout="$OUT/app.log" --stderr="$OUT/app.log" "$DEVICE" "$ID" -AppleLanguages "(zh-Hant-TW)"
 
-DEADLINE=$((SECONDS + 1200))
+DEADLINE=$((SECONDS + 1800))
 while true; do
   if [ -f "$SUPPORT/shot" ]; then
     NAME="$(cat "$SUPPORT/shot")"

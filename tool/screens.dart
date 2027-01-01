@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:strawmoneybook2/app/backup.dart';
 import 'package:strawmoneybook2/app/store.dart';
 import 'package:strawmoneybook2/app/sync/bank.dart';
+import 'package:strawmoneybook2/core/bank_parse.dart';
 import 'package:strawmoneybook2/core/ledger_book.dart';
+import 'package:strawmoneybook2/core/models.dart';
 import 'package:strawmoneybook2/ui/screens/accounts.dart';
 import 'package:strawmoneybook2/ui/screens/analysis.dart';
 import 'package:strawmoneybook2/ui/screens/audit.dart';
@@ -35,7 +37,90 @@ import 'package:strawmoneybook2/ui/screens/pending.dart';
 import 'package:strawmoneybook2/ui/screens/text_entry.dart';
 import 'package:strawmoneybook2/ui/screens/theme_screen.dart';
 
-Map<String, Widget> everyScreen(BookStore store) => {
+Map<String, Widget> everyScreen(BookStore store) => {..._listScreens(store), ..._detailScreens(store)};
+
+/// What is opened from a list: details and forms.
+Map<String, Widget> _detailScreens(BookStore store) {
+  final book = store.book;
+  final account = store.activeAccounts.first;
+  final card = store.activeAccounts.where((a) => a.kind == AccountKind.credit).firstOrNull;
+  final period = store.budgetPeriod(store.today);
+  final category = store.categories(CategoryKind.expense).first;
+  final expense = book.transactions.where((t) => t.kind == TransactionKind.expense).first;
+  final loan = store.loans.firstOrNull;
+  final holding = store.holdings.firstOrNull;
+  final sheet = store.claims.firstOrNull;
+  final jar = store.jars.firstOrNull;
+  final ledgerId = store.activeLedgerId;
+  final item = book.budgetItemsOf(ledgerId, period.key).firstOrNull;
+  final pool = book.budgetPoolsOf(ledgerId, period.key).firstOrNull;
+  return {
+    'account-new': const AccountForm(),
+    'account-edit': AccountForm(account: account),
+    'group-rename': const GroupRenameForm('外幣'),
+    'entry-edit': EntryScreen(editing: expense),
+    'refund': RefundScreen(expense),
+    'category-new': const CategoryForm(kind: CategoryKind.expense),
+    'category-edit': CategoryForm(category: category, kind: CategoryKind.expense),
+    'category-icons': const IconPickerScreen('fa-tag'),
+    'category-order': const CategoryOrderScreen(CategoryKind.expense),
+    'category-detail': CategoryDetailScreen(expense.categoryId, period.range),
+    'budget-form': BudgetForm(periodKey: period.key),
+    if (item != null) 'budget-edit': BudgetForm(periodKey: period.key, item: item),
+    'pool-form': PoolForm(periodKey: period.key),
+    if (pool != null) 'pool': PoolScreen(poolId: pool.id, range: period.range),
+    'auto-save': AutoSaveScreen(period.key),
+    'auto-save-form': AutoSaveForm(
+      draft: BudgetSaveRule(
+        ledgerId: ledgerId,
+        periodKey: period.key,
+        scope: SaveScope.total,
+        refId: '',
+        sourceAccountId: '',
+        targetAccountId: '',
+      ),
+    ),
+    'surplus': const SurplusForm(100000),
+    if (card != null) ...{
+      'statements': StatementsScreen(card.id),
+      'card-pay': CardPayForm(accountId: card.id, suggestedMinor: 118800),
+    },
+    'subscription-new': const SubscriptionForm(),
+    if (store.subscriptions.isNotEmpty) 'subscription-edit': SubscriptionForm(subscription: store.subscriptions.first),
+    'jar-new': const JarForm(),
+    if (jar != null) ...{'jar-edit': JarForm(jar: jar), 'jar-deposit': MoveMoneyForm(jar.id, deposit: true)},
+    'ledger-new': const LedgerForm(),
+    'loan-new': const LoanForm(isLend: true),
+    if (loan != null) ...{
+      'counterparty': CounterpartyScreen(name: loan.counterparty, isLend: loan.isLend),
+      'loan': LoanScreen(loan.id),
+      'loan-repay': RepayForm(loan: loan),
+      'loan-edit': LoanEditForm(loan),
+    },
+    'holding-new': const HoldingForm(),
+    if (holding != null) ...{
+      'holding': HoldingScreen(holding.id),
+      'holding-edit': HoldingForm(holding: holding),
+      'trade-buy': TradeForm(holding: holding, isBuy: true),
+      'trade-sell': TradeForm(holding: holding, isBuy: false),
+    },
+    'rule-new': const RuleForm(),
+    'batch-edit': BatchEditForm({expense.id}, (_) {}),
+    'settle': SettleForm([expense.id]),
+    'target': TargetForm(expense),
+    if (sheet != null && (sheet.payments?.isNotEmpty ?? false))
+      'claim-payment': ClaimPaymentForm(claimId: sheet.id, payment: sheet.payments!.first),
+    'invoice-import': InvoiceImportForm([
+      EInvoice(number: 'AB12345678', amount: 120, dayKey: '${store.today}', merchant: '便利商店'),
+    ]),
+    'invoice': const InvoiceScreen(),
+    for (final c in TransitCard.values) 'transit-${c.name}': TransitScreen(c),
+    'custom-bank': CustomBankScreen(CustomBank(id: 'x', name: '範例銀行', url: 'https://example.com')),
+    'report-text': const ReportTextScreen('範例文字'),
+  };
+}
+
+Map<String, Widget> _listScreens(BookStore store) => {
   'entry': const EntryScreen(),
   'accounts-manage': const AccountManagementScreen(),
   if (store.activeAccounts.isNotEmpty) 'account': AccountScreen(store.activeAccounts.first.id),
