@@ -37,6 +37,8 @@ final class BackgroundSync: ObservableObject {
     private var step = (title: "", index: 0, count: 1)
     /// Behind the home screen: progress is told by notification.
     private var away = false
+    /// The sheet asking for the "are you human" tick, while it is up.
+    private weak var challenge: UIViewController?
     /// Entries booked by the run in progress.
     private var added = 0
 
@@ -109,6 +111,7 @@ final class BackgroundSync: ObservableObject {
         notice = nil
         status = nil
         SyncNotice.clearProgress()
+        challenge?.dismiss(animated: true)
         web?.removeFromSuperview()
     }
 
@@ -229,7 +232,7 @@ final class BackgroundSync: ObservableObject {
             return T("華南銀行：請先手動同步一次並設定帳戶")
         }
         hide(portal.webView())
-        var unticked = 0
+        var unticked = 0, asked = false
         for _ in 0..<160 {
             if Task.isCancelled { return nil }
             await portal.tick()
@@ -240,6 +243,15 @@ final class BackgroundSync: ObservableObject {
             }
             // The "are you human" box did not pass by itself; only the user may tick it.
             unticked = portal.verifying && !portal.verified ? unticked + 1 : 0
+            // With the app in front, the box is brought to the user rather than given up on.
+            if unticked > 6, !asked, !away, UIApplication.shared.applicationState == .active {
+                asked = true
+                let passed = await ask(portal)
+                if Task.isCancelled { return nil }
+                hide(portal.webView())
+                if !passed { break }
+                unticked = 0
+            }
             if unticked > 20 || portal.needsMapping { break }
             await pause()
         }
@@ -247,6 +259,31 @@ final class BackgroundSync: ObservableObject {
         portal.keepWhatWasRead()
         added += portal.added
         return T("華南銀行：需要您開啟「銀行同步」完成")
+    }
+
+    /// Shows the bank's own verification box for the user to tick; the app does not tick it.
+    /// Signing in carries on by itself once it has passed. False when closed or left too long.
+    private func ask(_ portal: BankPortal) async -> Bool {
+        var top = window?.rootViewController
+        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+        guard let top else { return false }
+        web = nil
+        let sheet = UIHostingController(rootView: ChallengeView(web: portal.webView()) { [weak self] in
+            self?.challenge?.dismiss(animated: true)
+        })
+        challenge = sheet
+        top.present(sheet, animated: true)
+        for _ in 0..<80 {
+            await pause()
+            if Task.isCancelled || sheet.presentingViewController == nil || sheet.isBeingDismissed { return false }
+            await portal.tick()
+            if !portal.verifying || portal.verified {
+                sheet.dismiss(animated: true)
+                return true
+            }
+        }
+        sheet.dismiss(animated: true)
+        return false
     }
 
     private func invoices(_ store: BookStore) async -> String? {
@@ -330,6 +367,40 @@ extension BackgroundSync {
         }
         return nil
     }
+}
+
+private struct ChallengeView: View {
+    let web: WKWebView
+    let close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text(T("請勾選下方的驗證")).font(.headline)
+            HostedWeb(web: web).frame(height: 90)
+            Text(T("勾選後會自動登入並繼續同步")).font(.footnote).foregroundColor(.secondary)
+            Button(T("取消"), action: close)
+            Spacer()
+        }
+        .padding()
+    }
+}
+
+/// Inside a view of its own, so that closing the sheet does not take the page with it.
+private struct HostedWeb: UIViewRepresentable {
+    let web: WKWebView
+
+    func makeUIView(context: Context) -> UIView {
+        let box = UIView()
+        web.removeFromSuperview()
+        web.frame = box.bounds
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        web.isUserInteractionEnabled = true
+        web.accessibilityElementsHidden = false
+        box.addSubview(web)
+        return box
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {}
 }
 
 /// The notices of a sync: how far it is while the app is away, and that it is over.

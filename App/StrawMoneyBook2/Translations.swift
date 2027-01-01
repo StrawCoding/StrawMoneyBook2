@@ -1361,6 +1361,7 @@ AI 查帳|AI audit|AI 帳簿チェック
 同步中斷|Sync paused|同期を中断しました
 回到 App 後繼續|Open the app to continue|アプリに戻ると再開します
 同步中請勿離開 App|Stay in the app while it syncs|同期中はアプリを離れないでください
+勾選後會自動登入並繼續同步|Once ticked, it signs in and carries on syncing|チェックすると自動でログインして同期を続けます
 看過了，清除|Seen, clear them|確認済みとして消す
 已記為：{0} {1}|Recorded as {0} {1}|記録済み：{0} {1}
 查看或修改原紀錄|View or edit the entry|元の記録を表示・編集

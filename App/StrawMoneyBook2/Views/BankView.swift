@@ -554,6 +554,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var entered = false
     /// Submit once after the user completes Turnstile; the challenge itself stays user-operated.
     private var verificationSubmitted = false
+    private var blanks = 0, reloadedBlank = false
     private var asked = false
     private var queried: String?
     /// Set once a background request has failed; the page is then submitted the ordinary way.
@@ -617,6 +618,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func reload() {
         (queried, done, clicks, added, filled, finished, verifying, idle) = (nil, [], 0, 0, false, false, false, 0)
         verificationSubmitted = false
+        (blanks, reloadedBlank) = (0, false)
         (entered, needsConfirm) = (false, false)
         problem = nil
         (part, collected, spans) = (0, [], [])
@@ -661,7 +663,15 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             await fill()
             let check = entered ? await run(Self.verifyScript) as? String ?? "none" : "none"
             verifying = entered
-            verified = check != "wait"
+            verified = check != "wait" && check != "blank"
+            // A box that never drew has nothing to tick: the page is loaded once more.
+            blanks = check == "blank" ? blanks + 1 : 0
+            if blanks == 10, !reloadedBlank {
+                (reloadedBlank, filled, entered, verifying) = (true, false, false, false)
+                AppLog.shared.write("華南驗證框沒有載入，重新載入登入頁")
+                view.load(URLRequest(url: Self.login))
+                return
+            }
             if check == "ok", !verificationSubmitted, LoginGate.blocked(Self.site) {
                 needsConfirm = true
                 status = T("上次登入沒有成功。請確認帳密後再送出。")
@@ -749,7 +759,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         window.scrollTo(0, 0);
       }
       var token = document.querySelector('[name="verifyResponse"]');
-      return token && token.value ? 'ok' : 'wait';
+      if (token && token.value) return 'ok';
+      return box.childElementCount ? 'wait' : 'blank';
     })();
     """
 
