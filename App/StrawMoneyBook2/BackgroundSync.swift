@@ -14,13 +14,17 @@ final class BackgroundSync: ObservableObject {
         /// `progress`: 0…1 over all the sources of the run.
         case running(String, progress: Double)
         case done(added: Int, problems: Bool)
-        /// Nothing was due: when it last worked, nil when the last try did not.
-        case recent(Date?)
+        /// Nothing was due: when it last worked.
+        case recent(Date)
+        /// Nothing was due, and this one did not finish last time. Touching the card opens it.
+        case failed(AutoSync.Source, String)
         /// A login is saved but something keeps auto sync from running.
         case blocked(String)
     }
 
     @Published private(set) var status: Status?
+    /// The sync screen asked for from the indicator.
+    @Published var opening: AutoSync.Source?
 
     private var task: Task<Void, Never>?
     private var notice: Task<Void, Never>?
@@ -119,9 +123,14 @@ final class BackgroundSync: ObservableObject {
     /// syncing had not happened at all.
     func remind(_ sources: [AutoSync.Source]) {
         guard task == nil, notice == nil, held.isEmpty, !sources.isEmpty else { return }
-        status = .recent(AutoSync.lastSuccess(sources))
+        let failure = AutoSync.failure(sources)
+        if let failure { status = .failed(failure.source, failure.reason) }
+        else if let date = AutoSync.lastSuccess(sources) { status = .recent(date) }
+        else { return }
+        // A reason takes longer to read, and may be touched.
+        let shown: UInt64 = failure == nil ? 3 : 8
         notice = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            try? await Task.sleep(nanoseconds: shown * 1_000_000_000)
             if Task.isCancelled { return }
             status = nil
             notice = nil
@@ -184,7 +193,7 @@ final class BackgroundSync: ObservableObject {
                     finished = true
                     AutoSync.succeeded(source)
                 }
-                if problem != nil { AutoSync.failed(source) }
+                if let problem { AutoSync.failed(source, why: problem) }
                 unfinished.removeAll { $0 == source }
             }
             SyncNotice.post(finished: finished, added: added,

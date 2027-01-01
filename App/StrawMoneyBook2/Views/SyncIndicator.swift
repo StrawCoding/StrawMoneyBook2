@@ -14,6 +14,11 @@ struct SyncIndicator: View {
         return formatter.string(from: date)
     }
 
+    private var tappable: Bool {
+        if case .failed = sync.status { return true }
+        return false
+    }
+
     var body: some View {
         Group {
             if let status = sync.status {
@@ -34,9 +39,12 @@ struct SyncIndicator: View {
                             Image(systemName: "exclamationmark.circle.fill").foregroundColor(theme.danger)
                             Text(reason)
                         case .recent(let date):
-                            Image(systemName: date == nil ? "exclamationmark.circle.fill" : "clock")
-                                .foregroundColor(date == nil ? theme.danger : theme.muted)
-                            Text(date.map { T("已於 \(Self.time($0)) 同步過") } ?? T("上次自動同步未完成，稍後再試"))
+                            Image(systemName: "clock").foregroundColor(theme.muted)
+                            Text(T("已於 \(Self.time(date)) 同步過"))
+                        case .failed(_, let reason):
+                            Image(systemName: "exclamationmark.circle.fill").foregroundColor(theme.danger)
+                            Text(reason)
+                            Image(systemName: "chevron.right").foregroundColor(theme.muted)
                         }
                     }
                     switch status {
@@ -59,13 +67,17 @@ struct SyncIndicator: View {
                 .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(theme.primary.opacity(0.5), lineWidth: 1))
                 .padding(.horizontal, 16)
                 .accessibilityElement(children: .combine)
+                .onTapGesture {
+                    if case .failed(let source, _) = status { sync.opening = source }
+                }
                 .transition(.opacity)
             }
         }
         // Clear of the tab bar.
         .padding(.bottom, 56)
         .animation(.easeInOut(duration: 0.3), value: sync.status)
-        .allowsHitTesting(false)
+        // Takes touches only when there is something to open.
+        .allowsHitTesting(tappable)
     }
 }
 
@@ -92,5 +104,25 @@ struct SyncButton: View {
         .disabled(running)
         .accessibilityLabel(T("一鍵同步"))
         .accessibilityIdentifier("home-sync")
+    }
+}
+
+/// The screen of one source, opened from the indicator.
+struct SyncScreen: View {
+    let source: AutoSync.Source
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            Group {
+                switch source {
+                case .bank: BankView()
+                case .invoice: EInvoiceView()
+                case .card(let card): TransitCardView(card: card)
+                }
+            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(T("完成")) { dismiss() } } }
+        }
+        .navigationViewStyle(.stack)
     }
 }

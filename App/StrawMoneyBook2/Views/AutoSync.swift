@@ -122,9 +122,19 @@ extension WKWebView {
 
 /// Which sites can be synced on opening the app: signed, saved and switched on.
 enum AutoSync {
-    enum Source: Equatable { case bank, invoice, card(TransitCard) }
+    enum Source: Equatable, Identifiable {
+        case bank, invoice, card(TransitCard)
+        var id: String { AutoSync.key(self) }
+        var name: String {
+            switch self {
+            case .bank: return T("華南銀行")
+            case .invoice: return T("電子發票")
+            case .card(let card): return card.name
+            }
+        }
+    }
 
-    private static func key(_ source: Source) -> String {
+    fileprivate static func key(_ source: Source) -> String {
         switch source {
         case .bank: return "hncb"
         case .invoice: return "einvoice"
@@ -136,13 +146,15 @@ enum AutoSync {
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "auto.try." + key(source))
     }
 
-    static func failed(_ source: Source) {
+    static func failed(_ source: Source, why: String) {
+        UserDefaults.standard.set(why, forKey: "auto.why." + key(source))
         let count = "auto.fail." + key(source)
         UserDefaults.standard.set(UserDefaults.standard.integer(forKey: count) + 1, forKey: count)
     }
 
     static func succeeded(_ source: Source) {
         UserDefaults.standard.removeObject(forKey: "auto.fail." + key(source))
+        UserDefaults.standard.removeObject(forKey: "auto.why." + key(source))
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "auto.ok." + key(source))
     }
 
@@ -161,14 +173,18 @@ enum AutoSync {
         return sources
     }
 
-    /// When the oldest of these last worked; nil when one of them never has or its last try failed.
-    static func lastSuccess(_ sources: [Source]) -> Date? {
+    /// The first of these whose last try failed, and what it said.
+    static func failure(_ sources: [Source]) -> (source: Source, reason: String)? {
         let defaults = UserDefaults.standard
-        let times = sources.map {
-            defaults.integer(forKey: "auto.fail." + key($0)) > 0 ? 0 : defaults.double(forKey: "auto.ok." + key($0))
-        }
-        guard let oldest = times.min(), oldest > 0 else { return nil }
-        return Date(timeIntervalSince1970: oldest)
+        guard let source = sources.first(where: { defaults.integer(forKey: "auto.fail." + key($0)) > 0 }) else { return nil }
+        // Failures recorded by an earlier version carry no reason.
+        return (source, defaults.string(forKey: "auto.why." + key(source)) ?? T("\(source.name)：上次沒有完成"))
+    }
+
+    /// When the oldest of those that have worked last did; nil when none has.
+    static func lastSuccess(_ sources: [Source]) -> Date? {
+        let times = sources.map { UserDefaults.standard.double(forKey: "auto.ok." + key($0)) }.filter { $0 > 0 }
+        return times.min().map { Date(timeIntervalSince1970: $0) }
     }
 
     /// The sources to run now that the app was opened.

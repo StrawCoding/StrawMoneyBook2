@@ -6,6 +6,10 @@ struct RootTabs: View {
     @State private var tab = 0
     @State private var adding = false
     @ObservedObject private var audit = AuditInbox.shared
+    @ObservedObject private var sync = BackgroundSync.shared
+    @EnvironmentObject private var store: BookStore
+    @EnvironmentObject private var membership: Membership
+    @EnvironmentObject private var cloud: CloudSync
 
     var body: some View {
         TabView(selection: $tab) {
@@ -36,6 +40,9 @@ struct RootTabs: View {
         }
         .sheet(isPresented: $adding) { EntryView() }
         .background(EmptyView().sheet(item: $audit.link) { AuditReviewView(link: $0.text) })
+        .background(EmptyView().sheet(item: $sync.opening) {
+            SyncScreen(source: $0).environmentObject(store).environmentObject(membership).environmentObject(cloud)
+        })
     }
 }
 
