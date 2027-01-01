@@ -11,10 +11,26 @@ final class CardSyncReadyTests: XCTestCase {
         card.sent()
         for _ in 1..<CardSync.emptyLooks {
             card.step()
-            XCTAssertFalse(card.ready(bare, saysEmpty: true))
+            XCTAssertFalse(card.ready(bare, saysEmpty: false))
         }
         card.step()
         XCTAssertTrue(card.ready(bare, saysEmpty: false))
+    }
+
+    func testTheBankSayingNothingEndsAtOnce() {
+        var card = CardSync(ranges: [0])
+        card.sent()
+        card.step()
+        XCTAssertTrue(card.ready([], saysEmpty: true))
+        card.sent()
+        card.step()
+        XCTAssertFalse(card.ready(bare, saysEmpty: true))
+        card.step()
+        XCTAssertFalse(card.ready(bare, saysEmpty: true))
+        card.step()
+        XCTAssertTrue(card.ready(bare, saysEmpty: true))
+        XCTAssertTrue(CardSync.isClosed(on: CivilDate(year: 2027, month: 2, day: 1)))
+        XCTAssertFalse(CardSync.isClosed(on: CivilDate(year: 2027, month: 2, day: 2)))
     }
 
     func testLinesCountOnceTheyStopArriving() {

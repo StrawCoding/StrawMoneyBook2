@@ -174,7 +174,8 @@ private struct BankPortalView: View {
                                 hasLogin: Automation.login && LoginVault.has(BankPortal.site),
                                 submit: { _ in }, setUpLogin: { settingLogin = true },
                                 reload: { portal.reload() }, start: $portal.start, earliest: BankPortal.earliest,
-                                needsStart: portal.needsStart, confirmStart: { portal.confirmStart() })
+                                needsStart: portal.needsStart, confirmStart: { portal.confirmStart() },
+                                note: BankPortal.cardClosed ? T("每月 1 號華南暫停簽帳卡查詢，刷卡紀錄明天再同步") : nil)
                 }
             }
             if checking {
@@ -927,8 +928,16 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         card.hold()
     }
 
+    static var cardClosed: Bool { CardSync.isClosed(on: Taipei.day(Date())) }
+
     /// One step per call: open the statement page, then ask for each picked period.
     private func readCards() async {
+        if Self.cardClosed {
+            // Periods read before midnight are still booked.
+            finishCards(complete: true)
+            status = T("每月 1 號華南暫停簽帳卡查詢，刷卡紀錄明天再同步")
+            return
+        }
         status = T("讀取簽帳卡刷卡紀錄…")
         card.begin()
         if card.busy || card.reloadShown() { return }

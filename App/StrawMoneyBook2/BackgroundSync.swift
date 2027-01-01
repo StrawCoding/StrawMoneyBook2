@@ -202,7 +202,9 @@ final class BackgroundSync: ObservableObject {
             SyncNotice.post(finished: finished, added: added,
                             waiting: max(0, PendingInbox.shared.items.count - waiting),
                             excluded: max(0, PendingInbox.shared.items.excludedCount - excluded),
-                            problems: problems)
+                            problems: problems,
+                            notes: sources.contains(.bank) && BankPortal.cardClosed
+                                ? [T("每月 1 號華南暫停簽帳卡查詢，刷卡紀錄明天再同步")] : [])
             // A run that ends at once would only flicker.
             let shown = Date().timeIntervalSince(began)
             if shown < 2 { try? await Task.sleep(nanoseconds: UInt64((2 - shown) * 1_000_000_000)) }
@@ -455,7 +457,8 @@ enum SyncNotice {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [progressId])
     }
 
-    static func post(finished: Bool, added: Int, waiting: Int, excluded: Int = 0, problems: [String]) {
+    static func post(finished: Bool, added: Int, waiting: Int, excluded: Int = 0, problems: [String],
+                     notes: [String] = []) {
         clearProgress()
         guard Automation.notify else { return }
         var lines = problems
@@ -463,6 +466,7 @@ enum SyncNotice {
         if finished {
             lines.insert(added + waiting == 0 ? T("沒有新明細") : T("新增 \(added) 筆，\(waiting) 筆待確認"), at: 0)
         }
+        lines += notes
         if finished && problems.isEmpty { lines.append(bar(1)) }
         Reminders.requestPermission { allowed in
             guard allowed else { return }

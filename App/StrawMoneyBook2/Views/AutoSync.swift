@@ -17,6 +17,8 @@ struct PortalCover: View {
     /// First sync: nothing is asked for until the user has picked the day.
     let needsStart: Bool
     let confirmStart: () -> Void
+    /// Something about this site worth knowing today.
+    var note: String? = nil
 
     @State private var code = ""
 
@@ -55,6 +57,9 @@ struct PortalCover: View {
                     Text(T("同步中請勿離開 App")).font(.footnote).themeColor(\.muted)
                 }
                 Text(status).multilineTextAlignment(.center).themeColor(\.muted)
+            }
+            if let note {
+                Text(note).font(.footnote).themeColor(\.muted)
             }
             if hasLogin { Button(T("重新連線"), action: reload).font(.footnote) }
             Divider()

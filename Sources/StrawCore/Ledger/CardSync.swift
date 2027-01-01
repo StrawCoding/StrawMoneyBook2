@@ -86,6 +86,9 @@ public struct CardSync {
         return true
     }
 
+    /// HuaNan closes the debit card statement inquiry on the first of every month.
+    public static func isClosed(on day: CivilDate) -> Bool { day.day == 1 }
+
     public static func purchaseCount(_ tables: [[[String]]]) -> Int {
         BankRow.huaNan(tables: tables).filter { $0.summary.hasPrefix("刷卡") }.count
     }
@@ -95,7 +98,10 @@ public struct CardSync {
     /// starts when the answer does.
     public mutating func ready(_ tables: [[[String]]], saysEmpty: Bool, now: Date = Date()) -> Bool {
         let count = Self.purchaseCount(tables)
-        guard count > 0 || saysEmpty || BankRow.hasCardStatement(tables: tables) else {
+        let headed = BankRow.hasCardStatement(tables: tables)
+        // The bank saying there is nothing, with no statement on the page, is the whole answer.
+        if count == 0 && saysEmpty && !headed { return true }
+        guard count > 0 || headed else {
             (seen, looks, unchanged) = (0, 0, 0)
             return false
         }
@@ -104,7 +110,7 @@ public struct CardSync {
         looks += 1
         unchanged = count == seen ? unchanged + 1 : 0
         seen = count
-        return count > 0 ? unchanged >= 2 : looks >= Self.emptyLooks
+        return count > 0 ? unchanged >= 2 : looks >= (saysEmpty ? 3 : Self.emptyLooks)
     }
 
     /// One period's answer; false when that was the last period.
