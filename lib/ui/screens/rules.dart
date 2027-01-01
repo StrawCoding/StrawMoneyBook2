@@ -85,7 +85,8 @@ class _RatesScreenState extends State<RatesScreen> {
             SmbSection(
               footer: last > 0
                   ? T('上次同步：{0}。來源 open.er-api.com。', [
-                      '${DayKeys.date(CivilDate.fromDateTime(at))} ${DayKeys.time(at)}',
+                      '${DateChip.day(context, CivilDate.fromDateTime(at))}${AppLanguage.current == AppLanguage.en ? ' at' : ''} '
+                          '${TimeOfDay.fromDateTime(at).format(context)}',
                     ])
                   : T('有外幣帳戶時，開啟 App 會自動同步。來源 open.er-api.com。'),
               children: [

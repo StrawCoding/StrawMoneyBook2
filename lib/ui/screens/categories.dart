@@ -86,6 +86,7 @@ class _CategoryFormState extends State<CategoryForm> {
   late final _name = TextEditingController(text: _profile.name);
   late final _group = TextEditingController(text: _profile.group);
   var _newGroup = false;
+  String? _failure;
 
   @override
   void dispose() {
@@ -109,10 +110,13 @@ class _CategoryFormState extends State<CategoryForm> {
       if (bytes == null) return;
       final icon = await compute(encodeIconImage, bytes);
       if (!mounted) return;
-      if (icon == null) return await alert(context, T('無法讀取這個圖片'));
-      setState(() => _profile.icon = icon);
+      if (icon == null) return setState(() => _failure = T('無法讀取這個圖片'));
+      setState(() {
+        _profile.icon = icon;
+        _failure = null;
+      });
     } catch (_) {
-      if (mounted) await alert(context, T('無法讀取這個圖片'));
+      if (mounted) setState(() => _failure = T('無法讀取這個圖片'));
     }
   }
 
@@ -135,7 +139,7 @@ class _CategoryFormState extends State<CategoryForm> {
     if (store.run((b) => b.deleteCategory(category.id, removingData: removing, today: store.today))) {
       navigator.pop();
     } else {
-      await alert(context, T('錯誤'), store.takeError());
+      setState(() => _failure = store.takeError());
     }
   }
 
@@ -151,6 +155,7 @@ class _CategoryFormState extends State<CategoryForm> {
     return FormPage(
       title: category == null ? T('新增分類') : T('分類詳情'),
       onSave: _save,
+      error: _failure,
       builder: (context) => [
         SmbSection(
           children: [

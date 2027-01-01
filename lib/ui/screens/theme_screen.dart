@@ -32,10 +32,13 @@ class ThemeScreen extends StatelessWidget {
 
         Widget colorRow(String title, Color current, void Function(int) assign) => InkWell(
           onTap: () async {
-            final picked = await pickColor(context, title, current.toARGB32() & 0xffffff);
-            if (picked == null) return;
-            assign(picked);
-            save();
+            void apply(int picked) {
+              assign(picked);
+              save();
+            }
+
+            final picked = await pickColor(context, title, current.toARGB32() & 0xffffff, onChanged: apply);
+            if (picked != null) apply(picked);
           },
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

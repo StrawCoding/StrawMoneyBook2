@@ -26,6 +26,19 @@ class _RootScreenState extends State<RootScreen> {
 
   void _goHome() => setState(() => _tab = 0);
 
+  /// Each tab has its own pages, so that the tab bar stays under what is opened from it.
+  final _navigators = List.generate(_pages.length, (_) => GlobalKey<NavigatorState>());
+
+  Widget _stack(int i) => NavigatorPopHandler<void>(
+    // Android's back button goes back inside the tab being shown.
+    enabled: i == _tab,
+    onPopWithResult: (_) => _navigators[i].currentState?.maybePop(),
+    child: Navigator(
+      key: _navigators[i],
+      onGenerateRoute: (settings) => MaterialPageRoute<void>(settings: settings, builder: (_) => _pages[i]),
+    ),
+  );
+
   @override
   void initState() {
     super.initState();
@@ -56,16 +69,20 @@ class _RootScreenState extends State<RootScreen> {
         index: _tab,
         children: [
           // A tab is built when first opened and then keeps its place.
-          for (var i = 0; i < _pages.length; i++) _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
+          for (var i = 0; i < _pages.length; i++) _built.contains(i) ? _stack(i) : const SizedBox.shrink(),
         ],
       ),
       bottomNavigationBar: SmbTabBar(
         tabs: tabs,
         index: _tab,
-        onSelected: (i) => setState(() {
-          _tab = i;
-          _built.add(i);
-        }),
+        onSelected: (i) {
+          // The tab already shown goes back to its first page.
+          if (i == _tab) _navigators[i].currentState?.popUntil((route) => route.isFirst);
+          setState(() {
+            _tab = i;
+            _built.add(i);
+          });
+        },
       ),
     );
   }

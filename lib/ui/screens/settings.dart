@@ -101,10 +101,14 @@ class SettingsScreen extends StatelessWidget {
                     DateChip(
                       time.format(context),
                       onTap: (chip) async {
-                        final picked = await pickTime(chip, time);
+                        void apply(TimeOfDay picked) {
+                          settings.set('reminder.hour', picked.hour);
+                          settings.set('reminder.minute', picked.minute);
+                        }
+
+                        final picked = await pickTime(chip, time, onChanged: apply);
                         if (picked == null) return;
-                        settings.set('reminder.hour', picked.hour);
-                        settings.set('reminder.minute', picked.minute);
+                        apply(picked);
                         await refreshReminders();
                       },
                     ),

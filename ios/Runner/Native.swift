@@ -37,7 +37,10 @@ final class Native: NSObject, ASWebAuthenticationPresentationContextProviding, U
     private var session: ASWebAuthenticationSession?
     private var updates: Task<Void, Never>?
     private var shareTitle = ""
-    @MainActor private lazy var systemUI = SystemUI { [weak self] in self?.topController() }
+    private var changes: FlutterMethodChannel?
+    @MainActor private lazy var systemUI = SystemUI(
+        top: { [weak self] in self?.topController() },
+        changed: { [weak self] value in self?.changes?.invokeMethod("changed", arguments: value) })
     /// A share invitation that arrived before Dart was listening.
     private var invitation: CKShare.Metadata?
     /// Created on first use: an unsigned build has no iCloud entitlement and traps here.
@@ -56,6 +59,7 @@ final class Native: NSObject, ASWebAuthenticationPresentationContextProviding, U
             }
         }
         self.channel = channel
+        changes = FlutterMethodChannel(name: "com.strawcoding.strawmoneybook2/ui", binaryMessenger: messenger)
         updates = Task { [weak self] in
             for await update in StoreKit.Transaction.updates {
                 if case .verified(let transaction) = update { await transaction.finish() }

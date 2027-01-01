@@ -97,6 +97,30 @@ void main() {
     expect(find.byType(CupertinoAlertDialog), findsNothing);
   });
 
+  testWidgets('an open picker of the system reports each change', variant: _ios, (tester) async {
+    final seen = <CivilDate>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (call) async {
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'com.strawcoding.strawmoneybook2/ui',
+        const StandardMethodCodec().encodeMethodCall(const MethodCall('changed', [2026, 3, 4])),
+        (_) {},
+      );
+      return [2026, 3, 5];
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, null));
+    await tester.pumpWidget(
+      SmbThemeScope(
+        theme: SmbTheme.resolve(SmbTheme.defaultId, ThemeCustom()),
+        child: MaterialApp(
+          home: Scaffold(body: DayRow('Day', const CivilDate(2026, 3, 1), onChanged: seen.add)),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(DateChip));
+    await tester.pumpAndSettle();
+    expect(seen, [const CivilDate(2026, 3, 4), const CivilDate(2026, 3, 5)]);
+  });
+
   testWidgets('closing a control of the system chooses nothing', variant: _ios, (tester) async {
     _native(tester, (_) => null);
     final answers = await _page(tester);

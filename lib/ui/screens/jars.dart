@@ -146,6 +146,7 @@ class _JarFormState extends State<JarForm> {
   final _name = TextEditingController(), _target = TextEditingController(), _autoAmount = TextEditingController();
   var _auto = false, _inAssets = false, _source = '';
   ScheduleDraft? _draft;
+  String? _failure;
 
   @override
   void didChangeDependencies() {
@@ -200,6 +201,7 @@ class _JarFormState extends State<JarForm> {
     return FormPage(
       title: jar == null ? T('新增存錢筒') : T('編輯存錢筒'),
       onSave: _save,
+      error: _failure,
       builder: (context) => [
         SmbSection(
           children: [
@@ -230,7 +232,7 @@ class _JarFormState extends State<JarForm> {
               if (store.run((b) => b.deleteJar(jar.id))) {
                 Navigator.pop(context);
               } else {
-                await alert(context, T('錯誤'), store.takeError());
+                setState(() => _failure = store.takeError());
               }
             },
           ),

@@ -64,8 +64,12 @@ class _SearchScreenState extends State<SearchScreen> {
       DateChip(
         DateChip.day(context, day),
         onTap: (chip) async {
-          final picked = await pickDay(chip, day);
-          if (picked != null) setState(() => set(picked));
+          void apply(CivilDate picked) {
+            if (mounted) setState(() => set(picked));
+          }
+
+          final picked = await pickDay(chip, day, onChanged: apply);
+          if (picked != null) apply(picked);
         },
       ),
     );

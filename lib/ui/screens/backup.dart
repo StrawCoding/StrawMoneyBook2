@@ -142,6 +142,8 @@ class _BackupScreenState extends State<BackupScreen> {
     final off = _busy || !_ready;
     return SmbPage(
       title: _kind.title,
+      // Large where it follows 從備份恢復, as the pages of the welcome screens are.
+      large: widget.restoreOnly,
       form: true,
       children: [
         if (_server)

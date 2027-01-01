@@ -232,15 +232,21 @@ class _EntryScreenState extends State<EntryScreen> {
   }
 
   Future<void> _pickDate(BuildContext chip) async {
-    final day = await pickDay(chip, CivilDate.fromDateTime(_date));
-    if (day == null) return;
-    setState(() => _date = DateTime(day.year, day.month, day.day, _date.hour, _date.minute));
+    void set(CivilDate day) {
+      if (mounted) setState(() => _date = DateTime(day.year, day.month, day.day, _date.hour, _date.minute));
+    }
+
+    final day = await pickDay(chip, CivilDate.fromDateTime(_date), onChanged: set);
+    if (day != null) set(day);
   }
 
   Future<void> _pickTime(BuildContext chip) async {
-    final time = await pickTime(chip, TimeOfDay.fromDateTime(_date));
-    if (time == null) return;
-    setState(() => _date = DateTime(_date.year, _date.month, _date.day, time.hour, time.minute));
+    void set(TimeOfDay time) {
+      if (mounted) setState(() => _date = DateTime(_date.year, _date.month, _date.day, time.hour, time.minute));
+    }
+
+    final time = await pickTime(chip, TimeOfDay.fromDateTime(_date), onChanged: set);
+    if (time != null) set(time);
   }
 
   /// 附加資訊: note, add-on items and what the entry counts towards.
@@ -325,6 +331,7 @@ class _EntryScreenState extends State<EntryScreen> {
                     ),
                   SmbMenu(
                     label: T('新增附加項目'),
+                    atStart: true,
                     enabled: store.addons.isNotEmpty,
                     groups: [
                       MenuGroup([

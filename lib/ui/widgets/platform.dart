@@ -30,6 +30,24 @@ bool get onIos => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 /// `SystemUI.swift` answers the `ui.` calls.
 const _channel = MethodChannel('com.strawcoding.strawmoneybook2/native');
 
+/// The open picker says what it holds each time that changes, as SwiftUI's bindings do.
+const _changes = MethodChannel('com.strawcoding.strawmoneybook2/ui');
+
+Future<R?> _picker<R>(
+  String method,
+  Map<String, Object?> arguments,
+  void Function(Object value)? onChanged,
+  Future<R?> Function() own,
+) async {
+  if (onChanged == null) return _system(method, arguments, own);
+  _changes.setMethodCallHandler((call) async => onChanged(call.arguments as Object));
+  try {
+    return await _system<R>(method, arguments, own);
+  } finally {
+    _changes.setMethodCallHandler(null);
+  }
+}
+
 /// What a control of the system has to know about the app around it.
 Map<String, Object?> _look(BuildContext context) {
   final theme = SmbTheme.of(context);
@@ -170,6 +188,7 @@ class SmbMenu extends StatelessWidget {
     this.bar = false,
     this.under = false,
     this.atEnd = false,
+    this.atStart = false,
   });
   final String label;
   final List<MenuGroup> groups;
@@ -184,6 +203,9 @@ class SmbMenu extends StatelessWidget {
 
   /// The menu belongs to the right end of the child, where a form row has its value.
   final bool atEnd;
+
+  /// The menu belongs to the words at the left end of a full-width row.
+  final bool atStart;
 
   List<PopupMenuEntry<VoidCallback>> _entries(BuildContext context) {
     final theme = SmbTheme.of(context);
@@ -234,6 +256,7 @@ class SmbMenu extends StatelessWidget {
       place[0] += place[2] - 160;
       place[2] = 160;
     }
+    if (atStart && place[2] > 160) place[2] = 160;
     final look = _look(context);
     final shown = [
       for (final group in groups)
@@ -247,9 +270,10 @@ class SmbMenu extends StatelessWidget {
     ];
     final picked = await _system<int>('ui.menu', {...look, 'place': place, 'groups': shown}, () async {
       if (!context.mounted) return null;
-      final overlay = Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+      final overlay = Navigator.of(context, rootNavigator: true).overlay!.context.findRenderObject()! as RenderBox;
       final run = await showMenu<VoidCallback>(
         context: context,
+        useRootNavigator: true,
         constraints: _limits,
         position: RelativeRect.fromRect(
           overlay.globalToLocal(Offset(place[0], place[1] + (under ? place[3] : 0))) & Size(place[2], 0),
@@ -277,6 +301,8 @@ class SmbMenu extends StatelessWidget {
       );
     }
     return PopupMenuButton<VoidCallback>(
+      // Above the tab bar.
+      useRootNavigator: true,
       tooltip: label,
       enabled: enabled,
       position: under ? PopupMenuPosition.under : null,
@@ -292,7 +318,14 @@ class SmbMenu extends StatelessWidget {
 // MARK: Dates, times and colours
 
 /// Chooses a day; [context] is the control it belongs to. Null when nothing was chosen.
-Future<CivilDate?> pickDay(BuildContext context, CivilDate initial, {DateTime? first, DateTime? last}) async {
+Future<CivilDate?> pickDay(
+  BuildContext context,
+  CivilDate initial, {
+  DateTime? first,
+  DateTime? last,
+  ValueChanged<CivilDate>? onChanged,
+}) async {
+  CivilDate read(List<Object?> v) => CivilDate(v[0]! as int, v[1]! as int, v[2]! as int);
   final from = first ?? DateTime(2000), to = last ?? DateTime(2100);
   var start = initial.toDateTime();
   if (start.isBefore(from)) start = from;
@@ -312,20 +345,26 @@ Future<CivilDate?> pickDay(BuildContext context, CivilDate initial, {DateTime? f
   await _settle(context);
   if (!context.mounted) return null;
   final picked = onIos
-      ? await _system<List<Object?>>('ui.date', {
-          ..._look(context),
-          'place': _place(context),
-          'locale': AppLanguage.locale.toString(),
-          'value': [start.year, start.month, start.day],
-          'min': [from.year, from.month, from.day],
-          'max': [to.year, to.month, to.day],
-        }, own)
+      ? await _picker<List<Object?>>(
+          'ui.date',
+          {
+            ..._look(context),
+            'place': _place(context),
+            'locale': AppLanguage.locale.toString(),
+            'value': [start.year, start.month, start.day],
+            'min': [from.year, from.month, from.day],
+            'max': [to.year, to.month, to.day],
+          },
+          onChanged == null ? null : (v) => onChanged(read(v as List<Object?>)),
+          own,
+        )
       : await own();
-  return picked == null ? null : CivilDate(picked[0]! as int, picked[1]! as int, picked[2]! as int);
+  return picked == null ? null : read(picked);
 }
 
 /// Chooses a time of day; [context] is the control it belongs to.
-Future<TimeOfDay?> pickTime(BuildContext context, TimeOfDay initial) async {
+Future<TimeOfDay?> pickTime(BuildContext context, TimeOfDay initial, {ValueChanged<TimeOfDay>? onChanged}) async {
+  TimeOfDay read(List<Object?> v) => TimeOfDay(hour: v[0]! as int, minute: v[1]! as int);
   Future<List<Object?>?> own() async {
     if (!context.mounted) return null;
     final time = await showTimePicker(context: context, initialTime: initial);
@@ -335,23 +374,33 @@ Future<TimeOfDay?> pickTime(BuildContext context, TimeOfDay initial) async {
   await _settle(context);
   if (!context.mounted) return null;
   final picked = onIos
-      ? await _system<List<Object?>>('ui.time', {
-          ..._look(context),
-          'place': _place(context),
-          'locale': AppLanguage.locale.toString(),
-          'hours24': MediaQuery.alwaysUse24HourFormatOf(context),
-          'value': [initial.hour, initial.minute],
-        }, own)
+      ? await _picker<List<Object?>>(
+          'ui.time',
+          {
+            ..._look(context),
+            'place': _place(context),
+            'locale': AppLanguage.locale.toString(),
+            'hours24': MediaQuery.alwaysUse24HourFormatOf(context),
+            'value': [initial.hour, initial.minute],
+          },
+          onChanged == null ? null : (v) => onChanged(read(v as List<Object?>)),
+          own,
+        )
       : await own();
-  return picked == null ? null : TimeOfDay(hour: picked[0]! as int, minute: picked[1]! as int);
+  return picked == null ? null : read(picked);
 }
 
 /// Chooses a colour, as 0xRRGGBB.
-Future<int?> pickColor(BuildContext context, String title, int value) {
+Future<int?> pickColor(BuildContext context, String title, int value, {ValueChanged<int>? onChanged}) {
   Future<int?> own() async =>
       context.mounted ? showDialog<int>(context: context, builder: (_) => ColorDialog(title, value)) : null;
   if (!onIos) return own();
-  return _system('ui.color', {..._look(context), 'title': title, 'value': value}, own);
+  return _picker(
+    'ui.color',
+    {..._look(context), 'title': title, 'value': value},
+    onChanged == null ? null : (v) => onChanged(v as int),
+    own,
+  );
 }
 
 // MARK: Sliders

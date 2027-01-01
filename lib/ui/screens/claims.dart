@@ -1165,6 +1165,7 @@ class ClaimPaymentForm extends StatefulWidget {
 }
 
 class _ClaimPaymentFormState extends State<ClaimPaymentForm> {
+  String? _failure;
   late var _account = widget.payment.accountId;
   late var _day = CivilDate.tryParse(widget.payment.dayKey);
   late final _amount = TextEditingController(text: MoneyFormat.editable(widget.payment.amountMinor));
@@ -1185,6 +1186,7 @@ class _ClaimPaymentFormState extends State<ClaimPaymentForm> {
     final day = _day ?? store.today;
     return FormPage(
       title: T('修改入帳'),
+      error: _failure,
       onSave: () {
         final value = positiveMinor(_amount.text);
         if (value == null) return T('金額格式錯誤');
@@ -1215,7 +1217,7 @@ class _ClaimPaymentFormState extends State<ClaimPaymentForm> {
             if (store.run((b) => b.deleteClaimPayment(widget.claimId, id))) {
               navigator.pop();
             } else {
-              await alert(context, T('錯誤'), store.takeError());
+              setState(() => _failure = store.takeError());
             }
           },
         ),

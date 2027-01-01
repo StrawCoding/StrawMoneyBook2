@@ -14,7 +14,14 @@ final class SystemUI: NSObject, UIPopoverPresentationControllerDelegate, UIColor
     /// A menu or picker is open. A second tap on its button must not open another.
     private var picking = false
 
-    init(top: @escaping () -> UIViewController?) { self.top = top }
+    /// Tells Dart what the open picker now holds.
+    private let changed: (Any) -> Void
+    private var colorChanged: ((UIColor) -> Void)?
+
+    init(top: @escaping () -> UIViewController?, changed: @escaping (Any) -> Void) {
+        self.top = top
+        self.changed = changed
+    }
 
     func handle(_ method: String, _ args: [String: Any]) async throws -> Any? {
         switch method {
@@ -189,8 +196,15 @@ final class SystemUI: NSObject, UIPopoverPresentationControllerDelegate, UIColor
         picker.maximumDate = read("max")
         picker.date = read("value") ?? Date()
         picker.tintColor = rgb(args["tint"] as? Int ?? 0)
-        var changed = false
-        picker.addAction(UIAction { _ in changed = true }, for: .valueChanged)
+        var touched = false
+        func held() -> [Int] {
+            let c = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: picker.date)
+            return time ? [c.hour!, c.minute!] : [c.year!, c.month!, c.day!]
+        }
+        picker.addAction(UIAction { [unowned self] _ in
+            touched = true
+            changed(held())
+        }, for: .valueChanged)
 
         let content = UIViewController()
         content.overrideUserInterfaceStyle = style(args)
@@ -212,11 +226,7 @@ final class SystemUI: NSObject, UIPopoverPresentationControllerDelegate, UIColor
             popover.permittedArrowDirections = [.up, .down]
             popover.canOverlapSourceViewRect = true
         }
-        return await pick(content, from: top) {
-            guard changed else { return nil }
-            let c = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: picker.date)
-            return time ? [c.hour!, c.minute!] : [c.year!, c.month!, c.day!]
-        }
+        return await pick(content, from: top) { touched ? held() : nil }
     }
 
     // MARK: Colours
@@ -231,13 +241,27 @@ final class SystemUI: NSObject, UIPopoverPresentationControllerDelegate, UIColor
         picker.selectedColor = rgb(old)
         picker.delegate = self
         picker.presentationController?.delegate = self
-        return await pick(picker, from: top) {
-            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
-            guard picker.selectedColor.getRed(&r, green: &g, blue: &b, alpha: nil) else { return nil }
-            // Wide colours lie outside 0...1.
-            let value = [r, g, b].reduce(0) { $0 << 8 | Int((min(max($1, 0), 1) * 255).rounded()) }
-            return value == old ? nil : value
+        var touched = false
+        colorChanged = { [unowned self] color in
+            guard let value = number(color), touched || value != old else { return }
+            touched = true
+            changed(value)
         }
+        defer { colorChanged = nil }
+        return await pick(picker, from: top) { [unowned self] in touched ? number(picker.selectedColor) : nil }
+    }
+
+    /// 0xRRGGBB. Wide colours lie outside 0...1.
+    private func number(_ color: UIColor) -> Int? {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        guard color.getRed(&r, green: &g, blue: &b, alpha: nil) else { return nil }
+        return [r, g, b].reduce(0) { $0 << 8 | Int((min(max($1, 0), 1) * 255).rounded()) }
+    }
+
+    func colorPickerViewController(
+        _ viewController: UIColorPickerViewController, didSelect color: UIColor, continuously: Bool
+    ) {
+        if !continuously { colorChanged?(color) }
     }
 
     /// Shows a picker until it is closed, then reads what it holds.

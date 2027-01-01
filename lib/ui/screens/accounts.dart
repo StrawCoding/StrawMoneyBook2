@@ -263,14 +263,12 @@ class _AccountManagementScreenState extends State<AccountManagementScreen> {
     );
     return SmbPage(
       title: T('帳戶管理'),
-      actions: [
-        EditButton(_editing, onChanged: (v) => setState(() => _editing = v)),
-        IconButton(
-          tooltip: T('新增帳戶'),
-          onPressed: () => context.push(const AccountForm(), dialog: true),
-          icon: const Icon(CupertinoIcons.plus),
-        ),
-      ],
+      actions: [EditButton(_editing, onChanged: (v) => setState(() => _editing = v))],
+      confirm: IconButton(
+        tooltip: T('新增帳戶'),
+        onPressed: () => context.push(const AccountForm(), dialog: true),
+        icon: const Icon(CupertinoIcons.plus),
+      ),
       children: [
         for (final group in accountGroups(accounts))
           MovableSection(

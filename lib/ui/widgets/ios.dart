@@ -4,6 +4,8 @@ library;
 
 import 'dart:ui' show ImageFilter;
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoRouteTransitionMixin;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/l10n.dart';
@@ -53,7 +55,10 @@ class Glass extends StatelessWidget {
 
 /// Says that the screens below are shown in a sheet.
 class SheetScope extends InheritedWidget {
-  const SheetScope({super.key, required this.root, required super.child});
+  const SheetScope({super.key, required this.root, this.onDrag, this.onDragEnd, required super.child});
+
+  /// The finger moving the sheet down by its bar, and letting go at a speed.
+  final ValueChanged<double>? onDrag, onDragEnd;
 
   /// The first screen of the sheet: it is closed, not gone back from.
   final bool root;
@@ -65,35 +70,60 @@ class SheetScope extends InheritedWidget {
 }
 
 /// The frame of a page sheet: the screen behind stays visible above its rounded top.
-class _SheetFrame extends StatelessWidget {
+class _SheetFrame extends StatefulWidget {
   const _SheetFrame({required this.root, required this.child});
   final bool root;
   final Widget child;
 
   @override
+  State<_SheetFrame> createState() => _SheetFrameState();
+}
+
+class _SheetFrameState extends State<_SheetFrame> {
+  var _dy = 0.0, _dragging = false;
+
+  void _drag(double delta) => setState(() {
+    _dragging = true;
+    _dy = (_dy + delta).clamp(0, double.infinity).toDouble();
+  });
+
+  Future<void> _release(double speed) async {
+    _dragging = false;
+    if (speed > 300 || _dy > MediaQuery.sizeOf(context).height * 0.25) await Navigator.maybePop(context);
+    // Still here when it stays open: a short drag, or a sheet that may not be closed.
+    if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) setState(() => _dy = 0);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    return Padding(
+    return AnimatedContainer(
+      duration: Duration(milliseconds: _dragging ? 0 : 200),
+      transform: Matrix4.translationValues(0, _dy, 0),
       padding: EdgeInsets.only(top: media.padding.top),
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(34)),
         child: MediaQuery(
           data: media.removePadding(removeTop: true),
-          child: SheetScope(root: root, child: child),
+          child: SheetScope(
+            root: widget.root,
+            onDrag: widget.root ? _drag : null,
+            onDragEnd: widget.root ? _release : null,
+            child: widget.child,
+          ),
         ),
       ),
     );
   }
 }
 
-/// A screen that comes up as a sheet, or is pushed inside one ([inner]).
+/// A screen that comes up as a sheet.
 class SheetRoute<T> extends PageRoute<T> {
-  SheetRoute(this.builder, {this.inner = false});
+  SheetRoute(this.builder);
   final WidgetBuilder builder;
-  final bool inner;
 
   @override
-  Color? get barrierColor => inner ? null : Colors.black54;
+  Color? get barrierColor => Colors.black54;
   @override
   String? get barrierLabel => null;
   @override
@@ -105,10 +135,7 @@ class SheetRoute<T> extends PageRoute<T> {
 
   @override
   Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) =>
-      _SheetFrame(
-        root: !inner,
-        child: Builder(builder: builder),
-      );
+      _SheetFrame(root: true, child: Builder(builder: builder));
 
   @override
   Widget buildTransitions(
@@ -118,16 +145,35 @@ class SheetRoute<T> extends PageRoute<T> {
     Widget child,
   ) => SlideTransition(
     position: Tween(
-      begin: inner ? const Offset(1, 0) : const Offset(0, 1),
+      begin: const Offset(0, 1),
       end: Offset.zero,
     ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic)),
     child: child,
   );
 }
 
+/// A screen pushed inside a sheet: it slides in from the side and is swiped back from the edge.
+class InnerSheetRoute<T> extends PageRoute<T> with CupertinoRouteTransitionMixin<T> {
+  InnerSheetRoute(this.builder);
+  final WidgetBuilder builder;
+
+  @override
+  String? get title => null;
+  @override
+  bool get opaque => false;
+  @override
+  bool get maintainState => true;
+
+  @override
+  Widget buildContent(BuildContext context) => _SheetFrame(root: false, child: Builder(builder: builder));
+}
+
 /// The bar at the top of a screen: round back button or a 關閉 capsule, centred title, actions.
 class SmbNavBar extends StatelessWidget implements PreferredSizeWidget {
-  const SmbNavBar({super.key, this.title = '', this.leading, this.actions, this.automaticLeading = true});
+  const SmbNavBar({super.key, this.title = '', this.leading, this.actions, this.confirm, this.automaticLeading = true});
+
+  /// SwiftUI's confirming action, which stands apart from the other buttons.
+  final Widget? confirm;
   final String title;
   final Widget? leading;
   final List<Widget>? actions;
@@ -166,10 +212,18 @@ class SmbNavBar extends StatelessWidget implements PreferredSizeWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: theme.text, fontSize: 17, fontWeight: FontWeight.w600),
           ),
-          trailing: actions == null || actions!.isEmpty
+          trailing: (actions?.isEmpty ?? true) && confirm == null
               ? null
-              : Glass(
-                  child: Row(mainAxisSize: MainAxisSize.min, children: actions!),
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    if (actions?.isNotEmpty ?? false)
+                      Glass(
+                        child: Row(mainAxisSize: MainAxisSize.min, children: actions!),
+                      ),
+                    if (confirm != null) Glass(child: confirm!),
+                  ],
                 ),
         ),
       ),
@@ -179,15 +233,14 @@ class SmbNavBar extends StatelessWidget implements PreferredSizeWidget {
       child: SafeArea(
         bottom: false,
         // A sheet is dragged away by its bar.
-        child: sheet?.root ?? false
-            ? GestureDetector(
+        child: sheet?.onDrag == null
+            ? bar
+            : GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onVerticalDragEnd: (d) {
-                  if ((d.primaryVelocity ?? 0) > 300) Navigator.maybePop(context);
-                },
+                onVerticalDragUpdate: (d) => sheet!.onDrag!(d.delta.dy),
+                onVerticalDragEnd: (d) => sheet!.onDragEnd!(d.primaryVelocity ?? 0),
                 child: bar,
-              )
-            : bar,
+              ),
       ),
     );
   }

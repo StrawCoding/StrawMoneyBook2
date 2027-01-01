@@ -341,8 +341,15 @@ class StartDateRow extends StatelessWidget {
         DateChip(
           DateChip.day(context, CivilDate.fromDateTime(start)),
           onTap: (chip) async {
-            final day = await pickDay(chip, CivilDate.fromDateTime(start), first: earliest, last: DateTime.now());
-            if (day != null) onChanged(day.toDateTime());
+            void apply(CivilDate day) => onChanged(day.toDateTime());
+            final day = await pickDay(
+              chip,
+              CivilDate.fromDateTime(start),
+              first: earliest,
+              last: DateTime.now(),
+              onChanged: apply,
+            );
+            if (day != null) apply(day);
           },
         ),
       ],

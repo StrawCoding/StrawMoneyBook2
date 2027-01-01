@@ -29,8 +29,13 @@ extension ThemeContext on BuildContext {
   /// [dialog] opens a sheet; anything pushed from inside a sheet stays in it.
   Future<T?> push<T>(Widget page, {bool dialog = false}) {
     final inside = SheetScope.of(this) != null;
-    return Navigator.of(this).push<T>(
-      dialog || inside ? SheetRoute<T>((_) => page, inner: !dialog) : MaterialPageRoute<T>(builder: (_) => page),
+    // A sheet covers the tab bar; a pushed page stays inside its tab.
+    return Navigator.of(this, rootNavigator: dialog).push<T>(
+      dialog
+          ? SheetRoute<T>((_) => page)
+          : inside
+          ? InnerSheetRoute<T>((_) => page)
+          : MaterialPageRoute<T>(builder: (_) => page),
     );
   }
 }
@@ -39,7 +44,7 @@ extension ThemeContext on BuildContext {
 const contentWidth = 640.0;
 
 /// A screen: navigation bar and a scrolling column of blocks.
-class SmbPage extends StatelessWidget {
+class SmbPage extends StatefulWidget {
   const SmbPage({
     super.key,
     required this.title,
@@ -51,8 +56,9 @@ class SmbPage extends StatelessWidget {
     this.closes = true,
     this.form = false,
     this.leading,
+    this.confirm,
   });
-  final Widget? leading;
+  final Widget? leading, confirm;
 
   /// Off for a sheet that is left by its confirming button only.
   final bool closes;
@@ -68,27 +74,50 @@ class SmbPage extends StatelessWidget {
   final bool large;
 
   @override
+  State<SmbPage> createState() => _SmbPageState();
+}
+
+class _SmbPageState extends State<SmbPage> {
+  /// The large title has left the page, so the bar names it.
+  var _scrolled = false;
+
+  bool _onScroll(ScrollNotification n) {
+    final scrolled = n.metrics.pixels > 44;
+    if (widget.large && n.depth == 0 && scrolled != _scrolled) setState(() => _scrolled = scrolled);
+    return false;
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: SmbNavBar(title: large ? '' : title, leading: leading, actions: actions, automaticLeading: closes),
-    floatingActionButton: fab,
-    bottomNavigationBar: bottom,
+    appBar: SmbNavBar(
+      title: widget.large && !_scrolled ? '' : widget.title,
+      leading: widget.leading,
+      actions: widget.actions,
+      confirm: widget.confirm,
+      automaticLeading: widget.closes,
+    ),
+    floatingActionButton: widget.fab,
+    bottomNavigationBar: widget.bottom,
     body: SafeArea(
       top: false,
       bottom: false,
-      child: SmbList(
-        padBottom: fab == null ? 24 : 96,
-        form: form,
-        children: [
-          if (large)
-            Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: TextStyle(color: context.smb.text, fontSize: 34, fontWeight: FontWeight.w700),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: SmbList(
+          padBottom: widget.fab == null ? 24 : 96,
+          form: widget.form,
+          children: [
+            if (widget.large)
+              Semantics(
+                header: true,
+                child: Text(
+                  widget.title,
+                  style: TextStyle(color: context.smb.text, fontSize: 34, fontWeight: FontWeight.w700),
+                ),
               ),
-            ),
-          ...children,
-        ],
+            ...widget.children,
+          ],
+        ),
       ),
     ),
   );
@@ -515,7 +544,11 @@ class FormPage extends StatefulWidget {
     this.saveLabel,
     this.canSave = true,
     this.saveInBody = false,
+    this.error,
   });
+
+  /// What went wrong in the form's own buttons, shown where a refused save is.
+  final String? error;
   final bool canSave;
 
   /// The saving button is the form's last row instead of one in the navigation bar.
@@ -563,7 +596,7 @@ class _FormPageState extends State<FormPage> {
         form: true,
         children: [
           ...widget.builder(context),
-          if (_error != null) Text(_error!, style: TextStyle(color: context.smb.danger)),
+          if ((widget.error ?? _error) case final error?) Text(error, style: TextStyle(color: context.smb.danger)),
           if (widget.saveInBody) ButtonRow(widget.saveLabel ?? T('儲存'), onPressed: _save),
         ],
       ),
@@ -974,7 +1007,7 @@ class DayRow extends StatelessWidget implements FormRow {
         DateChip(
           DateChip.day(context, day),
           onTap: (chip) async {
-            final picked = await pickDay(chip, day);
+            final picked = await pickDay(chip, day, onChanged: onChanged);
             if (picked != null) onChanged(picked);
           },
         ),
