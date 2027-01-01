@@ -4,6 +4,7 @@ library;
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/kit.dart';
+import '../widgets/native_view.dart';
 import 'accounts.dart';
 import 'analysis.dart';
 import 'features.dart';
@@ -62,27 +63,29 @@ class _RootScreenState extends State<RootScreen> {
       (T('功能'), 'fa-grip'),
       (T('設定'), 'fa-gear'),
     ];
-    return Scaffold(
-      // Lists scroll behind the floating bar.
-      extendBody: true,
-      body: IndexedStack(
-        index: _tab,
-        children: [
-          // A tab is built when first opened and then keeps its place.
-          for (var i = 0; i < _pages.length; i++) _built.contains(i) ? _stack(i) : const SizedBox.shrink(),
-        ],
-      ),
-      bottomNavigationBar: SmbTabBar(
-        tabs: tabs,
-        index: _tab,
-        onSelected: (i) {
-          // The tab already shown goes back to its first page.
-          if (i == _tab) _navigators[i].currentState?.popUntil((route) => route.isFirst);
-          setState(() {
-            _tab = i;
-            _built.add(i);
-          });
-        },
+    return CoverScope(
+      child: Scaffold(
+        // Lists scroll behind the floating bar.
+        extendBody: true,
+        body: IndexedStack(
+          index: _tab,
+          children: [
+            // A tab is built when first opened and then keeps its place.
+            for (var i = 0; i < _pages.length; i++) _built.contains(i) ? _stack(i) : const SizedBox.shrink(),
+          ],
+        ),
+        bottomNavigationBar: SmbTabBar(
+          tabs: tabs,
+          index: _tab,
+          onSelected: (i) {
+            // The tab already shown goes back to its first page.
+            if (i == _tab) _navigators[i].currentState?.popUntil((route) => route.isFirst);
+            setState(() {
+              _tab = i;
+              _built.add(i);
+            });
+          },
+        ),
       ),
     );
   }

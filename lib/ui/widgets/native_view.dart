@@ -9,6 +9,28 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 
+/// Put around screens that have navigators of their own, so that the controls in them know when
+/// something covers the whole.
+class CoverScope extends StatelessWidget {
+  const CoverScope({super.key, required this.child});
+  final Widget child;
+
+  static bool of(BuildContext context) =>
+      (context.dependOnInheritedWidgetOfExactType<_Covered>()?.covered ?? false) ||
+      !(ModalRoute.isCurrentOf(context) ?? true);
+
+  @override
+  Widget build(BuildContext context) => _Covered(covered: of(context), child: child);
+}
+
+class _Covered extends InheritedWidget {
+  const _Covered({required this.covered, required super.child});
+  final bool covered;
+
+  @override
+  bool updateShouldNotify(_Covered old) => old.covered != covered;
+}
+
 class NativeView extends StatefulWidget {
   const NativeView(
     this.kind,
@@ -100,13 +122,21 @@ class _NativeViewState extends State<NativeView> {
     super.dispose();
   }
 
+  // A view left on screen under a sheet makes the engine drop what the sheet draws over it
+  // (flutter/flutter#195589), so a covered one is kept but not drawn.
   @override
-  Widget build(BuildContext context) => UiKitView(
-    viewType: NativeView.type,
-    creationParams: _sent,
-    creationParamsCodec: const StandardMessageCodec(),
-    onPlatformViewCreated: _created,
-    gestureRecognizers: widget.gestures,
-    hitTestBehavior: widget.hitTest,
+  Widget build(BuildContext context) => Visibility(
+    visible: !CoverScope.of(context),
+    maintainState: true,
+    maintainAnimation: true,
+    maintainSize: true,
+    child: UiKitView(
+      viewType: NativeView.type,
+      creationParams: _sent,
+      creationParamsCodec: const StandardMessageCodec(),
+      onPlatformViewCreated: _created,
+      gestureRecognizers: widget.gestures,
+      hitTestBehavior: widget.hitTest,
+    ),
   );
 }
