@@ -407,7 +407,8 @@ class BankPortal extends ChangeNotifier {
     final accountId = mapping[bankAccount];
     if (accountId == null) return;
     final pending = center.pending;
-    if (center.automation.write) {
+    final unkept = T('待匯入清單無法儲存，下次同步會再試');
+    if (center.automation.write && pending.ready) {
       final ledgerId = store.book.account(accountId)?.ledgerId ?? store.activeLedgerId;
       var count = 0;
       // What an invoice seems to have booked waits for the user instead.
@@ -428,7 +429,7 @@ class BankPortal extends ChangeNotifier {
           skip: {...doubtful, ...gone},
         ),
       )) {
-        pending.change(
+        final kept = pending.change(
           (d) => d.addRows(
             [
               for (final r in found)
@@ -439,9 +440,10 @@ class BankPortal extends ChangeNotifier {
           ),
         );
         // An unfinished range is asked for again next time.
-        if (complete) synced(bankAccount);
+        if (complete && kept) synced(bankAccount);
         added += count;
         status = T('已自動匯入 {0} 筆', [added]);
+        if (!kept) problem = status = unkept;
       } else {
         problem = store.takeError();
         status = problem!;
@@ -449,11 +451,14 @@ class BankPortal extends ChangeNotifier {
     } else {
       // Entries already in the book still take the statement's date.
       final moved = store.book.clone()..redateCardEntries(found, accountId);
-      if (moved.encode() != store.book.encode()) store.run((b) => b.redateCardEntries(found, accountId));
-      pending.change((d) => d.addRows(found, accountId, store.book));
+      if (moved.encode() != store.book.encode() && pending.ready) {
+        store.run((b) => b.redateCardEntries(found, accountId));
+      }
+      final kept = pending.change((d) => d.addRows(found, accountId, store.book));
       // Kept on the phone from here on, so the next run can continue after it.
-      if (complete) synced(bankAccount);
+      if (complete && kept) synced(bankAccount);
       status = T('已放入暫存清單，共 {0} 筆待確認', [pending.items.count]);
+      if (!kept) problem = status = unkept;
     }
   }
 

@@ -59,6 +59,7 @@ WebDAV 網址需以 https:// 開頭|The WebDAV URL must start with https://|WebD
 日暖豐收|Warm Harvest|実りの陽
 科技森綠|Tech Green|テックグリーン
 恢復帳戶|Restore account|口座を復元
+待匯入清單無法儲存，下次同步會再試|The waiting list could not be saved. The next sync will try again.|取り込み待ちリストを保存できません。次回の同期で再試行します。
 封存帳戶|Archive account|口座をアーカイブ
 帳戶詳情|Account details|口座の詳細
 編輯|Edit|編集

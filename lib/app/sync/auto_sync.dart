@@ -167,7 +167,9 @@ class BackgroundSync extends ChangeNotifier {
         if (portal.finished) {
           final added = portal.autoImport(store);
           // What was not booked automatically waits in the list for the user.
-          center.pending.change((d) => d.addInvoices(portal.invoices, store.book));
+          if (!center.pending.change((d) => d.addInvoices(portal.invoices, store.book))) {
+            return (T('待匯入清單無法儲存，下次同步會再試'), added);
+          }
           if (portal.incomplete) return (T('部分月份沒有查到回應，下次會再查'), added);
           portal.markSynced();
           return (null, added);
@@ -214,12 +216,12 @@ class BackgroundSync extends ChangeNotifier {
     if (accountId == null || account == null) return (T('{0}：請開啟查詢重新選擇帳戶', [card.title]), 0);
     final rows = bookableRows(found, accountId: accountId, topUpFrom: center.state.string(card.topUpKey) ?? '');
     final pending = center.pending;
+    final unkept = '${card.title}：${T('待匯入清單無法儲存，下次同步會再試')}';
     // Thrown away lines are still matched against, only not booked.
     final wanted = {for (final r in pending.items.wanted(rows, accountId)) r.id};
     final gone = {for (final r in rows) r.id}.difference(wanted);
-    if (!center.automation.write) {
-      pending.change((d) => d.addRows(rows, accountId, store.book));
-      return (null, 0);
+    if (!center.automation.write || !pending.ready) {
+      return (pending.change((d) => d.addRows(rows, accountId, store.book)) ? null : unkept, 0);
     }
     final doubtful = {...store.book.doubtfulRows(rows), ...store.book.doubtfulTopUps(rows, accountId)};
     var count = 0;
@@ -234,7 +236,7 @@ class BackgroundSync extends ChangeNotifier {
     )) {
       return ('${card.title}：${store.takeError()}', 0);
     }
-    pending.change(
+    final kept = pending.change(
       (d) => d.addRows(
         [
           for (final r in rows)
@@ -244,6 +246,6 @@ class BackgroundSync extends ChangeNotifier {
         store.book,
       ),
     );
-    return (null, count);
+    return (kept ? null : unkept, count);
   }
 }

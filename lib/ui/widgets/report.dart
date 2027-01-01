@@ -105,6 +105,9 @@ class Report {
     }
   });
 
+  /// Anything the blocks above cannot say: gradients, a page's background.
+  void paint(void Function(Canvas) op) => _add(op);
+
   void bar(double x, double top, double width, double ratio, Color color) {
     box(Rect.fromLTWH(x, top, width, 7), radius: 3.5, fill: reportTrack);
     final filled = width * ratio.clamp(0, 1);

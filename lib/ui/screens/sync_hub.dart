@@ -597,8 +597,10 @@ class _InvoiceViewState extends State<_InvoiceView> with PortalHost {
     _booked = true;
     final store = context.store;
     portal.autoImport(store);
-    context.services.sync.pending.change((d) => d.addInvoices(portal.invoices, store.book));
-    if (portal.incomplete) {
+    final kept = context.services.sync.pending.change((d) => d.addInvoices(portal.invoices, store.book));
+    if (!kept) {
+      portal.status = T('待匯入清單無法儲存，下次同步會再試');
+    } else if (portal.incomplete) {
       portal.status = T('部分月份沒有查到回應，下次會再查');
     } else {
       portal.markSynced();

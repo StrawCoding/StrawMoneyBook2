@@ -21,6 +21,11 @@ class PendingInbox extends ChangeNotifier {
   /// Whether the file has been read; until then it is never written over.
   var _loaded = false;
 
+  bool get ready {
+    if (!_loaded) _load();
+    return _loaded;
+  }
+
   /// Reads the file and adds what was gathered meanwhile. One that cannot be decoded is renamed
   /// and kept; one that cannot be read or renamed stays where it is.
   void _load() {
@@ -51,38 +56,42 @@ class PendingInbox extends ChangeNotifier {
     _loaded = true;
   }
 
+  /// Changed since the file was last written.
+  bool _unsaved = false;
+
   void _save() {
     if (!_loaded) return;
     try {
       LedgerFile.writeAtomically(path, jsonEncode(items.toJson()));
+      _unsaved = false;
     } catch (e) {
       AppLog.write('暫存清單無法儲存：$e');
     }
   }
 
-  void change(void Function(PendingImports draft) body) {
+  /// False when the list could not be written, so what is in it is not yet safe.
+  bool change(void Function(PendingImports draft) body) {
     final wasLoaded = _loaded;
     if (!_loaded) _load();
     final before = jsonEncode(items.toJson());
     final next = PendingImports.fromJson(jsonDecode(before) as Map<String, dynamic>);
     body(next);
-    if (jsonEncode(next.toJson()) == before) {
-      // What was held back while the file could not be read is written now.
-      if (!wasLoaded && _loaded) {
-        _save();
-        notifyListeners();
-      }
-      return;
+    final changed = jsonEncode(next.toJson()) != before;
+    if (changed) {
+      items = next;
+      _unsaved = true;
     }
-    items = next;
-    _save();
-    notifyListeners();
+    if (_loaded && _unsaved) _save();
+    // Also what was held back while the file could not be read.
+    if (changed || (!wasLoaded && _loaded)) notifyListeners();
+    return _loaded && !_unsaved;
   }
 
   /// Everything goes, the lists set aside as unreadable included.
   void clear() {
     items = PendingImports();
     _loaded = true;
+    _unsaved = true;
     _save();
     try {
       final file = File(path);
