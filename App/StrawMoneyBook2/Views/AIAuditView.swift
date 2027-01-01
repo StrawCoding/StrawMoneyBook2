@@ -85,6 +85,10 @@ struct AIAuditView: View {
                         }
                     }
                     Button(T("產生查帳檔並分享")) { export(selected.range) }
+                    if !covered(selected.range) {
+                        Text(T("銀行明細沒有完整涵蓋這段期間。請先把起始日期選到期間開頭並同步一次。"))
+                            .themeColor(\.danger)
+                    }
                 } else {
                     Text(T("還沒有可以查的帳目")).themeColor(\.muted)
                 }
@@ -126,6 +130,12 @@ struct AIAuditView: View {
         .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button(T("好"), role: .cancel) {}
         }
+    }
+
+    private func covered(_ range: DayRange) -> Bool {
+        let own = Set(store.book.accounts(ledgerId: store.activeLedgerId).map(\.id))
+        return BankStore.shared.records.covers(range, accountIds: own, mapping: BankPortal.savedMapping,
+                                               today: store.today)
     }
 
     private func export(_ range: DayRange) {

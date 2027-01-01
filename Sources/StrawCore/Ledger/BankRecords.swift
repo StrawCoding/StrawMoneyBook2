@@ -11,6 +11,13 @@ public struct BankRecords: Codable, Equatable {
         public var checked: String
     }
 
+    /// The days whose account lines have all been read from one bank account.
+    public struct Coverage: Codable, Equatable {
+        public var accountId: String
+        public var from: String
+        public var to: String
+    }
+
     /// A book account whose balance is not what the bank says.
     public struct Mismatch: Equatable, Identifiable {
         public let accountId: String
@@ -31,7 +38,33 @@ public struct BankRecords: Codable, Equatable {
     /// Book account → the difference the user passed over.
     public private(set) var skipped: [String: String] = [:]
 
+    /// Keyed by the bank's account number. Absent in files written before it was recorded.
+    public private(set) var covered: [String: Coverage]?
+
     public init() {}
+
+    public mutating func cover(bankAccount: String, accountId: String, from: CivilDate, to: CivilDate) {
+        var next = Coverage(accountId: accountId, from: from.description, to: to.description)
+        // Joined to what was read before only when no day is left out between them.
+        if let old = covered?[bankAccount], old.accountId == accountId, let end = CivilDate(dayKey: old.to),
+           let begin = CivilDate(dayKey: old.from), next.from <= end.adding(days: 1).description,
+           next.to >= begin.adding(days: -1).description {
+            next.from = min(next.from, old.from)
+            next.to = max(next.to, old.to)
+        }
+        next.from = max(next.from, to.adding(days: -Self.keptDays).description)
+        covered = (covered ?? [:]).merging([bankAccount: next]) { $1 }
+    }
+
+    /// Whether the account lines of every bank account going into these book accounts have been read
+    /// for all of `range` up to today. `mapping`: bank account → book account.
+    public func covers(_ range: DayRange, accountIds: Set<String>, mapping: [String: String], today: CivilDate) -> Bool {
+        let end = min(range.end, today).description
+        return mapping.filter { accountIds.contains($0.value) }.allSatisfy { bank, accountId in
+            guard let read = covered?[bank], read.accountId == accountId else { return false }
+            return read.from <= range.start.description && read.to >= end
+        }
+    }
 
     public mutating func keep(_ rows: [BankRow], accountId: String, today: CivilDate) {
         var byId = Dictionary(lines.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
@@ -43,32 +76,9 @@ public struct BankRecords: Codable, Equatable {
         lines = byId.values.filter { $0.row.dayKey >= oldest }.sorted { ($0.row.dayKey, $0.id) < ($1.row.dayKey, $1.id) }
     }
 
-    /// The balance after the newest of `rows`, which come from one page in the page's own order.
-    public static func latestBalance(_ rows: [BankRow]) -> MinorAmount? {
-        let found = rows.compactMap { row in
-            row.balance.flatMap { text in
-                BankRow.minor(text).map { (row: row, balance: text.contains("-") ? -abs($0) : $0) }
-            }
-        }
-        guard found.count > 1 else { return found.first?.balance }
-        // Which way the page runs shows in which way the balances add up.
-        var forward = 0, backward = 0
-        for i in 1..<found.count {
-            if found[i].balance == found[i - 1].balance + found[i].row.amountMinor { forward += 1 }
-            if found[i - 1].balance == found[i].balance + found[i - 1].row.amountMinor { backward += 1 }
-        }
-        if forward > backward { return found.last?.balance }
-        if backward > forward { return found.first?.balance }
-        return found.max { ($0.row.dayKey, $0.row.time ?? "") <= ($1.row.dayKey, $1.row.time ?? "") }?.balance
-    }
-
-    /// `minor` nil: the bank had no new lines, so what it said before still stands.
-    public mutating func note(bankAccount: String, accountId: String, minor: MinorAmount?, today: CivilDate) {
-        if let minor {
-            balances[bankAccount] = Balance(accountId: accountId, minor: minor, checked: today.description)
-        } else if balances[bankAccount]?.accountId == accountId {
-            balances[bankAccount]?.checked = today.description
-        }
+    /// The available balance the bank showed today.
+    public mutating func note(bankAccount: String, accountId: String, minor: MinorAmount, today: CivilDate) {
+        balances[bankAccount] = Balance(accountId: accountId, minor: minor, checked: today.description)
     }
 
     /// Accounts that differ, judged only on what the bank said today. `mapping`: bank account →

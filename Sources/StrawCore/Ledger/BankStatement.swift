@@ -67,6 +67,44 @@ public struct BankRow: Codable, Equatable, Identifiable {
         return out
     }
 
+    public static func amount(_ text: String) -> MinorAmount? {
+        minor(text).map { text.contains("-") ? -abs($0) : $0 }
+    }
+
+    /// 可用餘額 — what can be spent, with unbilled card purchases already taken off — as a label beside
+    /// its value, or as a column. `account` picks the row when a column lists several accounts.
+    public static func availableBalance(tables: [[[String]]], account: String) -> MinorAmount? {
+        let name = "可用餘額"
+        func value(_ text: String) -> MinorAmount? {
+            let text = text.filter { !$0.isWhitespace }
+            // An account number or a date is not an amount.
+            guard !text.contains("/"), text.dropFirst().allSatisfy({ $0 != "-" }) else { return nil }
+            return amount(text)
+        }
+        for table in tables {
+            for (r, row) in table.enumerated() {
+                guard let c = row.firstIndex(where: { $0.contains(name) }) else { continue }
+                if row.indices.contains(c + 1), let found = value(row[c + 1]) { return found }
+                let below = table.dropFirst(r + 1).filter { $0.indices.contains(c) && value($0[c]) != nil }
+                let digits = account.filter(\.isNumber)
+                let own = below.first { line in
+                    !digits.isEmpty && line.contains { $0.filter(\.isNumber).contains(digits) }
+                }
+                if let line = own ?? (below.count == 1 ? below.first : nil) { return value(line[c]) }
+            }
+        }
+        return nil
+    }
+
+    /// The account page's 簽帳扣 line. The debit card statement is what books a card purchase, so
+    /// this line is matched against but not booked or listed.
+    public var isAccountAdvance: Bool { amountMinor < 0 && summary.contains("簽帳扣") }
+
+    /// Money coming back for a card purchase.
+    static func isRefundText(_ text: String) -> Bool {
+        ["退款", "退貨", "退刷", "沖正", "沖銷", "簽帳", "簽章"].contains(where: text.contains)
+    }
+
     /// Whether the tables hold the card statement, with or without purchases on it.
     public static func hasCardStatement(tables: [[[String]]]) -> Bool {
         tables.contains { cardHeader($0) != nil }
@@ -141,7 +179,7 @@ public struct BankRow: Codable, Equatable, Identifiable {
         // Only a whole column name stays readable; a shop name that merely contains one does not.
         let tails = ["", "日", "日期", "時間", "金額", "摘要", "說明", "類別", "類型", "別", "種類", "項目", "名稱", "場所", "地點",
                      "帳號", "餘額", "序號", "卡號", "註記", "幣別", "機構", "方式", "國別"]
-        let heads = labels + ["", "交易", "消費", "入帳", "授權", "扣款", "加值", "特約", "支出", "存入", "提款", "存款", "起帳", "記帳"]
+        let heads = labels + ["", "可用", "交易", "消費", "入帳", "授權", "扣款", "加值", "特約", "支出", "存入", "提款", "存款", "起帳", "記帳"]
         let names = Set(heads.flatMap { head in tails.map { head + $0 } }).subtracting([""])
         func isLabel(_ cell: String) -> Bool {
             var text = compact(cell)
@@ -237,6 +275,8 @@ extension LedgerBook {
         -> (fresh: [BankRow], recorded: [(row: BankRow, match: String)]) {
         let ids = Set(transactions.map(\.id))
         var have: [String: [String]] = [:]
+        // A refund or claim receipt that took a bank line's place cannot stand for another one.
+        let spent = Set((importLog ?? []).filter { $0.id.hasPrefix("bank-") }.compactMap(\.pairedWith))
         // Transfers that stand for this account's line, and the lines of its own already dealt with.
         var across: [String: [String]] = [:], own: [String: Int] = [:]
         let removed = (importLog ?? []).filter { $0.revoked && !ids.contains($0.id) }.map(\.entry)
@@ -262,7 +302,7 @@ extension LedgerBook {
             let otherSide = tx.kind == .transfer && tx.id.hasPrefix("bank-") && !tx.id.hasSuffix("-\(accountId)")
             if otherSide {
                 across["\(tx.dayKey)|\(signed)", default: []].append(tx.id)
-            } else if !tx.id.hasPrefix("bank-") && !tx.id.hasPrefix("card-") {
+            } else if !tx.id.hasPrefix("bank-") && !tx.id.hasPrefix("card-") && !spent.contains(tx.id) {
                 have["\(tx.dayKey)|\(signed)", default: []].append(tx.id)
             }
         }
@@ -383,13 +423,21 @@ extension LedgerBook {
         let booked = Set(transactions.map(\.id)).union((importLog ?? []).filter(\.revoked).map(\.id))
         var advances: [Line] = [], records: [Line] = [], statement: [Line] = []
         var listed: Set<String> = []
+        // 簽帳扣 lines that a top-up transfer stands for.
+        var toppedUp: Set<String> = []
+        let topUps = freeTopUps.filter { $0.accountId == accountId }
         for row in rows where row.amountMinor < 0 {
             guard let day = CivilDate(dayKey: row.dayKey)?.dayNumber else { continue }
             let id = "\(row.id)-\(accountId)"
             listed.insert(id)
             let line = Line(day: day, dayKey: row.dayKey, amount: row.amountMinor,
                             rowId: booked.contains(id) ? nil : row.id, booked: booked.contains(id) ? id : nil)
-            if row.summary.contains("簽帳扣") { advances.append(line) }
+            if row.summary.contains("簽帳扣") {
+                advances.append(line)
+                if Self.namesTopUp(row.summary), topUps.contains(where: {
+                    abs($0.amountMinor) == abs(row.amountMinor) && Self.gap($0.dayKey, row.dayKey) != nil
+                }) { toppedUp.insert(row.id) }
+            }
             else if row.summary.hasPrefix("刷卡") { statement.append(line) }
             else if row.isCardRecord == true { records.append(line) }
         }
@@ -409,7 +457,7 @@ extension LedgerBook {
         /// One to one, nearest days first so that equal amounts on other days are left alone.
         /// Returns the later lines that found no purchase.
         func pair(_ purchases: [Line], _ later: [Line], within days: ClosedRange<Int>,
-                  laterWins: Bool = false) -> [Line] {
+                  laterWins: Bool = false, taken: ((Int, Int) -> Void)? = nil) -> [Line] {
             var candidates: [(gap: Int, purchase: Int, record: Int)] = []
             for (r, record) in later.enumerated() {
                 for (p, purchase) in purchases.enumerated()
@@ -426,7 +474,8 @@ extension LedgerBook {
                 // Whichever is not booked yet is left out; of two new lines, the one that loses.
                 var drop = [record.rowId, purchase.rowId]
                 if laterWins { drop.reverse() }
-                if let id = drop.compactMap({ $0 }).first { doubled.insert(id) }
+                if let taken { taken(c.purchase, c.record) }
+                else if let id = drop.compactMap({ $0 }).first { doubled.insert(id) }
                 // The statement's 消費日 also corrects an entry booked from the account page.
                 if laterWins, let id = purchase.booked, record.dayKey != purchase.dayKey { redated[id] = record.dayKey }
             }
@@ -434,9 +483,26 @@ extension LedgerBook {
         }
         // The account page and the card statement can each repeat the same purchase. The account page
         // may date its record when the bank posts it, a week or so after the statement's 消費日.
-        let unadvanced = pair(advances, records, within: -5...14)
+        // A booked 簽帳扣 stands for the purchase. One not booked never will be, so there the card
+        // record stands for it: it is what books the purchase when the statement does not.
+        var matched: [Int: Int] = [:]
+        let unadvanced = pair(advances, records, within: -5...14) { matched[$0] = $1 }
+        var purchases = unadvanced
+        for (index, advance) in advances.enumerated() {
+            let record = matched[index].map { records[$0] }
+            if advance.booked != nil || advance.rowId.map(toppedUp.contains) == true {
+                if let id = record?.rowId { doubled.insert(id) }
+                purchases.append(advance)
+            } else if let record {
+                if let id = advance.rowId { doubled.insert(id) }
+                purchases.append(Line(day: advance.day, dayKey: record.dayKey, amount: record.amount,
+                                      rowId: record.rowId, booked: record.booked))
+            } else {
+                purchases.append(advance)
+            }
+        }
         // The statement wins: its 消費日 is the day of the swipe.
-        _ = pair(advances + unadvanced, statement, within: -14...14, laterWins: true)
+        _ = pair(purchases, statement, within: -14...14, laterWins: true)
         return (doubled, redated)
     }
 
@@ -445,6 +511,26 @@ extension LedgerBook {
         for (id, dayKey) in cardDoubles(rows, accountId: accountId).redated {
             if let i = transactions.firstIndex(where: { $0.id == id }) { transactions[i].dayKey = dayKey }
         }
+    }
+
+    func isRefund(_ row: BankRow) -> Bool {
+        row.amountMinor > 0 && !row.isTopUp && row.id.hasPrefix("bank-hncb-")
+            && BankRow.isRefundText(row.summary)
+    }
+
+    /// Only wording that names the card is paired without asking: a reversed transfer is not a refund.
+    static func isCardBack(_ text: String) -> Bool { BankRow.isCardText(text) || text.contains("簽帳") || text.contains("退刷") }
+
+    /// The card purchase of the same account and amount that money coming back belongs to: the
+    /// latest one within 90 days before it that has not been refunded.
+    func refundSource(of row: BankRow, accountId: String) -> String? {
+        guard Self.isCardBack(row.summary), let day = CivilDate(dayKey: row.dayKey)?.dayNumber else { return nil }
+        return transactions.filter { tx in
+            guard tx.accountId == accountId, tx.kind == .expense, tx.id.hasPrefix("bank-"), tx.amountMinor == -row.amountMinor,
+                  Self.paysByCard(tx.note), refund(of: tx.id) == nil, !isManaged(tx.id),
+                  let bought = CivilDate(dayKey: tx.dayKey)?.dayNumber else { return false }
+            return (0...90).contains(day - bought)
+        }.max { ($0.dayKey, $0.id) < ($1.dayKey, $1.id) }?.id
     }
 
     /// Books the new rows as income or expense, categorised by the import rules. Returns how many were added.
@@ -474,7 +560,18 @@ extension LedgerBook {
         // Guessed once, before this batch adds its own entries to the book.
         let guessed = bankChoices(fresh, ledgerId: ledgerId, accountId: accountId, learn: learn, minimum: minimum)
         // Skipped here rather than before, so that duplicates are still matched against every row.
-        for row in fresh where !skip.contains(row.id) {
+        // Refunds come last, so that a purchase of the same batch is there to be found.
+        for row in fresh.filter({ !isRefund($0) }) + fresh.filter(isRefund) where !skip.contains(row.id) {
+            if isRefund(row), choices[row.id]?.categoryId.isEmpty != false,
+               let source = refundSource(of: row, accountId: accountId) {
+                try addRefund(of: source, amountMinor: row.amountMinor, accountId: accountId, dayKey: row.dayKey)
+                // The bank line is spent: the refund stands for it.
+                keepPair(bankEntry: Transaction(id: "\(row.id)-\(accountId)", ledgerId: ledgerId, accountId: accountId,
+                                                categoryId: "", kind: .income, amountMinor: row.amountMinor,
+                                                dayKey: row.dayKey, note: row.summary, time: row.time),
+                         transferId: "refund-\(source)", batch: batch)
+                continue
+            }
             let choice = choices[row.id] ?? guessed[row.id] ?? ImportChoice(categoryId: "", reimbursable: false)
             var entry = Transaction(id: "\(row.id)-\(accountId)", ledgerId: ledgerId, accountId: accountId,
                                     categoryId: choice.categoryId, kind: row.amountMinor < 0 ? .expense : .income,

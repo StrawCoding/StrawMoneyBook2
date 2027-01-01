@@ -205,7 +205,9 @@ extension LedgerBook {
         ]
         guard let i = (claims ?? []).firstIndex(where: { $0.id == id }) else { throw LedgerBookError.notFound("請款單") }
         if status == "draft" && claimPaid(claims![i]) > 0 {
+            let receipts = receiptIds(claims![i])
             try revertClaimPayments(at: i)
+            releasePairs(transferIds: receipts)
         } else {
             guard claimPaid(claims![i]) == 0 else { throw StrawCoreError("已有入帳紀錄，無法變更狀態") }
             let current = claims![i].status ?? "draft"
@@ -318,6 +320,12 @@ extension LedgerBook {
 
     public mutating func deleteClaimPayment(claimId: String, paymentId: String) throws {
         try replayClaimPayments(claimId: claimId, paymentId: paymentId, note: nil) { _ in false }
+        // A bank deposit taken as this receipt is income of its own again.
+        releasePairs(transferIds: ["claim-\(claimId)-\(paymentId)"])
+    }
+
+    private func receiptIds(_ sheet: ClaimSheet) -> Set<String> {
+        Set((sheet.payments ?? []).map { "claim-\(sheet.id)-\($0.id)" })
     }
 
     /// The note on the cash entry of a receipt.
@@ -356,7 +364,9 @@ extension LedgerBook {
     public mutating func deleteClaim(id: String) throws {
         var copy = self
         guard let i = (copy.claims ?? []).firstIndex(where: { $0.id == id }) else { return }
+        let receipts = copy.receiptIds(copy.claims![i])
         try copy.revertClaimPayments(at: i)
+        copy.releasePairs(transferIds: receipts)
         copy.claims!.remove(at: i)
         self = copy
     }

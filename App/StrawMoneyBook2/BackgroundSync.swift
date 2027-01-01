@@ -237,7 +237,7 @@ extension BackgroundSync {
             }
             added += count
             let unnamed = store.book.transactions
-                .filter { !had.contains($0.id) && $0.kind != .transfer && $0.categoryId.isEmpty }.map(\.id)
+                .filter { !had.contains($0.id) && ($0.kind == .expense || $0.kind == .income) && $0.categoryId.isEmpty }.map(\.id)
             guard PendingInbox.shared.change({
                 $0.add(rows, accountId: accountId, book: store.book)
                 $0.queueReview(unnamed)

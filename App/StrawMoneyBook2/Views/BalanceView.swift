@@ -57,7 +57,7 @@ struct BalanceAlertView: View {
             ThemedList {
                 ForEach(mismatches) { item in
                     Section(store.name(ofAccount: item.accountId)) {
-                        row(T("銀行餘額"), item.bankMinor)
+                        row(T("可用餘額"), item.bankMinor)
                         row(T("帳本餘額"), item.bookMinor)
                         row(T("相差"), item.bankMinor - item.bookMinor)
                         let waiting = PendingInbox.shared.items.bank.filter { $0.accountId == item.accountId }.count

@@ -149,11 +149,11 @@ public struct PendingImports: Codable, Equatable {
         let ledgerId = book.accounts.first { $0.id == accountId }?.ledgerId ?? ""
         let invoiced = book.invoiceRecords(of: matched.fresh.filter { !mine.contains($0.id) }, ledgerId: ledgerId,
                                            taken: Set(aside.map(\.match) + matched.recorded.map(\.match)))
-        for row in matched.fresh {
+        for row in matched.fresh where !row.isAccountAdvance {
             let line = BankLine(row: row, accountId: accountId)
             if let match = invoiced[row.id] { aside.append(RecordedBankLine(line: line, match: match)) } else { bank.append(line) }
         }
-        aside += matched.recorded.map { RecordedBankLine(line: BankLine(row: $0.row, accountId: accountId), match: $0.match) }
+        aside += matched.recorded.filter { !$0.row.isAccountAdvance }.map { RecordedBankLine(line: BankLine(row: $0.row, accountId: accountId), match: $0.match) }
         // The cap drops the oldest days, whichever account they are in.
         recordedBank = Self.list(aside.sorted { ($0.line.row.dayKey, $0.id) < ($1.line.row.dayKey, $1.id) }, limit: 200)
     }

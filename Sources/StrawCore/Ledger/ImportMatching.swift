@@ -301,7 +301,7 @@ extension LedgerBook {
         // Also the rows an invoice entry of this same account would have swallowed.
         let open = matched.fresh + matched.recorded.filter { $0.match.hasPrefix("einvoice-") }.map(\.row)
         // Lines the user has said are not in the book stay theirs to write.
-        var held = skip.union(forced)
+        var held = skip.union(forced).union(rows.filter(\.isAccountAdvance).map(\.id))
 
         struct Candidate { let key: String; let amount: MinorAmount; let dayKey: String; let merchant: String
             let entry: Transaction?; let invoice: EInvoice? }
@@ -352,12 +352,15 @@ extension LedgerBook {
         held.formUnion(merged.map { $0.0.id })
         // Whatever else an invoice seems to have booked waits for the user.
         held.formUnion(copy.doubtful(rows))
+        // Refunds go in after the merged purchases; one with no purchase to go with waits for the user.
+        let refunds = open.filter { copy.isRefund($0) && !held.contains($0.id) }
+        held.formUnion(refunds.map(\.id))
 
         let before = copy.transactions.count
         result.added = try copy.importBankRows(rows, ledgerId: ledgerId, accountId: accountId, batch: batch,
                                                learn: learn, skip: held, minimum: Self.autoThreshold)
         result.review = copy.transactions.dropFirst(min(before, copy.transactions.count))
-            .filter { $0.kind != .transfer && $0.categoryId.isEmpty }.map(\.id)
+            .filter { ($0.kind == .expense || $0.kind == .income) && $0.categoryId.isEmpty }.map(\.id)
 
         let mergedAt = copy.transactions.count
         for (row, candidate) in merged {
@@ -392,6 +395,13 @@ extension LedgerBook {
             result.merged += 1
         }
         copy.logImports(after: mergedAt, batch: batch)
+        for row in refunds where copy.refundSource(of: row, accountId: accountId) != nil {
+            let others = Set(rows.map(\.id)).subtracting([row.id])
+            let at = copy.transactions.count
+            _ = try copy.importBankRows(rows, ledgerId: ledgerId, accountId: accountId, batch: batch,
+                                        learn: learn, skip: others)
+            if copy.transactions.count > at { result.added += 1 }
+        }
         self = copy
         return result
     }
@@ -488,8 +498,40 @@ extension LedgerBook {
         reimbursements = list
     }
 
+    /// Where a booked purchase is now: a merge may have moved it to the bank entry.
+    private func bookedIndex(_ id: String) -> Int? {
+        let now = (importLog ?? []).first { $0.id == id }?.pairedWith
+        return transactions.firstIndex { $0.id == id } ?? transactions.firstIndex { $0.id == now }
+    }
+
+    /// The user does not want this entry; sync will not book it again.
+    public mutating func excludeImport(id: String) throws {
+        guard let i = bookedIndex(id) else { return }
+        try deleteTransaction(id: transactions[i].id)
+    }
+
+    /// The user says this money coming in is a claim sheet being paid: the sheet takes it over.
+    public mutating func receiveClaim(claimId: String, byImport id: String) throws {
+        guard let i = bookedIndex(id) else { throw LedgerBookError.notFound("交易") }
+        let entry = transactions[i]
+        guard entry.kind == .income, entry.amountMinor > 0 else { throw StrawCoreError("只有收入可以當請款入帳") }
+        guard let sheet = (claims ?? []).first(where: { $0.id == claimId && $0.ledgerId == entry.ledgerId }) else {
+            throw LedgerBookError.notFound("未收款的請款單")
+        }
+        var copy = self
+        try copy.deleteTransaction(id: entry.id)
+        let paymentId = UUID().uuidString
+        // The bank line is spent on this payment, and comes back if the payment is deleted.
+        if let i = copy.importLog?.firstIndex(where: { $0.id == entry.id }) {
+            copy.importLog?[i].pairedWith = "claim-\(claimId)-\(paymentId)"
+        }
+        try copy.payClaim(id: claimId, accountId: entry.accountId, day: entry.dayKey, amountMinor: entry.amountMinor,
+                          paymentId: paymentId, note: "請款入帳：\(sheet.title)" + (entry.note.isEmpty ? "" : "（\(entry.note)）"))
+        self = copy
+    }
+
     /// The user's answer for an entry that was booked without a category.
-    public mutating func confirmImport(id: String, categoryId: String) throws {
+    public mutating func confirmImport(id: String, categoryId: String, reimbursable: Bool? = nil) throws {
         // A merge may have moved the purchase to the bank entry while the question was open.
         let now = (importLog ?? []).first { $0.id == id }?.pairedWith
         guard let i = transactions.firstIndex(where: { $0.id == id })
@@ -502,6 +544,7 @@ extension LedgerBook {
             }
         }
         transactions[i].categoryId = categoryId
+        if let reimbursable, transactions[i].kind == .expense { transactions[i].isReimbursable = reimbursable }
         markConfirmed(ids: [transactions[i].id])
     }
 }

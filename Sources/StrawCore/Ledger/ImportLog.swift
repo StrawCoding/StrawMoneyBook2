@@ -50,8 +50,9 @@ extension LedgerBook {
 
     /// What sync booked and the user deleted stays out of later syncs.
     mutating func rememberRemovedImport(_ entry: Transaction) {
-        guard ["bank-", "einvoice-", "card-"].contains(where: entry.id.hasPrefix) else { return }
+        // A deleted refund or claim receipt gives its bank line back as well.
         releasePairs(transferIds: [entry.id])
+        guard ["bank-", "einvoice-", "card-"].contains(where: entry.id.hasPrefix) else { return }
         var list = importLog ?? []
         if let index = list.firstIndex(where: { $0.id == entry.id }) {
             list[index].entry = entry
@@ -78,7 +79,7 @@ extension LedgerBook {
     }
 
     /// Without its transfer, the bank debit it stood for is booked again.
-    private mutating func releasePairs(transferIds: Set<String>) {
+    mutating func releasePairs(transferIds: Set<String>) {
         var list = importLog ?? []
         // An invoice merged into a deleted entry goes with it; only a top-up's debit comes back.
         for index in list.indices
@@ -108,6 +109,8 @@ extension LedgerBook {
             list[index].revoked = false
         }
         importLog = list
+        // A refund went with its purchase; its bank line is booked again.
+        releasePairs(transferIds: Set(back.map { "refund-" + $0.id }))
         // A top-up transfer that returns takes the place of its bank debit again.
         for transfer in back where transfer.kind == .transfer && transfer.id.hasPrefix("card-") { pairDebit(of: transfer) }
     }

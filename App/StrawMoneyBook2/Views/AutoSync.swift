@@ -29,7 +29,7 @@ struct PortalCover: View {
                 Text(T("從哪一天開始查詢？")).font(.headline)
                 StartDateRow(start: $start, earliest: earliest)
                 Button(T("開始同步"), action: confirmStart).buttonStyle(PrimaryButtonStyle())
-                Text(T("之後預設從上次同步的時間接著查，也可以再改。")).font(.footnote).themeColor(\.muted)
+                Text(T("之後每次都查這一天到今天，也可以再改。")).font(.footnote).themeColor(\.muted)
             } else if let captcha {
                 StartDateRow(start: $start, earliest: earliest)
                 Text(T("請輸入驗證碼")).font(.headline)

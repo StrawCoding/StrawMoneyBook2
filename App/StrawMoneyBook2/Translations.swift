@@ -1217,7 +1217,7 @@ adjustment amountMinor 不能為 0|An adjustment cannot be 0|調整額は0にで
 記一筆|Add entry|記帳する
 從哪一天開始查詢？|Query from which day?|どの日から照会しますか？
 開始同步|Start sync|同期を開始
-之後預設從上次同步的時間接著查，也可以再改。|Later syncs continue from the last one; you can still change the date.|次回からは前回の続きから照会します。日付は変更できます。
+之後每次都查這一天到今天，也可以再改。|Every sync covers this day up to today; you can still change it.|毎回この日から今日までを照会します。日付は変更できます。
 起始日期|From|開始日
 機器學習分類|Learned categories|学習分類
 銀行同步（華南銀行）|Bank sync (Hua Nan)|銀行同期（華南銀行）
@@ -1350,13 +1350,19 @@ AI 查帳|AI audit|AI 帳簿チェック
 還有 {0} 筆待匯入，寫入後可能就會相符。|{0} lines are waiting; writing them may settle it.|未取込が{0}件あります。取り込むと一致する可能性があります。
 用 AI 查帳|Check with AI|AIで帳簿チェック
 不再提示|Don't remind me|今後表示しない
+可用餘額|Available balance|利用可能残高
+請款單入帳|Claim sheet payment|請求書の入金
+不是請款|Not a claim|請求ではない
+取消排除|Keep it|除外を取り消す
+排除這筆|Remove this one|この記録を除外
+銀行明細沒有完整涵蓋這段期間。請先把起始日期選到期間開頭並同步一次。|Bank lines do not cover this whole period. Set the start date to the beginning of the period and sync once.|銀行明細がこの期間をすべて網羅していません。開始日を期間の最初にして一度同期してください。
 看過了，清除|Seen, clear them|確認済みとして消す
 已記為：{0} {1}|Recorded as {0} {1}|記録済み：{0} {1}
 查看或修改原紀錄|View or edit the entry|元の記録を表示・編集
 併成一筆（記在銀行帳戶）|Merge into one (bank account)|1件にまとめる（銀行口座）
 仍要匯入|Import anyway|それでも取り込む
 無法併成一筆（原紀錄可能改過），請直接修改原紀錄。|Couldn't merge (the entry may have been edited). Edit the entry instead.|まとめられません（元の記録が編集された可能性があります）。元の記録を編集してください。
-這些明細已自動記帳，但判斷不出分類。|These were recorded automatically, but no category could be worked out.|自動で記帳しましたが、分類を判断できませんでした。
+這些明細已自動記帳，但判斷不出分類。可以修改或排除。|These were recorded automatically, but no category could be worked out.|自動で記帳しましたが、分類を判断できませんでした。
 確認自動記帳|Check automatic entries|自動記帳の確認
 稍後|Later|あとで
 記帳自動化|Bookkeeping,|記帳の自動化
