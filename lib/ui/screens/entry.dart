@@ -231,14 +231,14 @@ class _EntryScreenState extends State<EntryScreen> {
     }
   }
 
-  Future<void> _pickDate() async {
-    final day = await pickDay(context, CivilDate.fromDateTime(_date));
+  Future<void> _pickDate(BuildContext chip) async {
+    final day = await pickDay(chip, CivilDate.fromDateTime(_date));
     if (day == null) return;
     setState(() => _date = DateTime(day.year, day.month, day.day, _date.hour, _date.minute));
   }
 
-  Future<void> _pickTime() async {
-    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_date));
+  Future<void> _pickTime(BuildContext chip) async {
+    final time = await pickTime(chip, TimeOfDay.fromDateTime(_date));
     if (time == null) return;
     setState(() => _date = DateTime(_date.year, _date.month, _date.day, time.hour, time.minute));
   }
@@ -314,20 +314,25 @@ class _EntryScreenState extends State<EntryScreen> {
                         ),
                       ),
                     ),
-                  PopupMenuButton<AddonTemplate>(
-                    tooltip: T('新增附加項目'),
+                  SmbMenu(
+                    label: T('新增附加項目'),
                     enabled: store.addons.isNotEmpty,
-                    onSelected: (addon) => change(
-                      () => _addons.add(
-                        AddonRow(
-                          addon.name,
-                          addon.isMinus ?? false,
-                          addon.amountMinor > 0 ? MoneyFormat.editable(addon.amountMinor) : '',
-                        ),
-                      ),
-                    ),
-                    itemBuilder: (_) => [
-                      for (final addon in store.addons) PopupMenuItem(value: addon, child: Text(addon.name)),
+                    groups: [
+                      MenuGroup([
+                        for (final addon in store.addons)
+                          MenuChoice(
+                            addon.name,
+                            () => change(
+                              () => _addons.add(
+                                AddonRow(
+                                  addon.name,
+                                  addon.isMinus ?? false,
+                                  addon.amountMinor > 0 ? MoneyFormat.editable(addon.amountMinor) : '',
+                                ),
+                              ),
+                            ),
+                          ),
+                      ]),
                     ],
                     child: IgnorePointer(child: ButtonRow(T('新增附加項目'), onPressed: () {})),
                   ),

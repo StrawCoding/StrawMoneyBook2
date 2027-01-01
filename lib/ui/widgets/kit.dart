@@ -4,7 +4,6 @@ library;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoAlertDialog, CupertinoDialogAction;
 
 import '../../app/format.dart';
 import '../../app/l10n.dart';
@@ -13,6 +12,7 @@ import '../../core/models.dart';
 import '../../core/dates.dart';
 import 'icons.dart';
 import 'ios.dart';
+import 'platform.dart';
 import 'system.dart';
 
 export '../../app/format.dart';
@@ -20,6 +20,7 @@ export '../../app/l10n.dart';
 export '../../app/theme.dart';
 export 'icons.dart';
 export 'ios.dart';
+export 'platform.dart';
 export 'system.dart';
 
 extension ThemeContext on BuildContext {
@@ -482,19 +483,10 @@ Future<bool> confirm(
   String? action,
   bool destructive = true,
 }) async =>
-    await actionSheet(context, message == null ? title : '$title\n$message', [
-      (action ?? T('確定'), true, destructive: destructive),
-    ]) ??
-    false;
+    await actionSheet(context, title, message: message, [(action ?? T('確定'), true, destructive: destructive)]) ?? false;
 
-Future<void> alert(BuildContext context, String title, [String? message]) => showDialog<void>(
-  context: context,
-  builder: (context) => CupertinoAlertDialog(
-    title: Text(title),
-    content: message == null ? null : Text(message),
-    actions: [CupertinoDialogAction(onPressed: () => Navigator.pop(context), child: Text(T('好')))],
-  ),
-);
+Future<void> alert(BuildContext context, String title, [String? message]) =>
+    showPopup(context, title, [(T('好'), PopupRole.normal)], message: message);
 
 /// An `.alert` with an action and a way out; false when cancelled.
 Future<bool> ask(
@@ -505,22 +497,11 @@ Future<bool> ask(
   String? cancel,
   bool destructive = false,
 }) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => CupertinoAlertDialog(
-        title: Text(title),
-        content: message == null ? null : Text(message),
-        actions: [
-          CupertinoDialogAction(onPressed: () => Navigator.pop(context, false), child: Text(cancel ?? T('取消'))),
-          CupertinoDialogAction(
-            isDestructiveAction: destructive,
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(action),
-          ),
-        ],
-      ),
-    ) ??
-    false;
+    await showPopup(context, title, [
+      (cancel ?? T('取消'), PopupRole.cancel),
+      (action, destructive ? PopupRole.destructive : PopupRole.normal),
+    ], message: message) ==
+    1;
 
 /// A full-screen form. [onSave] returns an error to show, or null to close.
 class FormPage extends StatefulWidget {
@@ -686,7 +667,7 @@ class ButtonRow extends StatelessWidget implements FormRow {
                   ),
                 ),
               ),
-              if (busy) const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+              if (busy) const SizedBox.square(dimension: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
             ],
           ),
         ),
@@ -934,22 +915,13 @@ class PickerRow extends StatelessWidget implements FormRow {
   }
 }
 
-Future<CivilDate?> pickDay(BuildContext context, CivilDate initial) async {
-  final picked = await showDatePicker(
-    context: context,
-    initialDate: DayKeys.date(initial),
-    firstDate: DateTime(2000),
-    lastDate: DateTime(2100),
-    locale: AppLanguage.locale,
-  );
-  return picked == null ? null : CivilDate.fromDateTime(picked);
-}
-
 /// The value button of the system's compact date picker.
 class DateChip extends StatelessWidget {
   const DateChip(this.text, {super.key, required this.onTap});
   final String text;
-  final VoidCallback onTap;
+
+  /// Is given the chip's own context, from which the picker opens.
+  final ValueChanged<BuildContext> onTap;
 
   /// As the system writes a date in the app's language.
   static String day(BuildContext context, CivilDate day) => AppLanguage.current == AppLanguage.en
@@ -958,7 +930,7 @@ class DateChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextButton(
-    onPressed: onTap,
+    onPressed: () => onTap(context),
     style: TextButton.styleFrom(
       backgroundColor: context.smb.muted.withValues(alpha: 0.16),
       foregroundColor: context.smb.text,
@@ -986,8 +958,8 @@ class DayRow extends StatelessWidget implements FormRow {
         Expanded(child: Text(title)),
         DateChip(
           DateChip.day(context, day),
-          onTap: () async {
-            final picked = await pickDay(context, day);
+          onTap: (chip) async {
+            final picked = await pickDay(chip, day);
             if (picked != null) onChanged(picked);
           },
         ),

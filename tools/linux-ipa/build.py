@@ -171,7 +171,8 @@ let package = Package(name: "FlutterFramework",
         shutil.copytree(folder, pkg / 'Packages' / name)
 
     runner = fresh(pkg / 'Sources/Runner')
-    shutil.copy(REPO / 'ios/Runner/Native.swift', runner)
+    for source in ('Native.swift', 'SystemUI.swift'):
+        shutil.copy(REPO / 'ios/Runner' / source, runner)
     app_delegate = (REPO / 'ios/Runner/AppDelegate.swift').read_text()
     (runner / 'AppDelegate.swift').write_text('import Registrant\n' + app_delegate)
     # Linux has no ibtool, so there is no Main.storyboard: the window and engine are made in code.

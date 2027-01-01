@@ -2,8 +2,6 @@
 /// swipe actions and rows that can be moved.
 library;
 
-import 'package:cupertino_ui/cupertino_ui.dart'
-    show CupertinoActionSheet, CupertinoActionSheetAction, CupertinoIcons, showCupertinoModalPopup;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
 
@@ -35,26 +33,12 @@ class MenuPicker<V> extends StatelessWidget implements FormRow {
   Widget build(BuildContext context) {
     final theme = context.smb;
     final shown = options.where((o) => o.$1 == value).firstOrNull?.$2 ?? '';
-    // The value is wrapped by its place in the list, since a menu cannot return null as a choice.
-    return PopupMenuButton<int>(
-      tooltip: title,
-      position: PopupMenuPosition.under,
-      constraints: const BoxConstraints(maxHeight: 420),
-      onSelected: (i) => onChanged(options[i].$1),
-      itemBuilder: (_) => [
-        for (final (i, (v, name)) in options.indexed)
-          PopupMenuItem(
-            value: i,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 28,
-                  child: v == value ? Icon(CupertinoIcons.checkmark_alt, size: 20, color: theme.primary) : null,
-                ),
-                Flexible(child: Text(name)),
-              ],
-            ),
-          ),
+    return SmbMenu(
+      label: title,
+      under: true,
+      atEnd: true,
+      groups: [
+        MenuGroup([for (final (v, name) in options) MenuChoice(name, () => onChanged(v), on: v == value)]),
       ],
       child: Container(
         constraints: BoxConstraints(minHeight: inset ? 52 : 0),
@@ -86,12 +70,12 @@ class MenuButton extends StatelessWidget implements FormRow {
   final List<(String, VoidCallback)> actions;
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
-    tooltip: title,
-    position: PopupMenuPosition.under,
-    constraints: const BoxConstraints(maxHeight: 420),
-    onSelected: (run) => run(),
-    itemBuilder: (_) => [for (final (name, run) in actions) PopupMenuItem(value: run, child: Text(name))],
+  Widget build(BuildContext context) => SmbMenu(
+    label: title,
+    under: true,
+    groups: [
+      MenuGroup([for (final (name, run) in actions) MenuChoice(name, run)]),
+    ],
     child: Container(
       constraints: const BoxConstraints(minHeight: 52),
       alignment: Alignment.centerLeft,
@@ -264,7 +248,7 @@ class ProgressRow extends StatelessWidget implements FormRow {
       mainAxisAlignment: text == null ? MainAxisAlignment.center : MainAxisAlignment.start,
       spacing: 8,
       children: [
-        const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+        const SizedBox.square(dimension: 20, child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
         if (text != null) Text(text!),
       ],
     ),
@@ -302,11 +286,13 @@ class MoreMenu extends StatelessWidget {
   final List<(String, VoidCallback)> items;
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
-    tooltip: T('更多'),
-    icon: Icon(CupertinoIcons.ellipsis_circle, color: context.smb.text),
-    onSelected: (run) => run(),
-    itemBuilder: (_) => [for (final (label, run) in items) PopupMenuItem(value: run, child: Text(label))],
+  Widget build(BuildContext context) => SmbMenu(
+    label: T('更多'),
+    bar: true,
+    groups: [
+      MenuGroup([for (final (label, run) in items) MenuChoice(label, run)]),
+    ],
+    child: Icon(CupertinoIcons.ellipsis_circle, color: context.smb.text),
   );
 }
 
@@ -387,22 +373,24 @@ class AddButton extends StatelessWidget {
 }
 
 /// SwiftUI's `confirmationDialog`: the chosen action, or null when cancelled.
-Future<V?> actionSheet<V>(BuildContext context, String title, List<(String, V, {bool destructive})> actions) =>
-    showCupertinoModalPopup<V>(
-      context: context,
-      builder: (context) => CupertinoActionSheet(
-        title: Text(title),
-        actions: [
-          for (final (label, value, :destructive) in actions)
-            CupertinoActionSheetAction(
-              isDestructiveAction: destructive,
-              onPressed: () => Navigator.pop(context, value),
-              child: Text(label),
-            ),
-        ],
-        cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(context), child: Text(T('取消'))),
-      ),
-    );
+Future<V?> actionSheet<V>(
+  BuildContext context,
+  String title,
+  List<(String, V, {bool destructive})> actions, {
+  String? message,
+}) async {
+  final picked = await showPopup(
+    context,
+    title,
+    [
+      for (final (label, _, :destructive) in actions) (label, destructive ? PopupRole.destructive : PopupRole.normal),
+      (T('取消'), PopupRole.cancel),
+    ],
+    message: message,
+    sheet: true,
+  );
+  return picked == null || picked >= actions.length ? null : actions[picked].$2;
+}
 
 /// A destructive button that asks before it acts.
 class ConfirmButton extends StatelessWidget implements FormRow {

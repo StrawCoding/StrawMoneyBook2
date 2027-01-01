@@ -63,8 +63,8 @@ class _SearchScreenState extends State<SearchScreen> {
       title,
       DateChip(
         DateChip.day(context, day),
-        onTap: () async {
-          final picked = await pickDay(context, day);
+        onTap: (chip) async {
+          final picked = await pickDay(chip, day);
           if (picked != null) setState(() => set(picked));
         },
       ),
@@ -127,30 +127,19 @@ class _SearchScreenState extends State<SearchScreen> {
                   overflowAlignment: OverflowBarAlignment.center,
                   children: [
                     action(T('全選'), () => setState(() => _selected.addAll(results.map((t) => t.id))), always: true),
-                    PopupMenuButton<String>(
+                    SmbMenu(
+                      label: T('改分類'),
                       enabled: _selected.isNotEmpty,
-                      tooltip: T('改分類'),
-                      constraints: const BoxConstraints(maxHeight: 420),
-                      onSelected: (id) => _finish(store.recategorize({..._selected}, id)),
-                      itemBuilder: (_) => [
-                        for (final group in groups) ...[
-                          PopupMenuItem(
-                            enabled: false,
-                            height: 32,
-                            child: Text(group.title, style: TextStyle(color: theme.muted, fontSize: 13)),
-                          ),
-                          for (final c in group.options)
-                            PopupMenuItem(
-                              value: c.id,
-                              child: Row(
-                                spacing: 12,
-                                children: [
-                                  CategoryIcon(c.icon, color: theme.text),
-                                  Flexible(child: Text(c.name)),
-                                ],
+                      groups: [
+                        for (final group in groups)
+                          MenuGroup(title: group.title, [
+                            for (final c in group.options)
+                              MenuChoice(
+                                c.name,
+                                () => _finish(store.recategorize({..._selected}, c.id)),
+                                icon: c.icon ?? 'fa-tag',
                               ),
-                            ),
-                        ],
+                          ]),
                       ],
                       child: Padding(
                         padding: const EdgeInsets.all(12),

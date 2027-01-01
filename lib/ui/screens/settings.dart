@@ -100,8 +100,8 @@ class SettingsScreen extends StatelessWidget {
                     Expanded(child: Text(T('提醒時間'))),
                     DateChip(
                       time.format(context),
-                      onTap: () async {
-                        final picked = await showTimePicker(context: context, initialTime: time);
+                      onTap: (chip) async {
+                        final picked = await pickTime(chip, time);
                         if (picked == null) return;
                         settings.set('reminder.hour', picked.hour);
                         settings.set('reminder.minute', picked.minute);

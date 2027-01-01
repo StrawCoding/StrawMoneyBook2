@@ -297,7 +297,7 @@ class PortalCover extends StatelessWidget {
                 if (waiting > 0) TextLink(T('確認待匯入（{0}）', [waiting]), onTap: () => context.push(const PendingScreen())),
                 TextLink(T('匯入紀錄'), onTap: () => context.push(const ImportLogScreen())),
               ] else
-                const CircularProgressIndicator(),
+                const CircularProgressIndicator.adaptive(),
               Text(
                 status,
                 textAlign: TextAlign.center,
@@ -340,14 +340,9 @@ class StartDateRow extends StatelessWidget {
         Expanded(child: Text(T('起始日期'))),
         DateChip(
           DateChip.day(context, CivilDate.fromDateTime(start)),
-          onTap: () async {
-            final day = await showDatePicker(
-              context: context,
-              initialDate: start.isBefore(earliest) ? earliest : start,
-              firstDate: earliest,
-              lastDate: DateTime.now(),
-            );
-            if (day != null) onChanged(day);
+          onTap: (chip) async {
+            final day = await pickDay(chip, CivilDate.fromDateTime(start), first: earliest, last: DateTime.now());
+            if (day != null) onChanged(day.toDateTime());
           },
         ),
       ],

@@ -32,10 +32,11 @@ class LedgerSwitcher extends StatelessWidget {
         ),
       ],
     );
-    return PopupMenuButton<String>(
-      tooltip: T('帳本'),
-      onSelected: store.selectLedger,
-      itemBuilder: (_) => [for (final l in store.book.ledgers) PopupMenuItem(value: l.id, child: Text(l.name))],
+    return SmbMenu(
+      label: T('帳本'),
+      groups: [
+        MenuGroup([for (final l in store.book.ledgers) MenuChoice(l.name, () => store.selectLedger(l.id))]),
+      ],
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: bar ? 14 : 12, vertical: bar ? 0 : 6),
         decoration: bar ? null : ShapeDecoration(color: theme.button, shape: const StadiumBorder()),

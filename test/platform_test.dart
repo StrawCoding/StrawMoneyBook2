@@ -1,0 +1,159 @@
+/// The controls with two versions: the system's on iOS, the app's own elsewhere.
+library;
+
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoActionSheet, CupertinoAlertDialog, CupertinoSlider;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:strawmoneybook2/core/dates.dart';
+import 'package:strawmoneybook2/ui/widgets/kit.dart';
+
+const _channel = MethodChannel('com.strawcoding.strawmoneybook2/native');
+const _ios = TargetPlatformVariant({TargetPlatform.iOS});
+const _android = TargetPlatformVariant({TargetPlatform.android});
+
+/// A page with one button per control; each writes its answer to the returned list.
+Future<List<Object?>> _page(WidgetTester tester) async {
+  final answers = <Object?>[];
+  Widget button(String name, Future<Object?> Function(BuildContext) run) => Builder(
+    builder: (context) => TextButton(onPressed: () async => answers.add(await run(context)), child: Text(name)),
+  );
+  await tester.pumpWidget(
+    SmbThemeScope(
+      theme: SmbTheme.resolve(SmbTheme.defaultId, ThemeCustom()),
+      child: MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            children: [
+              button('alert', (c) async {
+                await alert(c, 'Title', 'Text');
+                return 'closed';
+              }),
+              button('ask', (c) => ask(c, 'Sure?', action: 'Go', destructive: true)),
+              button('confirm', (c) => confirm(c, 'Remove?', message: 'For good', action: 'Remove')),
+              button('day', (c) => pickDay(c, const CivilDate(2026, 7, 31), last: DateTime(2026, 7, 20))),
+              button('time', (c) => pickTime(c, const TimeOfDay(hour: 8, minute: 5))),
+              button('color', (c) => pickColor(c, 'Ground', 0x112233)),
+              MenuPicker<int?>('menu', 1, const [(null, 'None'), (1, 'One')], onChanged: answers.add),
+              SmbSlider('slider', 3, max: 10, onChanged: (_) {}),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  return answers;
+}
+
+Map<String, MethodCall> _native(WidgetTester tester, Object? Function(MethodCall) answer) {
+  final calls = <String, MethodCall>{};
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (call) async {
+    calls[call.method] = call;
+    return answer(call);
+  });
+  addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, null));
+  return calls;
+}
+
+void main() {
+  testWidgets('iOS asks the system', variant: _ios, (tester) async {
+    final calls = _native(
+      tester,
+      (call) => switch (call.method) {
+        'ui.alert' => (call.arguments as Map)['sheet'] == true ? 0 : 1,
+        'ui.menu' => 0,
+        'ui.date' => [2026, 7, 2],
+        'ui.time' => [21, 30],
+        'ui.color' => 0xabcdef,
+        _ => null,
+      },
+    );
+    final answers = await _page(tester);
+    for (final name in ['alert', 'ask', 'confirm', 'day', 'time', 'color', 'menu']) {
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+    }
+    expect(answers, [
+      'closed',
+      true,
+      true,
+      const CivilDate(2026, 7, 2),
+      const TimeOfDay(hour: 21, minute: 30),
+      0xabcdef,
+      null,
+    ]);
+    final alertArgs = calls['ui.alert']!.arguments as Map;
+    expect(alertArgs['message'], 'For good');
+    expect([for (final b in alertArgs['buttons'] as List) (b as Map)['role']], ['destructive', 'cancel']);
+    // A day outside the allowed days starts at the nearest one.
+    expect((calls['ui.date']!.arguments as Map)['value'], [2026, 7, 20]);
+    final menu = calls['ui.menu']!.arguments as Map;
+    expect(
+      [for (final c in ((menu['groups'] as List).single as Map)['choices'] as List) (c as Map)['on']],
+      [false, true],
+    );
+    expect((menu['place'] as List)[2], 160);
+    expect(find.byType(CupertinoSlider), findsOneWidget);
+    expect(find.byType(CupertinoAlertDialog), findsNothing);
+  });
+
+  testWidgets('closing a control of the system chooses nothing', variant: _ios, (tester) async {
+    _native(tester, (_) => null);
+    final answers = await _page(tester);
+    for (final name in ['ask', 'confirm', 'day', 'time', 'color', 'menu']) {
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+    }
+    expect(answers, [false, false, null, null, null]);
+  });
+
+  testWidgets('iOS falls back to the own controls when the system refuses', variant: _ios, (tester) async {
+    _native(tester, (_) => throw PlatformException(code: 'native'));
+    final answers = await _page(tester);
+    await tester.tap(find.text('menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('None'));
+    await tester.pumpAndSettle();
+    expect(answers, [null]);
+    await tester.tap(find.text('alert'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+  });
+
+  testWidgets('Android never asks the system', variant: _android, (tester) async {
+    final calls = _native(tester, (_) => null);
+    final answers = await _page(tester);
+    expect(find.byType(Slider), findsOneWidget);
+
+    await tester.tap(find.text('ask'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('confirm'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CupertinoActionSheet), findsOneWidget);
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('None'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('color'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '0a0b0c');
+    await tester.pump();
+    await tester.tap(find.byType(TextButton).last);
+    await tester.pumpAndSettle();
+    expect(answers, [true, true, null, 0x0a0b0c]);
+    await closeSystemPopups();
+    expect(calls, isEmpty);
+  });
+
+  test('a category icon becomes a picture for the system menu', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final icon = await menuIcon('fa-tag');
+    expect(icon['tinted'], isTrue);
+    expect((icon['image']! as Uint8List).sublist(1, 4), 'PNG'.codeUnits);
+    expect(await menuIcon('img:iVBORw=='), containsPair('tinted', false));
+  });
+}

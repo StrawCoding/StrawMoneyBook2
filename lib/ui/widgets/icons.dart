@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui show ImageByteFormat, PictureRecorder;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_parsing/path_parsing.dart';
@@ -95,6 +97,34 @@ class CategoryIcon extends StatelessWidget {
     }
     return Fa(faName(value), size: size, color: color);
   }
+}
+
+final _menuIcons = <String, Uint8List>{};
+
+/// A category's icon as a picture for the system's menu: 20 points at three pixels each.
+Future<Map<String, Object?>> menuIcon(String icon) async {
+  if (icon.startsWith('img:')) {
+    try {
+      return {'image': base64Decode(icon.substring(4)), 'tinted': false};
+    } on FormatException {
+      icon = 'fa-tag';
+    }
+  }
+  final name = faName(icon);
+  var png = _menuIcons[name];
+  if (png == null) {
+    const side = 60;
+    final recorder = ui.PictureRecorder();
+    _FaPainter(name, const Color(0xff000000)).paint(Canvas(recorder), const Size.square(60));
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(side, side);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    picture.dispose();
+    image.dispose();
+    if (data == null) return const {};
+    png = _menuIcons[name] = data.buffer.asUint8List();
+  }
+  return {'image': png, 'tinted': true};
 }
 
 /// A category or account icon in its tinted circle.

@@ -37,6 +37,7 @@ final class Native: NSObject, ASWebAuthenticationPresentationContextProviding, U
     private var session: ASWebAuthenticationSession?
     private var updates: Task<Void, Never>?
     private var shareTitle = ""
+    @MainActor private lazy var systemUI = SystemUI { [weak self] in self?.topController() }
     /// A share invitation that arrived before Dart was listening.
     private var invitation: CKShare.Metadata?
     /// Created on first use: an unsigned build has no iCloud entitlement and traps here.
@@ -99,6 +100,7 @@ final class Native: NSObject, ASWebAuthenticationPresentationContextProviding, U
             if method == "cloud.available" { return false }
             throw Failure("iCloud is not set up in this build")
         }
+        if method.hasPrefix("ui.") { return try await systemUI.handle(method, args) }
         switch method {
         case "app.bundleId": return Bundle.main.bundleIdentifier ?? ""
         case "keychain.get": return Keychain.load(try text("account"))

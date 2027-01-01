@@ -107,6 +107,7 @@ class _SmbAppState extends State<SmbApp> with WidgetsBindingObserver {
         unawaited(services.reminders.refresh(services.cardDues(store.book, store.today)));
       }
       services.lock.lockIfEnabled();
+      if (services.lock.locked) unawaited(closeSystemPopups());
     }
   }
 

@@ -19,6 +19,7 @@
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		B26475BF830015C3D110F3E0 /* Native.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9FD43F03B6BD4759092B8BF /* Native.swift */; };
+		B26475BF830015C3D110F3E1 /* SystemUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9FD43F03B6BD4759092B8C0 /* SystemUI.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -86,6 +87,7 @@
 		B0A19742A0EF12000B29DD6F /* SMBWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SMBWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B7551391B1EFDBCE68868B0E /* Widget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Widget.entitlements; sourceTree = "<group>"; };
 		D9FD43F03B6BD4759092B8BF /* Native.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Native.swift; sourceTree = "<group>"; };
+		D9FD43F03B6BD4759092B8C0 /* SystemUI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SystemUI.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -180,6 +182,7 @@
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				D9FD43F03B6BD4759092B8BF /* Native.swift */,
+				D9FD43F03B6BD4759092B8C0 /* SystemUI.swift */,
 				54E20298ED369BD009CFE008 /* Runner.entitlements */,
 			);
 			path = Runner;
@@ -385,6 +388,7 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				B26475BF830015C3D110F3E0 /* Native.swift in Sources */,
+				B26475BF830015C3D110F3E1 /* SystemUI.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

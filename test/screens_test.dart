@@ -79,163 +79,167 @@ Future<void> _fonts() async {
 }
 
 void main() {
-  testWidgets('every screen builds with data', (tester) async {
-    await tester.runAsync(_fonts);
-    final directory = Directory.systemTemp.createTempSync('smb');
-    addTearDown(() => directory.deleteSync(recursive: true));
-    SharedPreferences.setMockInitialValues({'auto.learn.asked': true, 'language': 'zh'});
-    final services = Services(Settings(await SharedPreferences.getInstance()), '${directory.path}/StrawMoneyBook2');
-    // A full book written by the SwiftUI app.
-    Directory('${directory.path}/StrawMoneyBook2').createSync();
-    File('test/fixtures/swift/swift-book.json').copySync('${directory.path}/StrawMoneyBook2/ledger.json');
-    final store = BookStore('${directory.path}/StrawMoneyBook2', isMember: () => services.membership.isMember);
-    expect(store.loadFailure, isNull);
-    expect(store.needsSetup, isFalse);
+  testWidgets(
+    'every screen builds with data',
+    variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}),
+    (tester) async {
+      await tester.runAsync(_fonts);
+      final directory = Directory.systemTemp.createTempSync('smb');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      SharedPreferences.setMockInitialValues({'auto.learn.asked': true, 'language': 'zh'});
+      final services = Services(Settings(await SharedPreferences.getInstance()), '${directory.path}/StrawMoneyBook2');
+      // A full book written by the SwiftUI app.
+      Directory('${directory.path}/StrawMoneyBook2').createSync();
+      File('test/fixtures/swift/swift-book.json').copySync('${directory.path}/StrawMoneyBook2/ledger.json');
+      final store = BookStore('${directory.path}/StrawMoneyBook2', isMember: () => services.membership.isMember);
+      expect(store.loadFailure, isNull);
+      expect(store.needsSetup, isFalse);
 
-    // An iPhone 17, as in the reference pictures of the SwiftUI app.
-    tester.view.physicalSize = const Size(1206, 2622);
-    tester.view.devicePixelRatio = 3;
-    tester.view.padding = const FakeViewPadding(top: 186, bottom: 102);
-    tester.view.viewPadding = const FakeViewPadding(top: 186, bottom: 102);
-    addTearDown(tester.view.reset);
-    final boundary = GlobalKey();
-    await tester.pumpWidget(
-      RepaintBoundary(
-        key: boundary,
-        child: SmbApp(services: services, store: store),
-      ),
-    );
-    await tester.pump(const Duration(seconds: 1));
-
-    final problems = <String>[];
-    Future<void> check(String name) async {
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump(const Duration(milliseconds: 600));
-      for (var e = tester.takeException(); e != null; e = tester.takeException()) {
-        problems.add('$name: ${'$e'.split('\n').take(3).join(' ')}');
-      }
-      final folder = _shots;
-      if (folder == null) return;
-      await tester.runAsync(() async {
-        final render = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-        final image = await render.toImage(pixelRatio: 1);
-        final data = await image.toByteData(format: ui.ImageByteFormat.png);
-        File('$folder/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
-      });
-    }
-
-    await check('00-home');
-    var index = 1;
-    for (final tab in ['分析', '資產', '功能', '設定']) {
-      await tester.tap(find.text(tab).last);
-      await check('0${index++}-tab');
-    }
-
-    final screens = <String, Widget>{
-      'entry': const EntryScreen(),
-      'accounts-manage': const AccountManagementScreen(),
-      if (store.activeAccounts.isNotEmpty) 'account': AccountScreen(store.activeAccounts.first.id),
-      'cards': const CardsScreen(),
-      'budget': const BudgetScreen(),
-      'categories': const CategoriesScreen(),
-      'ledgers': const LedgersScreen(),
-      'subscriptions': const SubscriptionsScreen(),
-      'jars': const JarsScreen(),
-      'loans': const LoansScreen(),
-      'claims': const ClaimsScreen(),
-      'securities': const SecuritiesScreen(),
-      'text-entry': const TextEntryScreen(),
-      'calendar': const CalendarScreen(),
-      'search': const SearchScreen(),
-      'analysis': const AnalysisScreen(),
-      'features': const FeaturesScreen(),
-      'settings': const SettingsScreen(),
-      'rates': const RatesScreen(),
-      'addons': const AddonsScreen(),
-      'rules': const RulesScreen(),
-      'theme': const ThemeScreen(),
-      'membership': const MembershipScreen(),
-      'data': const DataScreen(),
-      'audit': const AuditScreen(),
-      'sync': const SyncHubScreen(),
-      'pending': const PendingScreen(),
-      'import-log': const ImportLogScreen(),
-      'automation': const AutomationScreen(),
-      'bank-locked': const BankScreen(),
-      'reimbursement': const ReimbursementScreen(),
-      'claim-new': const ClaimForm(),
-      for (final sheet in store.book.claims.take(1)) ...{
-        'claim': ClaimScreen(sheet.id),
-        'claim-edit': ClaimForm(sheet: sheet),
-        'claim-pay': PayClaimForm(sheet),
-      },
-      'claim-line': ClaimLineForm(save: (_) {}, remove: (_) {}),
-      'advance': const AdvanceForm(),
-      'login': LoginForm(site: 'hncb', fields: huaNanFields),
-      'consent': Scaffold(body: ConsentView(done: () {})),
-      'import-rule': const ImportRuleForm(),
-      'add-bank': const AddBankForm(),
-      'card-ranges': const CardRangeScreen(sheet: true),
-      'audit-review': const AuditReviewScreen('nothing'),
-      'bank-import': BankImportForm(
-        ImportPreview([
-          BankRow(id: 'a', dayKey: '2031-01-02', amountMinor: -1100, summary: '刷卡 甲'),
-          BankRow(id: 'b', dayKey: '2031-01-03', amountMinor: 2200, summary: '存入'),
-        ], accountId: store.activeAccounts.first.id),
-      ),
-      'cover': Scaffold(
-        body: PortalCover(
-          status: '同步完成',
-          finished: true,
-          hasLogin: true,
-          setUpLogin: () {},
-          reload: () {},
-          start: DateTime(2031),
-          earliest: DateTime(2030),
-          setStart: (_) {},
-          needsStart: false,
-          confirmStart: () {},
+      // An iPhone 17, as in the reference pictures of the SwiftUI app.
+      tester.view.physicalSize = const Size(1206, 2622);
+      tester.view.devicePixelRatio = 3;
+      tester.view.padding = const FakeViewPadding(top: 186, bottom: 102);
+      tester.view.viewPadding = const FakeViewPadding(top: 186, bottom: 102);
+      addTearDown(tester.view.reset);
+      final boundary = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: boundary,
+          child: SmbApp(services: services, store: store),
         ),
-      ),
-      'log': const LogScreen(),
-      'deleted': const DeletedDataScreen(),
-      'cloud': const CloudSyncScreen(),
-      for (final kind in BackupKind.values) 'backup-${kind.name}': BackupScreen(kind),
-      'restore': const RestoreScreen(),
-      'welcome': const WelcomeScreen(),
-      'intro': const IntroScreen(),
-    };
-    final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
-    for (final entry in screens.entries) {
-      // Settings pages and the advanced tools are pushed; the rest come up as sheets.
-      const pushed = {
-        'categories',
-        'ledgers',
-        'rates',
-        'addons',
-        'rules',
-        'theme',
-        'membership',
-        'data',
-        'audit',
-        'sync',
-        'analysis',
-        'features',
-        'settings',
-      };
-      navigator.push<void>(
-        pushed.contains(entry.key)
-            ? MaterialPageRoute<void>(builder: (_) => entry.value)
-            : SheetRoute<void>((_) => entry.value),
       );
-      await check(entry.key);
-      navigator.pop();
       await tester.pump(const Duration(seconds: 1));
-    }
 
-    // Let the pending follow-up work run out before the test ends.
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 10));
-    expect(problems, isEmpty, reason: problems.join('\n'));
-  });
+      final problems = <String>[];
+      Future<void> check(String name) async {
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(milliseconds: 600));
+        for (var e = tester.takeException(); e != null; e = tester.takeException()) {
+          problems.add('$name: ${'$e'.split('\n').take(3).join(' ')}');
+        }
+        final folder = _shots;
+        if (folder == null) return;
+        await tester.runAsync(() async {
+          final render = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+          final image = await render.toImage(pixelRatio: 1);
+          final data = await image.toByteData(format: ui.ImageByteFormat.png);
+          File('$folder/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
+        });
+      }
+
+      await check('00-home');
+      var index = 1;
+      for (final tab in ['分析', '資產', '功能', '設定']) {
+        await tester.tap(find.text(tab).last);
+        await check('0${index++}-tab');
+      }
+
+      final screens = <String, Widget>{
+        'entry': const EntryScreen(),
+        'accounts-manage': const AccountManagementScreen(),
+        if (store.activeAccounts.isNotEmpty) 'account': AccountScreen(store.activeAccounts.first.id),
+        'cards': const CardsScreen(),
+        'budget': const BudgetScreen(),
+        'categories': const CategoriesScreen(),
+        'ledgers': const LedgersScreen(),
+        'subscriptions': const SubscriptionsScreen(),
+        'jars': const JarsScreen(),
+        'loans': const LoansScreen(),
+        'claims': const ClaimsScreen(),
+        'securities': const SecuritiesScreen(),
+        'text-entry': const TextEntryScreen(),
+        'calendar': const CalendarScreen(),
+        'search': const SearchScreen(),
+        'analysis': const AnalysisScreen(),
+        'features': const FeaturesScreen(),
+        'settings': const SettingsScreen(),
+        'rates': const RatesScreen(),
+        'addons': const AddonsScreen(),
+        'rules': const RulesScreen(),
+        'theme': const ThemeScreen(),
+        'membership': const MembershipScreen(),
+        'data': const DataScreen(),
+        'audit': const AuditScreen(),
+        'sync': const SyncHubScreen(),
+        'pending': const PendingScreen(),
+        'import-log': const ImportLogScreen(),
+        'automation': const AutomationScreen(),
+        'bank-locked': const BankScreen(),
+        'reimbursement': const ReimbursementScreen(),
+        'claim-new': const ClaimForm(),
+        for (final sheet in store.book.claims.take(1)) ...{
+          'claim': ClaimScreen(sheet.id),
+          'claim-edit': ClaimForm(sheet: sheet),
+          'claim-pay': PayClaimForm(sheet),
+        },
+        'claim-line': ClaimLineForm(save: (_) {}, remove: (_) {}),
+        'advance': const AdvanceForm(),
+        'login': LoginForm(site: 'hncb', fields: huaNanFields),
+        'consent': Scaffold(body: ConsentView(done: () {})),
+        'import-rule': const ImportRuleForm(),
+        'add-bank': const AddBankForm(),
+        'card-ranges': const CardRangeScreen(sheet: true),
+        'audit-review': const AuditReviewScreen('nothing'),
+        'bank-import': BankImportForm(
+          ImportPreview([
+            BankRow(id: 'a', dayKey: '2031-01-02', amountMinor: -1100, summary: '刷卡 甲'),
+            BankRow(id: 'b', dayKey: '2031-01-03', amountMinor: 2200, summary: '存入'),
+          ], accountId: store.activeAccounts.first.id),
+        ),
+        'cover': Scaffold(
+          body: PortalCover(
+            status: '同步完成',
+            finished: true,
+            hasLogin: true,
+            setUpLogin: () {},
+            reload: () {},
+            start: DateTime(2031),
+            earliest: DateTime(2030),
+            setStart: (_) {},
+            needsStart: false,
+            confirmStart: () {},
+          ),
+        ),
+        'log': const LogScreen(),
+        'deleted': const DeletedDataScreen(),
+        'cloud': const CloudSyncScreen(),
+        for (final kind in BackupKind.values) 'backup-${kind.name}': BackupScreen(kind),
+        'restore': const RestoreScreen(),
+        'welcome': const WelcomeScreen(),
+        'intro': const IntroScreen(),
+      };
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
+      for (final entry in screens.entries) {
+        // Settings pages and the advanced tools are pushed; the rest come up as sheets.
+        const pushed = {
+          'categories',
+          'ledgers',
+          'rates',
+          'addons',
+          'rules',
+          'theme',
+          'membership',
+          'data',
+          'audit',
+          'sync',
+          'analysis',
+          'features',
+          'settings',
+        };
+        navigator.push<void>(
+          pushed.contains(entry.key)
+              ? MaterialPageRoute<void>(builder: (_) => entry.value)
+              : SheetRoute<void>((_) => entry.value),
+        );
+        await check(entry.key);
+        navigator.pop();
+        await tester.pump(const Duration(seconds: 1));
+      }
+
+      // Let the pending follow-up work run out before the test ends.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 10));
+      expect(problems, isEmpty, reason: problems.join('\n'));
+    },
+  );
 }

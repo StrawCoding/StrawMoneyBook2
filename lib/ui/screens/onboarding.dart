@@ -437,7 +437,7 @@ class _IntroScreenState extends State<IntroScreen> {
               },
             ),
           ),
-          if (_busy) const CircularProgressIndicator(),
+          if (_busy) const CircularProgressIndicator.adaptive(),
           if (_message != null)
             Text(
               _message!,
