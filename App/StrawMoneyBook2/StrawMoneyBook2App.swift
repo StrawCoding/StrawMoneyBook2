@@ -182,7 +182,7 @@ struct StrawMoneyBook2App: App {
                 await startAutoSync()
             }
             .sheet(item: $reviewing, onDismiss: { checkBalances() }) {
-                ReviewView(ids: $0.ids).environmentObject(store).overlay(SyncIndicator(), alignment: .bottom)
+                ReviewView(ids: $0.ids).environmentObject(store).overlay(SyncIndicator(opens: false), alignment: .bottom)
             }
             .background(EmptyView().sheet(item: $unbalanced) {
                 BalanceAlertView(mismatches: $0.mismatches).environmentObject(store)

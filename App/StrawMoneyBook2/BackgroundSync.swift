@@ -88,7 +88,10 @@ final class BackgroundSync: ObservableObject {
         let progress = (Double(step.index) + min(max(within, 0), 0.95)) / Double(step.count)
         // Never backwards: a login that starts over does not empty the bar.
         if case .running(step.title, let old) = status, old >= progress { return }
+        var shown = -1
+        if case .running(step.title, let old) = status { shown = Int(old * 10) }
         status = .running(step.title, progress: progress)
+        if away && Int(progress * 10) != shown { SyncNotice.progress(step.title, progress) }
     }
 
     /// A half-run sign-in is not picked up again where it stopped: the source starts over.
@@ -154,7 +157,7 @@ final class BackgroundSync: ObservableObject {
             task?.cancel()
             task = nil
         }
-        guard task == nil, held.isEmpty, !sources.isEmpty else { return }
+        guard task == nil, held.isEmpty, !sources.isEmpty, !away else { return }
         notice?.cancel()
         notice = nil
         status = nil
@@ -224,6 +227,8 @@ final class BackgroundSync: ObservableObject {
     fileprivate func hide(_ view: WKWebView) {
         view.frame = window?.bounds ?? CGRect(x: 0, y: 0, width: 390, height: 844)
         view.isUserInteractionEnabled = false
+        // All but invisible, and still counted as on screen.
+        view.alpha = 0.011
         view.accessibilityElementsHidden = true
         window?.insertSubview(view, at: 0)
         web = view
@@ -253,7 +258,7 @@ final class BackgroundSync: ObservableObject {
             // The "are you human" box did not pass by itself; only the user may tick it.
             unticked = portal.verifying && !portal.verified ? unticked + 1 : 0
             // With the app in front, the box is brought to the user rather than given up on.
-            if unticked > 6, !asked, !away, UIApplication.shared.applicationState == .active {
+            if unticked > 6, portal.blanks == 0, !asked, !away, UIApplication.shared.applicationState == .active {
                 asked = true
                 let passed = await ask(portal)
                 if Task.isCancelled { return nil }
@@ -284,12 +289,15 @@ final class BackgroundSync: ObservableObject {
         top.present(sheet, animated: true)
         for _ in 0..<80 {
             await pause()
-            if Task.isCancelled || sheet.presentingViewController == nil || sheet.isBeingDismissed { return false }
-            await portal.tick()
-            if !portal.verifying || portal.verified {
+            if Task.isCancelled { return false }
+            let closed = sheet.presentingViewController == nil || sheet.isBeingDismissed
+            if !closed { await portal.tick() }
+            // Once the login is sent there is nothing left for the user to do here.
+            if portal.signedIn || portal.verificationSubmitted {
                 sheet.dismiss(animated: true)
                 return true
             }
+            if closed { return false }
         }
         sheet.dismiss(animated: true)
         return false
@@ -310,9 +318,9 @@ final class BackgroundSync: ObservableObject {
                 _ = store.takeError()
                 // What was not booked automatically waits in the list for the user.
                 guard PendingInbox.shared.change({ $0.add(portal.invoices, book: store.book) }) else {
-                    return T("待匯入清單無法儲存，下次同步會再試")
+                    return T("電子發票") + "：" + T("待匯入清單無法儲存，下次同步會再試")
                 }
-                if portal.incomplete { return T("部分月份沒有查到回應，下次會再查") }
+                if portal.incomplete { return T("電子發票") + "：" + T("部分月份沒有查到回應，下次會再查") }
                 InvoicePortal.markSynced()
                 return nil
             }
@@ -406,6 +414,7 @@ private struct HostedWeb: UIViewRepresentable {
         web.frame = box.bounds
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         web.isUserInteractionEnabled = true
+        web.alpha = 1
         web.accessibilityElementsHidden = false
         box.addSubview(web)
         return box

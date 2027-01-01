@@ -280,6 +280,7 @@ struct BankImportForm: View {
             if result == nil, let bank = preview.bankAccount { BankPortal.synced(bank) }
             if result == nil, let key = preview.remember { UserDefaults.standard.set(accountId, forKey: key) }
             if result == nil, let card = preview.card {
+                AutoSync.succeeded(.card(card))
                 UserDefaults.standard.set(accountId, forKey: card.accountKey)
                 UserDefaults.standard.set(topUpFrom, forKey: card.topUpKey)
             }
@@ -517,7 +518,14 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published var status = T("正在連線…")
     @Published var preview: Preview?
     @Published var needsMapping = false
-    @Published private(set) var verifying = false
+    @Published private(set) var verifying = false {
+        // No white slab around the box on a dark theme; the bank's own pages keep their white.
+        didSet {
+            view.isOpaque = !verifying
+            view.backgroundColor = verifying ? .clear : .white
+            view.scrollView.backgroundColor = view.backgroundColor
+        }
+    }
     @Published private(set) var verified = false
     private var idle = 0
     var seen = BankPortal.settings
@@ -553,8 +561,11 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     /// The saved login is in the page's boxes; without it the page is left as it is.
     private var entered = false
     /// Submit once after the user completes Turnstile; the challenge itself stays user-operated.
-    private var verificationSubmitted = false
-    private var blanks = 0, reloadedBlank = false
+    private(set) var verificationSubmitted = false
+    private(set) var blanks = 0
+    private var reloadedBlank = false
+    /// The site let the login in during this run.
+    private(set) var signedIn = false
     private var asked = false
     private var queried: String?
     /// Set once a background request has failed; the page is then submitted the ordinary way.
@@ -618,7 +629,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func reload() {
         (queried, done, clicks, added, filled, finished, verifying, idle) = (nil, [], 0, 0, false, false, false, 0)
         verificationSubmitted = false
-        (blanks, reloadedBlank) = (0, false)
+        (blanks, reloadedBlank, signedIn) = (0, false, false)
         (entered, needsConfirm) = (false, false)
         problem = nil
         (part, collected, spans) = (0, [], [])
@@ -661,7 +672,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             resetCards()
             idle = 0
             await fill()
-            let check = entered ? await run(Self.verifyScript) as? String ?? "none" : "none"
+            let check = entered ? await run(Self.verifyScript(background: Self.themeBackground)) as? String ?? "none" : "none"
             verifying = entered
             verified = check != "wait" && check != "blank"
             // A box that never drew has nothing to tick: the page is loaded once more.
@@ -682,12 +693,14 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 submit()
             }
         case "clicked":
+            signedIn = true
             needsConfirm = false
             LoginGate.clear(Self.site)
             verifying = false
             clicks += 1
             status = T("正在開啟帳務查詢…")
         case "form":
+            signedIn = true
             needsConfirm = false
             LoginGate.clear(Self.site)
             (verifying, idle) = (false, 0)
@@ -744,25 +757,37 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     /// Leaves only the "are you human" box of the login page on screen; the user ticks it.
-    private static let verifyScript = """
+    /// The chosen theme's background as a CSS colour.
+    private static var themeBackground: String {
+        let theme = Theme.resolve(UserDefaults.standard.string(forKey: "theme") ?? Theme.defaultID,
+                                  custom: UserDefaults.standard.string(forKey: ThemeCustom.key) ?? "")
+        var (red, green, blue, alpha): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        UIColor(theme.bg).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return "rgb(\(Int(red * 255)),\(Int(green * 255)),\(Int(blue * 255)))"
+    }
+
+    private static func verifyScript(background: String) -> String { """
     (function(){
       var box = document.querySelector('.turnstile-region');
       if (!box) return 'none';
-      if (!document.getElementById('smb-only')) {
-        var style = document.createElement('style');
+      var style = document.getElementById('smb-only');
+      if (!style) {
+        style = document.createElement('style');
         style.id = 'smb-only';
-        style.textContent = 'html,body{overflow:hidden!important;background:#fff!important}body *{visibility:hidden!important}'
-          + '.turnstile-region,.turnstile-region *{visibility:visible!important}'
-          + '.turnstile-region{position:fixed!important;left:0;top:0;z-index:2147483647;transform-origin:0 0;'
-          + 'transform:scale(' + (window.innerWidth / 320) + ')}';
         document.head.appendChild(style);
         window.scrollTo(0, 0);
       }
+      // Set again each time: the page moves between the screen and the narrower sheet.
+      var css = 'html,body{overflow:hidden!important;background:\(background)!important}body *{visibility:hidden!important}'
+        + '.turnstile-region,.turnstile-region *{visibility:visible!important}'
+        + '.turnstile-region{position:fixed!important;left:0;top:0;z-index:2147483647;transform-origin:0 0;'
+        + 'transform:scale(' + Math.min(window.innerWidth / 320, window.innerHeight / 70) + ')}';
+      if (style.textContent !== css) style.textContent = css;
       var token = document.querySelector('[name="verifyResponse"]');
       if (token && token.value) return 'ok';
       return box.childElementCount ? 'wait' : 'blank';
     })();
-    """
+    """ }
 
     private func fill() async {
         guard !filled, Automation.login, LoginVault.has(Self.site) else {

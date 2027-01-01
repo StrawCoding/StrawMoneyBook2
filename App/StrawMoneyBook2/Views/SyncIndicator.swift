@@ -3,6 +3,8 @@ import SwiftUI
 /// A small card above the tab bar with the progress of a sync running behind the app. It takes no touches and
 /// covers no controls; it goes away by itself.
 struct SyncIndicator: View {
+    /// Off over a sheet: the screen it would open could not be presented from there.
+    var opens = true
     @ObservedObject private var sync = BackgroundSync.shared
     @Environment(\.theme) private var theme
 
@@ -15,7 +17,7 @@ struct SyncIndicator: View {
     }
 
     private var tappable: Bool {
-        if case .failed = sync.status { return true }
+        if opens, case .failed = sync.status { return true }
         return false
     }
 
@@ -26,7 +28,7 @@ struct SyncIndicator: View {
                     HStack(spacing: 8) {
                         switch status {
                         case .running(let text, let progress):
-                            ProgressView().scaleEffect(0.8)
+                            ProgressView().tint(theme.text).scaleEffect(0.8)
                             Text(text)
                             Spacer(minLength: 8)
                             Text("\(Int(progress * 100))%").monospacedDigit().foregroundColor(theme.muted)
@@ -44,7 +46,7 @@ struct SyncIndicator: View {
                         case .failed(_, let reason):
                             Image(systemName: "exclamationmark.circle.fill").foregroundColor(theme.danger)
                             Text(reason)
-                            Image(systemName: "chevron.right").foregroundColor(theme.muted)
+                            if opens { Image(systemName: "chevron.right").foregroundColor(theme.muted) }
                         }
                     }
                     switch status {
@@ -95,7 +97,7 @@ struct SyncButton: View {
     var body: some View {
         Button { sync.syncNow(store: store) } label: {
             Group {
-                if running { ProgressView() } else { Image(systemName: "arrow.triangle.2.circlepath") }
+                if running { ProgressView().tint(theme.text) } else { Image(systemName: "arrow.triangle.2.circlepath") }
             }
             .frame(width: 36, height: 32)
             .background(Capsule().fill(theme.button))

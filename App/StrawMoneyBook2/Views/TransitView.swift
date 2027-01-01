@@ -128,7 +128,11 @@ struct TransitCardView: View {
         .onChange(of: portal.picture?.pngData()) { _ in code = "" }
         .task {
             while !Task.isCancelled {
-                if membership.isMember && signed { await portal.tick() }
+                if membership.isMember && signed {
+                    await portal.tick()
+                    // "No records" is an answer too: an earlier failure is over.
+                    if portal.empty { AutoSync.succeeded(.card(portal.card)) }
+                }
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
             }
         }
