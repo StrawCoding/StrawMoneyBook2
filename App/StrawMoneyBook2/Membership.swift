@@ -16,6 +16,8 @@ final class Membership: ObservableObject {
     @Published private(set) var plan = Plan(rawValue: UserDefaults.standard.string(forKey: "membership.plan") ?? "")
     @Published private(set) var products: [Product] = []
     @Published private(set) var trialEligible = false
+    /// Length of the free trial on offer, e.g. "3 天".
+    @Published private(set) var trialLength = ""
     @Published var message: String?
     @Published private(set) var busy = false
     private var updates: Task<Void, Never>?
@@ -42,6 +44,8 @@ final class Membership: ObservableObject {
             if transaction.productID == Self.lifetimeId { found = .lifetime }
             if transaction.productID == Self.monthlyId && found == nil { found = .monthly }
         }
+        // A look cut short has found nothing either way.
+        if Task.isCancelled && found == nil { return }
         plan = found
         isMember = found != nil
         UserDefaults.standard.set(isMember, forKey: "membership.member")
@@ -53,11 +57,29 @@ final class Membership: ObservableObject {
     func loadProducts() async {
         do {
             products = try await Product.products(for: [Self.monthlyId, Self.lifetimeId])
-            trialEligible = await monthly?.subscription?.isEligibleForIntroOffer ?? false
+            // Eligibility alone says nothing about whether a free trial is set up.
+            if let subscription = monthly?.subscription, let offer = subscription.introductoryOffer,
+               offer.paymentMode == .freeTrial {
+                trialLength = Self.length(offer.period)
+                trialEligible = await subscription.isEligibleForIntroOffer
+            } else {
+                trialEligible = false
+            }
             if products.isEmpty { message = T("目前讀不到商店價格，請稍後再試") }
             else if message == offline { message = nil }
         } catch {
             message = offline
+        }
+    }
+
+    private static func length(_ period: Product.SubscriptionPeriod) -> String {
+        let n = period.value
+        switch period.unit {
+        case .day: return T("\(n) 天")
+        case .week: return T("\(n) 週")
+        case .month: return T("\(n) 個月")
+        case .year: return T("\(n) 年")
+        @unknown default: return ""
         }
     }
 

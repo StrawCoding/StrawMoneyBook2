@@ -145,8 +145,8 @@ enum AutoSync {
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "auto.ok." + key(source))
     }
 
-    /// The sources to run now that the app was opened.
-    static func due(member: Bool) -> [Source] {
+    /// The sources that sync by themselves, due or not.
+    static func eligible(member: Bool) -> [Source] {
         guard member, Automation.login, Automation.sync, Consent.record != nil else { return [] }
         var sources: [Source] = []
         if LoginVault.has("hncb") { sources.append(.bank) }
@@ -157,6 +157,22 @@ enum AutoSync {
         where LoginVault.has(card.rawValue) && UserDefaults.standard.string(forKey: card.accountKey) != nil {
             sources.append(.card(card))
         }
+        return sources
+    }
+
+    /// When the oldest of these last worked; nil when one of them never has or its last try failed.
+    static func lastSuccess(_ sources: [Source]) -> Date? {
+        let defaults = UserDefaults.standard
+        let times = sources.map {
+            defaults.integer(forKey: "auto.fail." + key($0)) > 0 ? 0 : defaults.double(forKey: "auto.ok." + key($0))
+        }
+        guard let oldest = times.min(), oldest > 0 else { return nil }
+        return Date(timeIntervalSince1970: oldest)
+    }
+
+    /// The sources to run now that the app was opened.
+    static func due(member: Bool) -> [Source] {
+        let sources = eligible(member: member)
         let defaults = UserDefaults.standard
         return sources.filter {
             SyncThrottle.due(now: Date().timeIntervalSince1970, succeeded: defaults.double(forKey: "auto.ok." + key($0)),

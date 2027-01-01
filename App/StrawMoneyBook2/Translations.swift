@@ -1278,7 +1278,7 @@ AI 查帳|AI audit|AI 帳簿チェック
 還沒有可以查的帳目|Nothing to check yet|チェックできる記録はまだありません
 產生查帳檔並分享|Create and share the audit file|チェック用ファイルを作成して共有
 1. 分享給 AI|1. Share with an AI|1. AI に共有
-檔案包含該月帳目、帳戶與分類名稱、銀行紀錄。長串號碼會遮掉，但備註與金額會原樣交給你選的 AI 服務。|The file holds that month's entries, account and category names and bank records. Long numbers are masked, but notes and amounts go to the AI service you choose as they are.|ファイルにはその月の記録、口座名とカテゴリ名、銀行の明細が含まれます。長い番号は伏せますが、メモと金額は選んだ AI サービスにそのまま渡ります。
+檔案包含該期間帳目、帳戶與分類名稱、銀行明細與餘額。長串號碼會遮掉，但備註與金額會原樣交給你選的 AI 服務。|The file holds that month's entries, account and category names and bank records. Long numbers are masked, but notes and amounts go to the AI service you choose as they are.|ファイルにはその月の記録、口座名とカテゴリ名、銀行の明細が含まれます。長い番号は伏せますが、メモと金額は選んだ AI サービスにそのまま渡ります。
 貼上 AI 回覆的連結|Paste the AI's link|AI の返信リンクを貼り付け
 剪貼簿沒有文字|The clipboard has no text|クリップボードにテキストがありません
 2. 匯入修正|2. Import the fixes|2. 修正を取り込む
@@ -1325,4 +1325,79 @@ AI 查帳|AI audit|AI 帳簿チェック
 未入帳|Unposted|未計上
 前二期|Two periods ago|前々期
 查詢簽帳金融卡帳單，不含信用卡。至少選一個。|Queries the debit card statement, not credit cards. Pick at least one.|デビットカードの明細を照会します（クレジットカードは対象外）。1 つ以上選んでください。
+華南銀行同步中|Syncing Hua Nan Bank|華南銀行を同期中
+電子發票同步中|Syncing e-invoices|電子レシートを同期中
+{0}同步中|Syncing {0}|{0}を同期中
+同步完成，新增 {0} 筆|Synced, {0} added|同期完了、{0}件追加
+已併入銀行紀錄|Merged into a bank entry|銀行の記録に統合済み
+已刪除 {0} 筆|{0} removed|{0}件削除しました
+隱藏已排除的明細（{0}）|Hide excluded lines ({0})|除外した明細を隠す（{0}）
+顯示已排除的明細（{0}）|Show excluded lines ({0})|除外した明細を表示（{0}）
+帳本裡已有相同的紀錄，這些明細不會寫入。判斷錯的可以改回來。7 天後自動隱藏。|The ledger already has these, so they will not be written. You can bring back any that were judged wrong. Hidden after 7 days.|帳簿に同じ記録があるため書き込みません。誤りは元に戻せます。7日後に自動で非表示になります。
+同步未完成，請查看通知或同步頁面|Sync didn't finish. Check the notification or the sync page|同期が完了していません。通知か同期画面を確認してください
+同步完成，沒有新明細|Synced, nothing new|同期完了、新しい明細はありません
+銀行與發票已於 {0} 同步|Bank and invoices synced at {0}|銀行とレシートは{0}に同期済み
+上次自動同步未完成，稍後再試|The last sync didn't finish; it will try again later|前回の自動同期は未完了です。後で再試行します
+銀行起始日起|Since bank start date|銀行開始日から
+自動同步未啟用：需要會員|Auto sync is off: membership needed|自動同期は無効です：会員登録が必要
+自動同步未啟用：請重新簽署同步條款|Auto sync is off: please sign the sync terms again|自動同期は無効です：同期の規約に再同意してください
+已於 {0} 同步過|Already synced at {0}|{0}に同期済み
+重新開啟餘額不符提醒|Turn balance reminders back on|残高の不一致通知を再開
+帳戶餘額不符|Balance doesn't match|残高が一致しません
+銀行餘額|Bank balance|銀行の残高
+帳本餘額|Book balance|帳簿の残高
+相差|Difference|差額
+還有 {0} 筆待匯入，寫入後可能就會相符。|{0} lines are waiting; writing them may settle it.|未取込が{0}件あります。取り込むと一致する可能性があります。
+用 AI 查帳|Check with AI|AIで帳簿チェック
+不再提示|Don't remind me|今後表示しない
+看過了，清除|Seen, clear them|確認済みとして消す
+已記為：{0} {1}|Recorded as {0} {1}|記録済み：{0} {1}
+查看或修改原紀錄|View or edit the entry|元の記録を表示・編集
+併成一筆（記在銀行帳戶）|Merge into one (bank account)|1件にまとめる（銀行口座）
+仍要匯入|Import anyway|それでも取り込む
+無法併成一筆（原紀錄可能改過），請直接修改原紀錄。|Couldn't merge (the entry may have been edited). Edit the entry instead.|まとめられません（元の記録が編集された可能性があります）。元の記録を編集してください。
+這些明細已自動記帳，但判斷不出分類。|These were recorded automatically, but no category could be worked out.|自動で記帳しましたが、分類を判断できませんでした。
+確認自動記帳|Check automatic entries|自動記帳の確認
+稍後|Later|あとで
+記帳自動化|Bookkeeping,|記帳の自動化
+一次到位|automated|まるごと
+銀行與發票自動帶入，帳本和家人同步。帳戶與帳本不再受限。|Bank lines and invoices come in by themselves, and ledgers sync with your family. No limits on accounts or ledgers.|銀行明細とレシートを自動で取り込み、帳簿は家族と同期。口座と帳簿の制限もありません。
+免費試用 {0}，之後以 {1}／月自動續訂，直至取消|{0} free, then {1}/month, renewing until cancelled|{0}無料、その後は月{1}で解約するまで自動更新
+{0} 週|{0} weeks|{0}週間
+{0} 個月|{0} months|{0}か月
+到期前 24 小時內自動續訂，可隨時在 Apple ID 的訂閱設定取消。|Renews within 24 hours before it ends. Cancel any time in your Apple ID subscriptions.|期限の24時間以内に自動更新されます。Apple IDのサブスクリプション設定でいつでも解約できます。
+自動寫入帳戶|Account for auto-import|自動記帳の口座
+選定帳戶後，新發票才會自動寫入。|New invoices are written automatically once an account is chosen.|口座を選ぶと新しいレシートが自動で記帳されます。
+{0} 筆已記過，已排除|{0} already recorded, left out|{0}件は記録済みのため除外
+先用免費版|Continue with the free plan|無料版で始める
+以 {0}／月自動續訂，直至取消|{0}/month, renewing until cancelled|月{0}で解約するまで自動更新
+購買永久會員|Buy lifetime|永久プランを購入
+開始免費試用|Start free trial|無料で試す
+記帳、資產、統計與預算|Records, assets, charts and budgets|記帳・資産・分析・予算
+快速記帳|Quick entry|すばやく記帳
+計算機、文字與 AI 記帳|Keypad, text and AI entry|電卓・テキスト・AI入力
+資產管理|Assets|資産管理
+帳戶、信用卡與證券|Accounts, cards and securities|口座・カード・証券
+統計分析|Analysis|分析
+收支圖表與 PDF 匯出|Charts and PDF export|収支グラフとPDF出力
+預算規劃|Budgets|予算
+日均額度與發薪週期|Daily allowance and pay cycles|1日の予算と給料日サイクル
+自動帶入|Brought in for you|自動取り込み
+銀行、發票與電子票證（會員功能）|Bank, invoices and transit cards (members)|銀行・レシート・交通系カード（会員機能）
+開啟 App 時抓取新明細|New lines when you open the app|起動時に新しい明細を取得
+載具發票與銀行扣款併成一筆|Invoice and bank charge become one entry|レシートと引き落としを1件に
+悠遊卡、一卡通與 icash|EasyCard, iPASS and icash|悠遊カード・iPASS・icash
+自動分類|Auto categories|自動分類
+在手機上學習你的記帳習慣|Learns your habits on the phone|端末内で記帳の傾向を学習
+不只記帳|More than records|記帳だけじゃない
+共享、備份、個人化|Share, back up, personalise|共有・バックアップ・カスタマイズ
+共同帳本|Shared ledgers|共有帳簿
+和家人或夥伴一起記帳|Keep books with family or partners|家族や仲間と一緒に記帳
+桌面小工具|Home screen widget|ホーム画面ウィジェット
+快速查看與記一筆|Glance and add an entry|確認してすぐ記帳
+iCloud、Google Drive 或伺服器|iCloud, Google Drive or your server|iCloud・Google Drive・サーバー
+個人化設定|Personalise|カスタマイズ
+主題與字型隨喜好調整|Themes and fonts your way|テーマとフォントを自由に
+準備就緒|All set|準備完了
+從第一筆記錄開始|Start with your first entry|最初の記録から始めましょう
 """#

@@ -18,12 +18,25 @@ public enum LedgerSync {
                 value = union(old, mine, theirs, list: "payments") ?? theirs
             } else if let mine, let theirs, key.hasPrefix("holding:") {
                 value = union(old, mine, theirs, list: "trades") ?? theirs
+            } else if let mine, let theirs, key.hasPrefix("import:einvoice-") {
+                value = keepingMerge(mine, theirs) ?? theirs
             } else if let mine, let theirs, key.hasPrefix("advance:") {
                 value = bothUsed(old, mine, theirs) ?? theirs
             } else { value = theirs ?? mine }
             result[key] = value
         }
         return result
+    }
+
+    /// One device merged an invoice into a bank entry while the other only confirmed it: the merge
+    /// stays, or the invoice would be counted twice.
+    private static func keepingMerge(_ mine: String, _ theirs: String) -> String? {
+        guard let local = object(mine), let remote = object(theirs) else { return nil }
+        let (here, there) = (local["pairedWith"] != nil, remote["pairedWith"] != nil)
+        guard here != there else { return nil }
+        var kept = here ? local : remote
+        if (here ? remote : local)["confirmed"] as? Bool == true { kept["confirmed"] = true }
+        return text(kept)
     }
 
     /// Both devices spent from one advance: what each used adds up, never past its amount.
@@ -152,7 +165,8 @@ extension LedgerBook {
     }
 
     /// Replaces the ledger's contents with `items`, keeping the existing order of rows that survive.
-    public mutating func applySync(_ items: SyncItems, ledgerId: String) {
+    /// `joinSides`: off for a ledger several people write, where equal amounts may be two purchases.
+    public mutating func applySync(_ items: SyncItems, ledgerId: String, joinSides: Bool = true, learn: Bool = true) {
         let decoder = JSONDecoder()
         var byKind: [String: [String: String]] = [:]
         for (key, value) in items {
@@ -171,6 +185,7 @@ extension LedgerBook {
             }
             return out + incoming.sorted { $0.key < $1.key }.map(\.value)
         }
+        let known = Set(transactions.filter { $0.ledgerId == ledgerId }.map(\.id))
         ledgers = merged("ledger", ledgers, \.id, \.id)
         accounts = merged("account", accounts, \.id, \.ledgerId)
         categories = merged("category", categories, \.id, \.ledgerId)
@@ -202,5 +217,7 @@ extension LedgerBook {
         for index in (loans ?? []).indices where loans![index].ledgerId == ledgerId {
             try? resplitLoan(at: index)
         }
+        dropMergedInvoices()
+        if joinSides { mergeAcrossDevices(ledgerId: ledgerId, known: known, learn: learn) }
     }
 }

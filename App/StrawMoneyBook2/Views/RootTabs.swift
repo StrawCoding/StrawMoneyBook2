@@ -25,12 +25,14 @@ struct RootTabs: View {
                 .tabItem { Label { Text(T("設定")) } icon: { Image(uiImage: FA.image("fa-gear", side: 22)) } }
                 .tag(4)
         }
+        .overlay(SyncIndicator(), alignment: .bottom)
         .onReceive(NotificationCenter.default.publisher(for: .goHome)) { _ in tab = 0 }
         // The widget's 記一筆.
         .onOpenURL { url in
             guard url.scheme == "strawmb2", url.host == "add" else { return }
             tab = 0
-            adding = true
+            // A sheet on its way out has to be gone before the next one can open.
+            DispatchQueue.main.asyncAfter(deadline: .now() + (ErrorAlert.sheetIsUp ? 0.6 : 0)) { adding = true }
         }
         .sheet(isPresented: $adding) { EntryView() }
         .background(EmptyView().sheet(item: $audit.link) { AuditReviewView(link: $0.text) })

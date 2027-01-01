@@ -121,6 +121,19 @@ final class CloudSync: ObservableObject {
         persist()
     }
 
+    /// Whether no one else writes this ledger. When that cannot be told, it counts as shared.
+    private func onlyMine(_ entry: Entry, zone: CKRecordZone.ID) async -> Bool {
+        guard !entry.shared else { return false }
+        let id = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zone)
+        do {
+            return (try await database(entry).record(for: id) as? CKShare)?.participants.count ?? 1 <= 1
+        } catch let error as CKError where error.code == .unknownItem {
+            return true
+        } catch {
+            return false
+        }
+    }
+
     private func sync(ledgerId: String) async throws {
         guard let store, var entry = entries[ledgerId] else { return }
         let database = database(entry)
@@ -151,10 +164,11 @@ final class CloudSync: ObservableObject {
             return
         }
 
+        let alone = await onlyMine(entry, zone: zone)
         guard started == generation else { return }
         let local = LedgerSync.keepingUnknown(store.book.syncItems(ledgerId: ledgerId), base: entry.base)
         let merged = LedgerSync.merge(base: entry.base, local: local, remote: remote)
-        guard store.applySync(merged, ledgerId: ledgerId) else { throw RemoteError(store.takeError()) }
+        guard store.applySync(merged, ledgerId: ledgerId, joinSides: alone) else { throw RemoteError(store.takeError()) }
 
         let save = merged.filter { remote[$0.key] != $0.value }.map { key, value -> CKRecord in
             let record = CKRecord(recordType: "Item", recordID: CKRecord.ID(recordName: key, zoneID: zone))

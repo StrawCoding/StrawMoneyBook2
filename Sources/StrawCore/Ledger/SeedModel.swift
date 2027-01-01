@@ -4,11 +4,11 @@ public enum SeedModel {
     /// Concept → words, and the category names that concept may go by (first match wins).
     private static let concepts: [(name: String, kind: CategoryKind, categories: [String], words: String)] = [
         ("food", .expense, ["飲食", "餐飲", "伙食", "午餐", "食物"],
-         "麥當勞 肯德基 摩斯漢堡 漢堡王 必勝客 達美樂 星巴克 路易莎 咖啡 早餐 早午餐 便當 自助餐 小吃 麵店 牛肉麵 火鍋 燒肉 壽司 爭鮮 拉麵 水餃 鍋貼 八方雲集 五十嵐 清心福全 可不可 迷客夏 手搖 飲料 餐廳 食堂 美食 麵包 foodpanda ubereats"),
+         "麥當勞 和德昌 肯德基 富利餐飲 摩斯漢堡 安心食品 漢堡王 必勝客 達美樂 星巴克 悠旅生活 路易莎 咖啡 早餐 早午餐 便當 自助餐 小吃 麵店 牛肉麵 火鍋 燒肉 壽司 爭鮮 拉麵 水餃 鍋貼 八方雲集 五十嵐 清心福全 可不可 迷客夏 手搖 飲料 餐廳 食堂 美食 麵包 foodpanda ubereats"),
         ("transit", .expense, ["交通", "交通費", "車資"],
          "台鐵 臺鐵 高鐵 捷運 公車 客運 悠遊卡加值 一卡通 加油 中油 台塑石油 停車 停車場 計程車 車隊 車票 youbike uber gogoro 換電 通行費"),
         ("daily", .expense, ["生活用品", "日用品", "購物"],
-         "全聯 家樂福 大潤發 愛買 美廉社 寶雅 屈臣氏 康是美 大創 超市 量販 五金 百貨行 好市多"),
+         "全聯 家樂福 大潤發 愛買 美廉社 三商家購 寶雅 屈臣氏 康是美 統一生活 大創 超市 量販 五金 百貨行 好市多"),
         ("shopping", .expense, ["購物", "生活用品"],
          "蝦皮 露天 momo購物 博客來購物 百貨公司 新光三越 遠東百貨 服飾 鞋店 uniqlo net服飾 淘寶 酷澎"),
         ("electronics", .expense, ["電子工具", "3C", "電子產品", "購物"],

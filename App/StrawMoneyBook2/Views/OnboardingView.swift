@@ -39,60 +39,138 @@ struct RestoreView: View {
     }
 }
 
-/// 初始化（或恢復）之後：功能介紹 → 開啟備份 → 會員。後兩步都可以略過。
+/// 初始化（或恢復）之後：三頁功能介紹 → 開啟備份 → 準備就緒 → 會員。備份與會員都可以略過。
 struct IntroView: View {
     let finish: () -> Void
 
     @EnvironmentObject private var membership: Membership
     @Environment(\.theme) private var theme
     @State private var page = 0
+    @State private var buying = false
+
+    private struct Feature: Identifiable {
+        let icon: String
+        let color: UInt32
+        let title: String
+        let detail: String
+        var id: String { title }
+    }
+
+    private var pages: [(title: String, subtitle: String, features: [Feature])] {
+        [
+            ("StrawMB", T("記帳、資產、統計與預算"), [
+                Feature(icon: "fa-keyboard", color: 0x4C9AFF, title: T("快速記帳"), detail: T("計算機、文字與 AI 記帳")),
+                Feature(icon: "fa-building-columns", color: 0xFFB454, title: T("資產管理"), detail: T("帳戶、信用卡與證券")),
+                Feature(icon: "fa-chart-pie", color: 0xD465E8, title: T("統計分析"), detail: T("收支圖表與 PDF 匯出")),
+                Feature(icon: "fa-sack-dollar", color: 0x5FD08A, title: T("預算規劃"), detail: T("日均額度與發薪週期")),
+            ]),
+            (T("自動帶入"), T("銀行、發票與電子票證（會員功能）"), [
+                Feature(icon: "fa-money-bill-transfer", color: 0x4C9AFF, title: T("銀行同步"), detail: T("開啟 App 時抓取新明細")),
+                Feature(icon: "fa-file-invoice", color: 0xFFB454, title: T("電子發票"), detail: T("載具發票與銀行扣款併成一筆")),
+                Feature(icon: "fa-ticket", color: 0x5FD08A, title: T("電子票證"), detail: T("悠遊卡、一卡通與 icash")),
+                Feature(icon: "fa-wand-magic-sparkles", color: 0xD465E8, title: T("自動分類"), detail: T("在手機上學習你的記帳習慣")),
+            ]),
+            (T("不只記帳"), T("共享、備份、個人化"), [
+                Feature(icon: "fa-users", color: 0x8B8CF8, title: T("共同帳本"), detail: T("和家人或夥伴一起記帳")),
+                Feature(icon: "fa-grip", color: 0xFFB454, title: T("桌面小工具"), detail: T("快速查看與記一筆")),
+                Feature(icon: "fa-cloud-arrow-up", color: 0xFF6B6B, title: T("自動備份"), detail: T("iCloud、Google Drive 或伺服器")),
+                Feature(icon: "fa-palette", color: 0xD465E8, title: T("個人化設定"), detail: T("主題與字型隨喜好調整")),
+            ]),
+        ]
+    }
+
+    /// The feature pages, the backup step and the last page.
+    private var count: Int { pages.count + 2 }
 
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
-                StepBar(count: 3, current: page)
-                    .accessibilityLabel(T("第 \(page + 1) / \(3) 步"))
-                    .padding(.top, 16)
-                switch page {
-                case 0: features
-                case 1: BackupSetupView(next: afterBackup)
-                default: paywall
+                if buying {
+                    MembershipView(close: finish)
+                } else {
+                    if page < pages.count { features(pages[page]) }
+                    else if page == pages.count { BackupSetupView(next: { page += 1 }) }
+                    else { ready }
+                    PageDots(count: count, current: page)
+                        .accessibilityLabel(T("第 \(page + 1) / \(count) 步"))
+                        .padding(.vertical, 16)
+                    controls
+                        .padding(.bottom, 24)
                 }
             }
             .background(theme.bg.ignoresSafeArea())
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
+        // Bought on the way: there is nothing left to show.
+        .onChange(of: membership.isMember) { member in if member && buying { finish() } }
     }
 
-    private var features: some View {
+    @ViewBuilder private var controls: some View {
+        if page < pages.count {
+            Button { page += 1 } label: { Image(systemName: "arrow.right").frame(width: 72) }
+                .buttonStyle(CapsuleButtonStyle(wide: false))
+                .accessibilityLabel(T("下一步"))
+        } else if page > pages.count {
+            Button(membership.trialEligible && !membership.isMember ? T("開始免費試用") : T("開始使用")) {
+                if membership.isMember { finish() } else { buying = true }
+            }
+            .buttonStyle(CapsuleButtonStyle(wide: false))
+            .accessibilityIdentifier("intro-start")
+        }
+    }
+
+    private func features(_ content: (title: String, subtitle: String, features: [Feature])) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(content.title).font(.largeTitle.bold()).foregroundColor(theme.text)
+                    Text(content.subtitle).font(.title3).foregroundColor(theme.muted)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 40)
+                .padding(.bottom, 12)
+                ForEach(content.features) { feature in
+                    HStack(spacing: 16) {
+                        Image(uiImage: FA.image(feature.icon, side: 24))
+                            .renderingMode(.template)
+                            .foregroundColor(Color(hex: feature.color))
+                            .frame(width: 52, height: 52)
+                            .background(Circle().fill(Color(hex: feature.color).opacity(0.18)))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(feature.title).font(.headline).foregroundColor(theme.text)
+                            Text(feature.detail).font(.subheadline).foregroundColor(theme.muted)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(16)
+                    .background(RoundedRectangle(cornerRadius: 22).fill(theme.card))
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.horizontal, 20)
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var ready: some View {
         VStack(spacing: 20) {
             Spacer()
-            WelcomeBadge(icon: "fa-grip")
-            Text(T("特色功能介紹")).font(.title2.bold()).foregroundColor(theme.text)
-            Text(T("底部「功能」頁可以打開信用卡、訂閱、存錢筒、借貸、請款與證券。"))
-                .foregroundColor(theme.muted).multilineTextAlignment(.center)
+            ZStack {
+                Circle().fill(theme.primary.opacity(0.08)).frame(width: 220, height: 220)
+                Circle().fill(theme.primary.opacity(0.16)).frame(width: 156, height: 156)
+                Circle().fill(theme.primary).frame(width: 90, height: 90)
+                Image(systemName: "checkmark").font(.system(size: 40, weight: .bold)).foregroundColor(theme.onPrimary)
+            }
+            .accessibilityHidden(true)
+            Text(T("準備就緒")).font(.largeTitle.bold()).foregroundColor(theme.text)
+            Text(T("從第一筆記錄開始")).font(.title3).foregroundColor(theme.muted)
             Spacer()
-            Button(T("下一步")) { page = 1 }.buttonStyle(PrimaryButtonStyle())
+            Spacer()
         }
-        .padding(24)
-        .frame(maxWidth: 480)
         .frame(maxWidth: .infinity)
-    }
-
-    /// Members have nothing to buy.
-    private func afterBackup() {
-        if membership.isMember { finish() } else { page = 2 }
-    }
-
-    private var paywall: some View {
-        VStack(spacing: 0) {
-            MembershipView()
-            Button(membership.isMember ? T("開始使用") : T("略過"), action: finish)
-                .buttonStyle(PrimaryButtonStyle())
-                .padding(.horizontal, 24)
-                .padding(.vertical, 12)
-        }
     }
 }
 

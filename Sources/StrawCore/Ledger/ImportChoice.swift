@@ -12,7 +12,8 @@ public struct ImportChoice: Equatable {
 extension LedgerBook {
     /// The guess for each bank row, by row id.
     public func bankChoices(_ rows: [BankRow], ledgerId: String, accountId: String,
-                            learn: Bool = true) -> [String: ImportChoice] {
+                            learn: Bool = true,
+                               minimum: Double = CategoryModel.threshold) -> [String: ImportChoice] {
         let out = learn ? categoryModel(ledgerId: ledgerId, kind: .expense) : nil
         let into = learn ? categoryModel(ledgerId: ledgerId, kind: .income) : nil
         let claimed = learn ? reimbursableModel(ledgerId: ledgerId) : nil
@@ -22,7 +23,7 @@ extension LedgerBook {
             let category = importCategory(ledgerId: ledgerId, kind: spent ? .expense : .income,
                                           amountMinor: row.amountMinor, text: row.summary,
                                           dayKey: row.dayKey, time: row.time, accountId: accountId,
-                                          model: spent ? out : into) ?? ""
+                                          model: spent ? out : into, minimum: minimum) ?? ""
             let claim = spent && claimed?.saysReimbursable(CategoryModel.Entry(
                 text: row.summary, amountMinor: row.amountMinor, dayKey: row.dayKey, time: row.time,
                 accountId: accountId, categoryId: category)) == true
@@ -33,7 +34,8 @@ extension LedgerBook {
 
     /// The guess for each invoice, by number; `fallback` where nothing can be told.
     public func invoiceChoices(_ invoices: [EInvoice], ledgerId: String, accountId: String, fallback: String,
-                               learn: Bool = true) -> [String: ImportChoice] {
+                               learn: Bool = true,
+                               minimum: Double = CategoryModel.threshold) -> [String: ImportChoice] {
         let model = learn ? categoryModel(ledgerId: ledgerId, kind: .expense) : nil
         let claimed = learn ? reimbursableModel(ledgerId: ledgerId) : nil
         var choices: [String: ImportChoice] = [:]
@@ -41,7 +43,7 @@ extension LedgerBook {
             let amount = MinorAmount(invoice.amount) * 100
             let category = importCategory(ledgerId: ledgerId, kind: .expense, amountMinor: amount,
                                           text: invoice.merchant, dayKey: invoice.dayKey, time: nil,
-                                          accountId: accountId, model: model) ?? fallback
+                                          accountId: accountId, model: model, minimum: minimum) ?? fallback
             let claim = claimed?.saysReimbursable(CategoryModel.Entry(
                 text: invoice.merchant, amountMinor: amount, dayKey: invoice.dayKey,
                 accountId: accountId, categoryId: category)) == true

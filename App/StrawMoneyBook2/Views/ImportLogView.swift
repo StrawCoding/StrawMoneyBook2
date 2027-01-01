@@ -64,7 +64,8 @@ struct ImportLogView: View {
                 SelectMark(on: picked.contains(record.id))
             }
             EntryRow(icon: store.icon(ofCategory: entry.categoryId), title: entry.note.isEmpty ? category : entry.note,
-                     detail: "\(entry.dayKey) \(category)" + (record.revoked ? " · " + T("已撤回") : ""),
+                     detail: "\(entry.dayKey) \(category)" + (record.revoked ? " · " + (record.pairedWith != nil && record.id.hasPrefix("einvoice-")
+                                                              ? T("已併入銀行紀錄") : T("已撤回")) : ""),
                      amount: MoneyFormat.text(entry.amountMinor, signed: true),
                      tone: entry.amountMinor < 0 ? \.danger : \.ok)
         }

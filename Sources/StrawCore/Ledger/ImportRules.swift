@@ -77,11 +77,33 @@ extension LedgerBook {
         importRules = list
     }
 
+    /// Bank wording that says how money moved, not what it bought.
+    private static let genericLines = ["轉帳", "轉出", "轉入", "扣款", "提款", "存款", "消費", "繳費", "跨行", "手續費", "利息"]
+
+    /// The category of the latest entry with this shop or bank line that the user typed in, changed
+    /// or accepted. One correction is then enough, where the learned model would need several.
+    func rememberedCategory(ledgerId: String, kind: CategoryKind, text: String) -> String? {
+        let words = CategoryModel.withoutBoilerplate(text)
+        guard words.filter(\.isLetter).count >= 2, !Self.genericLines.contains(where: words.contains) else { return nil }
+        let usable = Set(categories.filter { $0.ledgerId == ledgerId && $0.kind == kind && $0.archived != true }.map(\.id))
+        let records = Dictionary((importLog ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return transactions.filter { tx in
+            guard tx.ledgerId == ledgerId, usable.contains(tx.categoryId),
+                  tx.note == text || tx.note.hasSuffix(" " + text) else { return false }
+            // An imported entry whose record is gone may be an old guess.
+            guard let record = records[tx.id] else {
+                return !["bank-", "einvoice-", "card-"].contains(where: tx.id.hasPrefix)
+            }
+            return record.confirmed == true || record.entry.categoryId != tx.categoryId
+        }.max { ($0.dayKey, $0.time ?? "") < ($1.dayKey, $1.time ?? "") }?.categoryId
+    }
+
     /// The first import rule that fits; otherwise a keyword rule of 智慧記帳; otherwise what `model`
     /// (learned from earlier entries) is confident of; otherwise nil.
     public func importCategory(ledgerId: String, kind: CategoryKind, amountMinor: MinorAmount, text: String,
                                dayKey: String, time: String?, accountId: String = "",
-                               model: CategoryModel? = nil) -> String? {
+                               model: CategoryModel? = nil,
+                               minimum: Double = CategoryModel.threshold) -> String? {
         func usable(_ id: String) -> Bool {
             categories.contains { $0.id == id && $0.ledgerId == ledgerId && $0.kind == kind && $0.archived != true }
         }
@@ -90,9 +112,13 @@ extension LedgerBook {
             if rule.matches(text: text, amount: amount, dayKey: dayKey, time: time) { return rule.categoryId }
         }
         if let id = matchingRule(text, ledgerId: ledgerId)?.categoryId, usable(id) { return id }
+        // Learning switched on: what the user last chose for these very words.
+        if model != nil, let id = rememberedCategory(ledgerId: ledgerId, kind: kind, text: text) { return id }
         if let guess = model?.guess(CategoryModel.Entry(text: text, amountMinor: amountMinor, dayKey: dayKey,
                                                       time: time, accountId: accountId)),
-           guess.confidence >= CategoryModel.threshold, usable(guess.categoryId) { return guess.categoryId }
+           guess.confidence >= minimum,
+           // Booked unseen, most of the text must speak for the category, not one word in it.
+           minimum < LedgerBook.autoThreshold || guess.coverage >= 0.5, usable(guess.categoryId) { return guess.categoryId }
         // Learning switched on (a model was given) but nothing learned fits: the shipped model.
         if model != nil {
             return SeedModel.category(of: text, kind: kind, among: categories.filter { $0.ledgerId == ledgerId })

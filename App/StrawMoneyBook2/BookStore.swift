@@ -343,9 +343,9 @@ final class BookStore: ObservableObject {
     }
 
     /// Merged contents from iCloud; never limited, since sync is a member feature.
-    func applySync(_ items: SyncItems, ledgerId: String) -> Bool {
+    func applySync(_ items: SyncItems, ledgerId: String, joinSides: Bool) -> Bool {
         guard items != book.syncItems(ledgerId: ledgerId) else { return true }
-        let ok = mutate(unlimited: true) { $0.applySync(items, ledgerId: ledgerId) }
+        let ok = mutate(unlimited: true) { $0.applySync(items, ledgerId: ledgerId, joinSides: joinSides, learn: Automation.learn) }
         if ok && !book.ledgers.contains(where: { $0.id == activeLedgerId }) { activeLedgerId = book.ledgers.first?.id ?? "" }
         return ok
     }

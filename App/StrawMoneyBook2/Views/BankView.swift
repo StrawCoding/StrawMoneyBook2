@@ -271,8 +271,11 @@ struct BankImportForm: View {
             guard !accountId.isEmpty else { return T("請選擇帳戶") }
             let ledgerId = store.activeLedgerId
             let result = store.formResult(store.run {
+                let had = Set($0.transactions.map(\.id))
                 _ = try $0.importBankRows(rows, ledgerId: ledgerId, accountId: accountId, learn: Automation.learn,
                                           choices: suggested.merging(edited) { $1 }, skip: skipped)
+                // Seen and accepted in this form.
+                $0.markConfirmed(ids: Set($0.transactions.map(\.id)).subtracting(had))
             })
             if result == nil, let bank = preview.bankAccount { BankPortal.synced(bank) }
             if result == nil, let key = preview.remember { UserDefaults.standard.set(accountId, forKey: key) }
@@ -400,6 +403,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         ?? Taipei.calendar.dateInterval(of: .month, for: Date())?.start ?? Date() {
         didSet {
             picked = start
+            UserDefaults.standard.set(start.timeIntervalSince1970, forKey: BankPortal.floorKey)
             // Kept even if this run fails or is closed half way.
             if BankPortal.saved(BankPortal.runKey) == nil {
                 UserDefaults.standard.set(start.timeIntervalSince1970, forKey: BankPortal.firstKey)
@@ -411,13 +415,38 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func confirmStart() {
         picked = start
+        UserDefaults.standard.set(start.timeIntervalSince1970, forKey: Self.floorKey)
         UserDefaults.standard.set(start.timeIntervalSince1970, forKey: Self.firstKey)
         needsStart = false
     }
 
-    /// For now a run reads only the card statement, for the periods the user picked; the account
-    /// statements are kept for a later step.
-    private static let cardOnly = true
+    private static let floorKey = "bank.hncb.floor"
+
+    /// The day the user chose to start from: nothing dated before it is taken from the bank.
+    static var floorDay: String? {
+        (saved(floorKey) ?? saved(firstKey)).map { Taipei.day($0).description }
+    }
+
+    /// Accounts whose page showed 簽帳扣 lines, or card records, in this run.
+    private var advanceAccounts: Set<String> = [], recordAccounts: Set<String> = []
+
+    /// The account the card's purchases go into: the one whose entries already hold some, since a
+    /// run that reads only a few days may show none; then what this run showed; then the first.
+    private func chooseCard() {
+        let mapped = bankAccounts.map(\.id).filter { !(mapping[$0] ?? "").isEmpty }
+        let held = mapped.first { bank in
+            store?.book.transactions.contains {
+                $0.accountId == mapping[bank] && $0.id.hasPrefix("bank-hncb-")
+                    && ($0.note.hasPrefix("刷卡") || $0.note.contains("簽帳扣"))
+            } == true
+        }
+        let seen = mapped.first(where: advanceAccounts.contains) ?? mapped.first(where: recordAccounts.contains)
+        // The picked periods say how far back to go; a date set for this run still narrows them.
+        cardAccount = (held ?? seen ?? mapped.first).map { ($0, picked.map { Taipei.day($0).description } ?? "") }
+    }
+
+    /// The balance after the newest line of the account being read.
+    private var balance: MinorAmount?
 
     private var part = 0
     private var collected: [BankRow] = []
@@ -466,7 +495,13 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         seen = Self.settings
         reload()
     }
-    @Published private(set) var finished = false
+    @Published private(set) var finished = false {
+        didSet {
+            guard finished, !oldValue else { return }
+            if problem == nil { AutoSync.succeeded(.bank) }
+            BankStore.shared.synced()
+        }
+    }
     @Published private(set) var bankAccounts: [BankAccount] = []
 
     private var filled = false
@@ -498,8 +533,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     /// Where the card's purchases go, and the first day wanted.
     private var cardAccount: (bank: String, since: String)?
 
-    var mapping: [String: String] {
-        UserDefaults.standard.dictionary(forKey: Self.mapKey) as? [String: String] ?? [:]
+    var mapping: [String: String] { Self.savedMapping }
+
+    static var savedMapping: [String: String] {
+        UserDefaults.standard.dictionary(forKey: mapKey) as? [String: String] ?? [:]
     }
 
     /// After a restore the older book needs its days asked for again.
@@ -555,17 +592,19 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         guard let host = view.url?.host, Self.isBank(host), !view.isLoading,
               preview == nil, !needsMapping else { return }
         if let account = queried { return await readResult(account) }
-        if Self.cardOnly, syncing, cardAccount != nil, !finished { return await readCardsOnly() }
         let mapped = mapping
         let next = !syncing || needsStart ? nil
             : bankAccounts.first { !(mapped[$0.id] ?? "").isEmpty && !done.contains($0.id) }
         let range = next.map { windows(for: $0.id) }.map { Self.roc($0[min(part, $0.count - 1)]) }
-        if syncing, !Self.cardOnly, next == nil, !done.isEmpty, !finished {
-            if !cardDone { return await readCards() }
+        if syncing, next == nil, !done.isEmpty, !finished {
+            if !cardDone {
+                if cardAccount == nil { chooseCard() }
+                return await readCards()
+            }
             finished = true
         }
         let step = await send(Self.stepScript + "(cfg)", ["cfg": [
-            "submit": !Self.cardOnly && next != nil, "account": next?.id ?? "", "direct": !directOff,
+            "submit": next != nil, "account": next?.id ?? "", "direct": !directOff,
             "start": range?.start ?? [], "end": range?.end ?? [], "click": syncing && !finished && clicks < 8,
         ] as [String: Any]])
         switch step["state"] as? String {
@@ -607,7 +646,6 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             if !found.isEmpty, found.allSatisfy({ mapping[$0.id] == nil }), !asked {
                 (asked, needsMapping) = (true, true)   // cancelling does not bring it straight back
             }
-            if Self.cardOnly, !needsStart, !needsMapping, !finished { await readCardsOnly() }
         case "submitted":
             queried = next?.id
             waited = 0
@@ -690,22 +728,24 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     /// One period of one account has been read; books the account after its last period.
     private func take(_ rows: [BankRow], failed: Bool, account: String) async {
         collected += rows
-        // Statements post about a week late, so a little before the last sync is asked for too.
-        let since = Self.saved("\(Self.lastKey).\(account)").map { $0.addingTimeInterval(-10 * 86400) }
-        let from = Taipei.day(picked ?? since ?? Self.saved(Self.firstKey) ?? start).description
+        // Pages are asked for oldest first, so the newest one with lines has the last word.
+        balance = BankRecords.latestBalance(rows) ?? balance
         // A long range is asked for three months at a time.
         if !failed, part + 1 < windows(for: account).count {
             part += 1
             return
         }
         let found = collected
+        if !failed, let accountId = mapping[account], !accountId.isEmpty {
+            BankStore.shared.change {
+                $0.note(bankAccount: account, accountId: accountId, minor: balance, today: Taipei.day(Date()))
+            }
+        }
+        balance = nil
         (part, collected) = (0, [])
         done.insert(account)
-        // The card belongs to the account that shows card payments, else the first one.
-        if !(mapping[account] ?? "").isEmpty,
-           cardAccount == nil || found.contains(where: { $0.summary.contains("簽帳扣") || $0.isCardRecord == true }) {
-            cardAccount = (account, from)
-        }
+        if found.contains(where: { $0.summary.contains("簽帳扣") }) { advanceAccounts.insert(account) }
+        if found.contains(where: { $0.isCardRecord == true }) { recordAccounts.insert(account) }
         if failed {
             problem = T("這一頁沒有找到交易明細")
             let tables = await run(Self.tables) as? [[[String]]] ?? []
@@ -719,22 +759,39 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         book(found, bankAccount: account, complete: !failed)
     }
 
-    private func book(_ found: [BankRow], bankAccount: String, complete: Bool) {
+    private func book(_ read: [BankRow], bankAccount: String, complete: Bool) {
         guard let store, let accountId = mapping[bankAccount] else { return }
+        let floor = Self.floorDay ?? ""
+        // Older lines are still matched against, so that a purchase's later lines are not taken for new
+        // ones; they are only never booked or listed.
+        let found = read
+        let early = Set(read.filter { $0.dayKey < floor }.map(\.id))
+        BankStore.shared.change { $0.keep(found, accountId: accountId, today: Taipei.day(Date())) }
         let unkept = T("待匯入清單無法儲存，下次同步會再試")
         if Automation.write && PendingInbox.shared.ready {
             let ledgerId = store.book.accounts.first { $0.id == accountId }?.ledgerId ?? store.activeLedgerId
-            var count = 0
-            // What an invoice seems to have booked waits for the user instead.
+            var result = AutoImportResult()
+            // Lines that may already be half of a top-up, or a repeat, wait for the user.
             let gone = Set(found.map(\.id)).subtracting(PendingInbox.shared.items.wanted(found, accountId: accountId).map(\.id))
-            let doubtful = store.book.doubtful(found).union(store.book.doubtfulTopUps(found, accountId: accountId))
+            let doubtful = store.book.doubtfulTopUps(found, accountId: accountId)
                 .union(found.filter { $0.maybeRepeat == true }.map(\.id))
-            if store.run({ count = try $0.importBankRows(found, ledgerId: ledgerId, accountId: accountId,
-                                                         learn: Automation.learn, skip: doubtful.union(gone)) }) {
-                let kept = PendingInbox.shared.change { $0.add(found.filter { doubtful.contains($0.id) }, accountId: accountId, book: store.book) }
+            let waiting = PendingInbox.shared.items.wanted(PendingInbox.shared.items.invoices)
+            let invoiceLedgerId = store.activeLedgerId
+            if store.run({ result = try $0.autoImportBankRows(found, ledgerId: ledgerId, accountId: accountId,
+                                                              waiting: waiting, invoiceLedgerId: invoiceLedgerId,
+                                                              learn: Automation.learn, skip: doubtful.union(gone).union(early),
+                                                              forced: PendingInbox.shared.items.forcedRows(accountId: accountId)) }) {
+                // What was not booked stays in the list; what the book already had is set aside there.
+                let kept = PendingInbox.shared.change {
+                    $0.invoiceLedgerId = invoiceLedgerId
+                    $0.add(found, accountId: accountId, book: store.book)
+                    $0.dropBank(before: floor)
+                    $0.queueReview(result.review, resolved: result.resolved)
+                    $0.prune(book: store.book)
+                }
                 // An unfinished range is asked for again next time.
                 if complete && kept { Self.synced(bankAccount) }
-                added += count
+                added += result.added + result.merged
                 status = T("已自動匯入 \(added) 筆")
                 if !kept { (problem, status) = (unkept, unkept) }
             } else {
@@ -746,7 +803,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             var moved = store.book
             moved.redateCardEntries(found, accountId: accountId)
             if moved != store.book, PendingInbox.shared.ready { _ = store.run { $0.redateCardEntries(found, accountId: accountId) } }
-            let kept = PendingInbox.shared.change { $0.add(found, accountId: accountId, book: store.book) }
+            let kept = PendingInbox.shared.change {
+                $0.add(found, accountId: accountId, book: store.book)
+                $0.dropBank(before: floor)
+            }
             // Kept on the phone from here on, so the next run can continue after it.
             if complete && kept { Self.synced(bankAccount) }
             status = T("已放入暫存清單，共 \(PendingInbox.shared.items.count) 筆待確認")
@@ -757,29 +817,12 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private func resetCards() {
         card = CardSync(ranges: Self.cardRanges)
         (cardDone, cardAccount) = (false, nil)
+        (advanceAccounts, recordAccounts) = ([], [])
     }
 
     private func holdCards() {
         AppLog.shared.write("華南主機忙碌中（期別 \(card.range)），稍後重新載入")
         card.hold()
-    }
-
-    /// Card purchases go to the mapped account that already holds some, else the first mapped one.
-    private func readCardsOnly() async {
-        if cardAccount == nil {
-            let mapped = bankAccounts.filter { !(mapping[$0.id] ?? "").isEmpty }
-            let used = mapped.first { bank in
-                store?.book.transactions.contains {
-                    $0.accountId == mapping[bank.id] && $0.id.hasPrefix("bank-hncb-")
-                        && ($0.note.hasPrefix("刷卡") || $0.note.contains("簽帳扣"))
-                } == true
-            }
-            guard let account = (used ?? mapped.first)?.id else { return }
-            // The picked periods say how far back to go; a date set for this run still narrows them.
-            cardAccount = (account, self.picked.map { Taipei.day($0).description } ?? "")
-        }
-        if !cardDone { await readCards() }
-        if cardDone { finished = true }
     }
 
     /// One step per call: open the statement page, then ask for each picked period.
@@ -861,7 +904,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func scrapeByHand() {
         Task { @MainActor in
-            let found = await rows()
+            let floor = Self.floorDay ?? ""
+            let found = await rows().filter { $0.dayKey >= floor }
             if found.isEmpty { status = T("找不到明細。已記錄頁面結構，請到 設定 → 執行紀錄 分享給開發者。") }
             else { preview = Preview(rows: found, bankAccount: nil, accountId: "") }
         }
@@ -894,8 +938,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     private func windows(for account: String) -> [DayRange] {
-        let since = picked ?? Self.saved("\(Self.lastKey).\(account)") ?? Self.saved(Self.firstKey) ?? start
-        return SyncRange.split(from: Taipei.day(max(since, Self.earliest)), to: Taipei.day(Date()), days: 89)
+        // Lines post late with earlier dates.
+        let last = Self.saved("\(Self.lastKey).\(account)").map { $0.addingTimeInterval(-10 * 86400) }
+        let since = picked ?? last ?? Self.saved(Self.firstKey) ?? start
+        return SyncRange.split(from: Taipei.day(max(since, Self.earliest, Self.saved(Self.floorKey) ?? Self.saved(Self.firstKey) ?? Self.earliest)), to: Taipei.day(Date()), days: 89)
     }
 
     /// ROC year, month, day of both ends, as the bank's form wants them.

@@ -69,6 +69,7 @@ extension BookStore {
                                                     modifiedSince: .distantPast) {}
         }
         PendingInbox.shared.clear()
+        BankStore.shared.clear()
         WidgetSnapshot.delete()
         WidgetCenter.shared.reloadAllTimelines()
         let defaults = UserDefaults.standard

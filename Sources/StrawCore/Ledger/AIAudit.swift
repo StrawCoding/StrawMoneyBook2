@@ -51,6 +51,7 @@ extension LedgerBook {
     // MARK: - Export
 
     public func auditExport(ledgerId: String, range: DayRange, pending: PendingImports, today: CivilDate,
+                            bankRecords: BankRecords = BankRecords(), since: String = "",
                             id: String = String(UUID().uuidString.prefix(8))) throws -> AuditExport {
         guard let ledger = ledgers.first(where: { $0.id == ledgerId }) else { throw LedgerBookError.notFound("帳本") }
         var session = AuditSession(id: id, ledgerId: ledgerId, start: range.start.description, end: range.end.description)
@@ -111,6 +112,44 @@ extension LedgerBook {
                                               line.row.isTopUp ? "加值，來源帳戶 " + (line.row.transferFrom.flatMap { accountCode[$0] } ?? "不明") : ""]))
         }
 
+        // Every line the bank showed, whether it was booked or not. One with nothing in the book gets
+        // a code, so that it can be added.
+        var rawRows: [String] = []
+        let waiting = Dictionary(session.bank.map { ($0.value.id, $0.key) }, uniquingKeysWith: { a, _ in a })
+        let shown = bankRecords.lines.filter { accountCode[$0.accountId] != nil && range.contains($0.row.dayKey) }
+        var unbooked: Set<String> = []
+        for accountId in Set(shown.map(\.accountId)) {
+            // All kept lines of the account, so that the lines of one purchase pair up.
+            let rows = bankRecords.lines.filter { $0.accountId == accountId }.map(\.row)
+            let fresh = newBankRows(rows, accountId: accountId)
+            let invoiced = invoiceRecords(of: fresh, ledgerId: ledgerId)
+            unbooked.formUnion(fresh.filter { invoiced[$0.id] == nil && $0.dayKey >= since }.map { $0.id + "-" + accountId })
+        }
+        let aside = Set((pending.recordedBank ?? []).map(\.id)), thrown = Set(pending.discarded ?? [])
+        let known = Set(transactions.map(\.id)).union((importLog ?? []).map(\.id))
+        for line in shown {
+            var code = waiting[line.id] ?? "", state = code.isEmpty ? "已記帳或帳本已有相符紀錄" : "待匯入"
+            if code.isEmpty && thrown.contains(line.id) {
+                state = "使用者已捨棄"
+            } else if code.isEmpty && unbooked.contains(line.id) && !known.contains(line.id) && !aside.contains(line.id) {
+                code = "b\(session.bank.count + 1)"
+                session.bank[code] = line
+                state = "帳本沒有"
+            } else if let booked = codeOfEntry[line.id] {
+                state = "已記為 \(booked)"
+            }
+            rawRows.append(Self.auditRow([code, line.row.dayKey, line.row.time ?? "",
+                                          Self.auditAmount(line.row.amountMinor, signed: true),
+                                          Self.auditText(line.row.balance ?? ""), accountCode[line.accountId] ?? "",
+                                          Self.auditText(line.row.summary), state]))
+        }
+        var balanceRows: [String] = []
+        for (_, balance) in bankRecords.balances.sorted(by: { $0.key < $1.key }) where accountCode[balance.accountId] != nil {
+            balanceRows.append(Self.auditRow([accountCode[balance.accountId] ?? "",
+                                              Self.auditAmount(balance.minor, signed: true), balance.checked,
+                                              Self.auditAmount(self.balance(accountId: balance.accountId) ?? 0, signed: true)]))
+        }
+
         func table(_ header: String, _ rows: [String]) -> String {
             rows.isEmpty ? "（無）" : ([header] + rows).joined(separator: "\n")
         }
@@ -168,6 +207,14 @@ extension LedgerBook {
         ## 待匯入銀行明細（還沒記到帳本）
 
         \(table("代碼|日期|金額|帳戶|摘要|標示", waitingRows))
+
+        ## 銀行原始明細（銀行同步時保存的全部明細；有代碼且標示「帳本沒有」的可以用 bank 代碼補記）
+
+        \(table("代碼|日期|時間|金額|餘額|帳戶|摘要|狀態", rawRows))
+
+        ## 帳戶餘額核對（兩邊不同時請找出原因）
+
+        \(table("帳戶|銀行餘額|查詢日|帳本餘額", balanceRows))
 
         """
         return AuditExport(session: session, text: text)

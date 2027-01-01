@@ -160,3 +160,38 @@ struct PrimaryButtonStyle: ButtonStyle {
             .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
     }
 }
+
+/// Where the intro stands: the current page is the long one.
+struct PageDots: View {
+    let count: Int
+    let current: Int
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(0..<count, id: \.self) { index in
+                Capsule()
+                    .fill(index == current ? theme.primary : theme.muted.opacity(0.35))
+                    .frame(width: index == current ? 28 : 10, height: 10)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: current)
+        .accessibilityElement()
+    }
+}
+
+struct CapsuleButtonStyle: ButtonStyle {
+    var wide = true
+    @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundColor(theme.onPrimary)
+            .padding(.horizontal, wide ? 0 : 36)
+            .frame(maxWidth: wide ? .infinity : nil, minHeight: 56)
+            .background(Capsule().fill(theme.primary))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
+    }
+}

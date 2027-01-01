@@ -16,6 +16,8 @@ struct EInvoiceView: View {
     @State private var showingRules = false
     @EnvironmentObject private var bookStore: BookStore
 
+    @AppStorage("einvoice.account") private var autoAccount = ""
+
     var body: some View {
         Group {
             if membership.isMember && !signed {
@@ -36,6 +38,18 @@ struct EInvoiceView: View {
                                         earliest: InvoicePortal.earliest, needsStart: portal.needsStart,
                                         confirmStart: { portal.confirmStart() })
                         }
+                    }
+                    // Without an account only invoices matching a bank entry are written.
+                    // Stays in view, so that a wrong pick can be put right.
+                    if Automation.write {
+                        VStack(spacing: 4) {
+                            GroupedPicker(title: T("自動寫入帳戶"), selection: $autoAccount,
+                                          groups: accountGroups(bookStore.activeAccounts.filter {
+                                              $0.currencyCode == LedgerBook.baseCurrency
+                                          }))
+                            Text(T("選定帳戶後，新發票才會自動寫入。")).font(.footnote).themeColor(\.muted)
+                        }
+                        .padding(.horizontal, 16)
                     }
                     Button(T("匯入查到的發票（\(portal.invoices.count)）")) { choosing = true }
                         .disabled(portal.invoices.isEmpty)
@@ -86,6 +100,7 @@ struct EInvoiceView: View {
         }
         .onDisappear { BackgroundSync.shared.release("einvoice") }
         .onChange(of: portal.invoices) { portal.autoImport($0, into: bookStore) }
+        .onChange(of: autoAccount) { _ in portal.autoImport(portal.invoices, into: bookStore) }
         .task {
             await Consent.upload()
             while !Task.isCancelled {
@@ -370,7 +385,10 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
     })();
     """
 
-    static func markSynced() { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastKey) }
+    static func markSynced() {
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastKey)
+        AutoSync.succeeded(.invoice)
+    }
 
     func submit(_ code: String) {
         captcha = nil
@@ -389,24 +407,30 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
         return SyncRange.months(from: Taipei.day(max(since, Self.earliest)), to: Taipei.day(Date()))
     }
 
-    /// Once the user has imported by hand, later invoices go to the same account and category.
+    /// Books what can be booked by itself: an invoice whose card payment the bank already booked joins
+    /// that entry; new ones go to the account of the last import by hand, if there was one.
     @discardableResult
     func autoImport(_ invoices: [EInvoice], into store: BookStore) -> Int {
         let defaults = UserDefaults.standard
-        guard Automation.write, PendingInbox.shared.ready, let accountId = defaults.string(forKey: "einvoice.account"),
-              let categoryId = defaults.string(forKey: "einvoice.category"),
-              store.activeAccounts.contains(where: { $0.id == accountId }) else { return 0 }
-        // What a bank or card seems to have booked waits for the user instead.
-        let doubtful = store.book.doubtful(invoices)
-        let fresh = PendingInbox.shared.items.wanted(invoices)
-            .filter { !store.book.hasInvoice($0.number) && !doubtful.contains($0.number) }
+        guard Automation.write, PendingInbox.shared.ready else { return 0 }
+        let fresh = PendingInbox.shared.items.wanted(invoices).filter { !store.book.hasInvoice($0.number) }
         guard !fresh.isEmpty else { return 0 }
         let ledgerId = store.activeLedgerId
-        if store.run({ _ = try $0.importInvoices(fresh, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId, learn: Automation.learn) }) {
-            status = T("已自動匯入 \(fresh.count) 張發票")
-            return fresh.count
+        let accountId = defaults.string(forKey: "einvoice.account").flatMap { id in
+            store.activeAccounts.contains(where: { $0.id == id && $0.currencyCode == LedgerBook.baseCurrency }) ? id : nil
         }
-        return 0
+        var result = AutoImportResult()
+        let forced = Set(PendingInbox.shared.items.forced ?? [])
+        guard store.run({ result = try $0.autoImportInvoices(fresh, ledgerId: ledgerId, accountId: accountId,
+                                                            learn: Automation.learn, forced: forced) }) else { return 0 }
+        PendingInbox.shared.change {
+            $0.invoiceLedgerId = ledgerId
+            $0.queueReview(result.review, resolved: result.resolved)
+            $0.prune(book: store.book)
+        }
+        let booked = result.added + result.merged
+        if booked > 0 { status = T("已自動匯入 \(booked) 張發票") }
+        return booked
     }
 
     @MainActor
@@ -505,6 +529,7 @@ struct InvoiceImportForm: View {
             let result = store.formResult(store.run {
                 _ = try $0.importInvoices(chosen, ledgerId: ledgerId, accountId: accountId, categoryId: categoryId,
                                           learn: Automation.learn, choices: suggested.merging(edited) { $1 })
+                $0.markConfirmed(ids: Set(chosen.map { "einvoice-" + $0.number }))
             })
             if result == nil {
                 UserDefaults.standard.set(accountId, forKey: "einvoice.account")

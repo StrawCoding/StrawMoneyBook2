@@ -60,7 +60,8 @@ public struct BankRow: Codable, Equatable, Identifiable {
                 out.append(BankRow(id: "bank-hncb-" + hash("\(base)|\(occurrence)"), dayKey: used ?? day,
                                    amountMinor: amount, summary: summary,
                                    time: clock(cell(column(header, ["時間"])) ) ?? clock(cell(dateColumn)),
-                                   isCardRecord: !advance && isCardText(line) ? true : nil))
+                                   isCardRecord: !advance && isCardText(line) ? true : nil,
+                                   balance: column(header, ["餘額"]).map { cell($0) }))
             }
         }
         return out
@@ -226,11 +227,18 @@ public struct BankRow: Codable, Equatable, Identifiable {
 extension LedgerBook {
     /// The rows that are not in the account yet: neither imported before, nor matched by an entry
     /// of the same day and amount (each entry accounts for one row).
-    public func newBankRows(_ rows: [BankRow], accountId: String) -> [BankRow] {
+    public func newBankRows(_ rows: [BankRow], accountId: String, force: Set<String> = []) -> [BankRow] {
+        matchBankRows(rows, accountId: accountId, force: force).fresh
+    }
+
+    /// `newBankRows`, also telling which rows were left out because an entry of the same day and
+    /// amount stands for them. Rows in `force` are the user's word that they are not in the book.
+    func matchBankRows(_ rows: [BankRow], accountId: String, force: Set<String> = [])
+        -> (fresh: [BankRow], recorded: [(row: BankRow, match: String)]) {
         let ids = Set(transactions.map(\.id))
-        var have: [String: Int] = [:]
+        var have: [String: [String]] = [:]
         // Transfers that stand for this account's line, and the lines of its own already dealt with.
-        var across: [String: Int] = [:], own: [String: Int] = [:]
+        var across: [String: [String]] = [:], own: [String: Int] = [:]
         let removed = (importLog ?? []).filter { $0.revoked && !ids.contains($0.id) }.map(\.entry)
         for tx in transactions + removed {
             guard tx.id.hasPrefix("bank-") && tx.id.hasSuffix("-\(accountId)") else { continue }
@@ -253,28 +261,30 @@ extension LedgerBook {
             // A bank entry that became a transfer also stands for the other account's line.
             let otherSide = tx.kind == .transfer && tx.id.hasPrefix("bank-") && !tx.id.hasSuffix("-\(accountId)")
             if otherSide {
-                across["\(tx.dayKey)|\(signed)", default: 0] += 1
+                across["\(tx.dayKey)|\(signed)", default: []].append(tx.id)
             } else if !tx.id.hasPrefix("bank-") && !tx.id.hasPrefix("card-") {
-                have["\(tx.dayKey)|\(signed)", default: 0] += 1
+                have["\(tx.dayKey)|\(signed)", default: []].append(tx.id)
             }
         }
         // Where the account has its own line for a transfer, the transfer does not take a second one.
-        for (key, count) in across { have[key, default: 0] += max(0, count - (own[key] ?? 0)) }
+        for (key, found) in across { have[key, default: []] += found.prefix(max(0, found.count - (own[key] ?? 0))) }
         let revoked = (importLog ?? []).filter(\.revoked).map(\.id)
         let doubled = cardDoubles(rows, accountId: accountId).doubled
             .union(topUpPairs(rows, accountId: accountId).keys)
         var listed: Set<String> = []
-        return rows.filter { row in
+        var recorded: [(row: BankRow, match: String)] = []
+        let fresh = rows.filter { row in
             if !listed.insert(row.id).inserted { return false }
             if doubled.contains(row.id) { return false }
             // Taken back by the user: stays out, whichever account it was in.
             if revoked.contains(where: { $0.hasPrefix(row.id + "-") }) { return false }
             if ids.contains("\(row.id)-\(accountId)") { return false }
             let key = "\(row.dayKey)|\(row.amountMinor)"
-            guard let count = have[key], count > 0 else { return true }
-            have[key] = count - 1
+            guard !force.contains(row.id), let match = have[key]?.popLast() else { return true }
+            recorded.append((row, match))
             return false
         }
+        return (fresh, recorded)
     }
 
     /// Words by which a bank line says it paid for a stored-value card.
@@ -295,7 +305,7 @@ extension LedgerBook {
         }
     }
 
-    private func replaceable(_ tx: Transaction) -> Bool {
+    func replaceable(_ tx: Transaction) -> Bool {
         !isManaged(tx.id) && !transactions.contains { $0.refundSourceId == tx.id }
     }
 
@@ -369,7 +379,8 @@ extension LedgerBook {
         -> (doubled: Set<String>, redated: [String: String]) {
         /// `rowId`: a row not booked yet. `booked`: the id of the entry already in the book.
         struct Line { let day: Int; let dayKey: String; let amount: MinorAmount; let rowId: String?; var booked: String? = nil }
-        let booked = Set(transactions.map(\.id))
+        // A deleted line is still one the book knows: its other lines must not book it again.
+        let booked = Set(transactions.map(\.id)).union((importLog ?? []).filter(\.revoked).map(\.id))
         var advances: [Line] = [], records: [Line] = [], statement: [Line] = []
         var listed: Set<String> = []
         for row in rows where row.amountMinor < 0 {
@@ -385,7 +396,8 @@ extension LedgerBook {
         // Imported earlier and no longer on the page, or deleted since: the other lines of a
         // deleted purchase must not book it again.
         let removed = (importLog ?? []).filter(\.revoked).map(\.entry)
-        for tx in transactions + removed
+        let present = Set(transactions.map(\.id))
+        for tx in transactions + removed.filter({ !present.contains($0.id) })
         where tx.accountId == accountId && tx.id.hasPrefix("bank-") && !listed.contains(tx.id) {
             guard tx.amountMinor < 0, let day = CivilDate(dayKey: tx.dayKey)?.dayNumber else { continue }
             let line = Line(day: day, dayKey: tx.dayKey, amount: tx.amountMinor, rowId: nil, booked: tx.id)
@@ -439,7 +451,9 @@ extension LedgerBook {
     @discardableResult
     public mutating func importBankRows(_ rows: [BankRow], ledgerId: String, accountId: String,
                                         batch: String = LedgerBook.batchStamp(), learn: Bool = true,
-                                        choices: [String: ImportChoice] = [:], skip: Set<String> = []) throws -> Int {
+                                        choices: [String: ImportChoice] = [:], skip: Set<String> = [],
+                                        force: Set<String> = [],
+                                        minimum: Double = CategoryModel.threshold) throws -> Int {
         guard let account = accounts.first(where: { $0.id == accountId && $0.ledgerId == ledgerId }) else {
             throw LedgerBookError.notFound("帳戶")
         }
@@ -454,11 +468,11 @@ extension LedgerBook {
                                             dayKey: row.dayKey, note: row.summary, time: row.time),
                      transferId: transferId, batch: batch)
         }
-        let fresh = newBankRows(rows, accountId: accountId)
+        let fresh = newBankRows(rows, accountId: accountId, force: force)
         var before = transactions.count
         var paired: [(Transaction, String)] = []
         // Guessed once, before this batch adds its own entries to the book.
-        let guessed = bankChoices(fresh, ledgerId: ledgerId, accountId: accountId, learn: learn)
+        let guessed = bankChoices(fresh, ledgerId: ledgerId, accountId: accountId, learn: learn, minimum: minimum)
         // Skipped here rather than before, so that duplicates are still matched against every row.
         for row in fresh where !skip.contains(row.id) {
             let choice = choices[row.id] ?? guessed[row.id] ?? ImportChoice(categoryId: "", reimbursable: false)

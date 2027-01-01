@@ -25,6 +25,11 @@ struct StrawMoneyBook2App: App {
     @AppStorage("theme") private var themeID = Theme.defaultID
     @AppStorage(ThemeCustom.key) private var themeCustom = ""
     @AppStorage("intro.pending") private var introPending = false
+    /// Entries sync booked without a category, asked about when the app is opened.
+    @State private var reviewing: ReviewBatch?
+    @State private var unbalanced: UnbalancedBatch?
+    @State private var openedFresh = true
+    @State private var wasAway = false
     var body: some Scene {
         WindowGroup {
             Group {
@@ -53,9 +58,17 @@ struct StrawMoneyBook2App: App {
             }
             // Here rather than on the tabs: the link may arrive while the app is locked.
             .onOpenURL { url in
+                // 記一筆 was asked for: the review gives way and comes back next time.
+                if url.scheme == "strawmb2", url.host == "add" { reviewing = nil }
                 guard url.scheme == "strawmb2", url.host == "audit" else { return }
                 // A second sheet cannot open over one that is already up.
-                if ErrorAlert.sheetIsUp {
+                if unbalanced != nil {
+                    // The link is the answer to the reminder's own button: it gives way.
+                    unbalanced = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                        AuditInbox.shared.link = AuditInbox.Link(text: url.absoluteString)
+                    }
+                } else if ErrorAlert.sheetIsUp {
                     ErrorAlert.show(T("請先關閉目前的畫面，再點一次連結，或到「功能 → AI 查帳」貼上。"))
                 } else {
                     AuditInbox.shared.link = AuditInbox.Link(text: url.absoluteString)
@@ -96,6 +109,7 @@ struct StrawMoneyBook2App: App {
                 UNUserNotificationCenter.current().delegate = NoticePresenter.shared
             }
             .onChange(of: scenePhase) { phase in
+                if phase == .background { wasAway = true }
                 if phase != .inactive { AppLog.shared.setActive(phase == .active) }
                 // A half-run sign-in is not picked up again later.
                 if phase == .background { BackgroundSync.shared.cancel() }
@@ -122,18 +136,79 @@ struct StrawMoneyBook2App: App {
         }
     }
 
+    private func checkReview() {
+        // Only what still has no category.
+        let known = Set(store.book.transactions.filter { $0.categoryId.isEmpty }.map(\.id))
+        let ids = (PendingInbox.shared.items.review ?? []).filter(known.contains)
+        // Not over a sheet the user is in the middle of.
+        if !ids.isEmpty && reviewing == nil && !ErrorAlert.sheetIsUp { reviewing = ReviewBatch(ids: ids) }
+    }
+
+    private func checkBalances() {
+        let found = BankStore.shared.records.mismatches(book: store.book, mapping: BankPortal.savedMapping,
+                                                        today: Taipei.day(Date()))
+        if !found.isEmpty && unbalanced == nil && reviewing == nil && !ErrorAlert.sheetIsUp {
+            unbalanced = UnbalancedBatch(mismatches: found)
+        }
+    }
+
     private func startAutoSync() async {
         await store.membership.refresh()
-        BackgroundSync.shared.start(AutoSync.due(member: store.membership.isMember), store: store)
+        // Said once per opening, not each time Control Center closes.
+        let opened = openedFresh
+        openedFresh = false
+        let member = store.membership.isMember
+        let due = AutoSync.due(member: member)
+        guard due.isEmpty else { return BackgroundSync.shared.start(due, store: store) }
+        guard opened else { return }
+        let eligible = AutoSync.eligible(member: member)
+        if !eligible.isEmpty { return BackgroundSync.shared.remind(eligible) }
+        guard Automation.sync, Automation.login, LoginVault.has("hncb") || LoginVault.has("einvoice") else { return }
+        let reason = !member ? T("自動同步未啟用：需要會員") : T("自動同步未啟用：請重新簽署同步條款")
+        AppLog.shared.write(reason)
+        if !member || Consent.record == nil { BackgroundSync.shared.explain(reason) }
     }
 
     private var tabs: some View {
         RootTabs()
-            .task { await startAutoSync() }
-            .onReceive(store.membership.$isMember.removeDuplicates().dropFirst()) { member in
-                if member { Task { await store.cloud.sync() } }
+            // Looked at before the sync starts: what it books now is asked about next time.
+            .task {
+                checkReview()
+                checkBalances()
+                await startAutoSync()
             }
-            .onChange(of: scenePhase) { if $0 == .active { Task { await startAutoSync() } } }
+            .sheet(item: $reviewing, onDismiss: { checkBalances() }) {
+                ReviewView(ids: $0.ids).environmentObject(store).overlay(SyncIndicator(), alignment: .bottom)
+            }
+            .background(EmptyView().sheet(item: $unbalanced) {
+                BalanceAlertView(mismatches: $0.mismatches).environmentObject(store)
+            })
+            // After a sync, once the screen is free.
+            .onReceive(BankStore.shared.$round.dropFirst()) { _ in
+                Task {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    checkBalances()
+                }
+            }
+            .onReceive(store.membership.$isMember.removeDuplicates().dropFirst()) { member in
+                if member {
+                    Task {
+                        await store.cloud.sync()
+                        // Membership may only be known after the first look.
+                        await startAutoSync()
+                    }
+                }
+            }
+            .onChange(of: scenePhase) { phase in
+                guard phase == .active else { return }
+                if wasAway {
+                    wasAway = false
+                    openedFresh = true
+                    checkReview()
+                    checkBalances()
+                }
+                Task { await startAutoSync() }
+            }
             .onChange(of: store.lastError) { message in
                 // Callers that show the error in place have cleared it before this runs.
                 guard let message else { return }
@@ -145,7 +220,7 @@ struct StrawMoneyBook2App: App {
 
 /// Presented on whatever is on top: a SwiftUI alert on the root cannot appear over a sheet.
 @MainActor
-private enum ErrorAlert {
+enum ErrorAlert {
     static var sheetIsUp: Bool {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         return windows.first(where: \.isKeyWindow)?.rootViewController?.presentedViewController != nil

@@ -32,6 +32,7 @@ final class PendingInbox: ObservableObject {
         // What arrived while the file could not be read joins it.
         var merged = found
         merged.merge(items)
+        merged.stampRecorded(today: Taipei.day(Date()).description)
         unsaved = merged != found
         items = merged
     }
@@ -49,6 +50,7 @@ final class PendingInbox: ObservableObject {
         if !loaded { load() }
         var next = items
         body(&next)
+        next.stampRecorded(today: Taipei.day(Date()).description)
         if next != items { (items, unsaved) = (next, true) }
         if loaded && unsaved { save() }
         return loaded && !unsaved
@@ -87,6 +89,13 @@ struct PendingView: View {
     @State private var suggested: [String: ImportChoice] = [:]
     @State private var invoiceAccount = UserDefaults.standard.string(forKey: "einvoice.account") ?? ""
     @State private var message: String?
+    /// The lines thrown away last, for 復原.
+    @State private var undoBank: [PendingImports.BankLine] = []
+    @State private var undoInvoices: [EInvoice] = []
+    /// Counts the deletions, so that each one starts its own three seconds.
+    @State private var undoRound = 0
+    @State private var showRecorded = false
+    @State private var editing: StrawCore.Transaction?
     /// Bank and invoices are looked at and saved one at a time.
     @State private var showInvoices = PendingInbox.shared.items.bank.isEmpty
 
@@ -150,7 +159,7 @@ struct PendingView: View {
                     item(line.id, line.row.summary, line.row.dayKey, MoneyFormat.text(line.row.amountMinor, signed: true),
                          ledgerId: ledger(of: accountId), income: income,
                          doubt: line.row.maybeRepeat == true ? T("可能重複") : T("可能已記過")) {
-                        inbox.change { $0.discard(bank: [line.id], invoices: []) }
+                        discard(bank: [line.id])
                     }
                 }
             }
@@ -161,10 +170,11 @@ struct PendingView: View {
                 ForEach(inbox.items.invoices) { invoice in
                     item(invoice.number, invoice.merchant.isEmpty ? invoice.number : invoice.merchant, invoice.dayKey,
                          "\(invoice.amount)", ledgerId: store.activeLedgerId, income: false) {
-                        inbox.change { $0.discard(bank: [], invoices: [invoice.number]) }
+                        discard(invoices: [invoice.number])
                     }
                 }
             }
+            recordedSections
             if let message { Text(message).themeColor(\.danger) }
         }
         .navigationTitle(T("待匯入清單"))
@@ -177,6 +187,9 @@ struct PendingView: View {
         .onAppear { refresh() }
         .onChange(of: inbox.items) { _ in refresh() }
         .onChange(of: invoiceAccount) { _ in refresh() }
+        .onChange(of: store.book) { _ in refresh() }
+        .sheet(item: $editing) { EntryView(editing: $0).environmentObject(store) }
+        .safeAreaInset(edge: .bottom) { undoBar }
         .onChange(of: showInvoices) { _ in message = nil }
     }
 
@@ -236,9 +249,119 @@ struct PendingView: View {
     }
 
     private func discardPicked() {
-        let ids = pickedHere
-        let invoices = showInvoices
-        inbox.change { $0.discard(bank: invoices ? [] : ids, invoices: invoices ? ids : []) }
+        if showInvoices { discard(invoices: pickedHere) } else { discard(bank: pickedHere) }
+    }
+
+    private func discard(bank ids: Set<String> = [], invoices numbers: Set<String> = []) {
+        let items = inbox.items
+        undoBank = (items.bank + (items.recordedBank ?? []).map(\.line)).filter { ids.contains($0.id) }
+        undoInvoices = (items.invoices + (items.recordedInvoices ?? []).map(\.invoice)).filter { numbers.contains($0.number) }
+        undoRound += 1
+        inbox.change { $0.discard(bank: ids, invoices: numbers) }
+    }
+
+    @ViewBuilder private var undoBar: some View {
+        let count = undoBank.count + undoInvoices.count
+        if count > 0 {
+            HStack {
+                Text(T("已刪除 \(count) 筆"))
+                Spacer()
+                Button(T("復原")) {
+                    inbox.change { $0.restore(bank: undoBank, invoices: undoInvoices, book: store.book) }
+                    (undoBank, undoInvoices) = ([], [])
+                }
+            }
+            .padding()
+            .background(.regularMaterial)
+            .task(id: undoRound) {
+                // Cancelled by the next deletion, which starts over.
+                do { try await Task.sleep(nanoseconds: 3_000_000_000) } catch { return }
+                (undoBank, undoInvoices) = ([], [])
+            }
+        }
+    }
+
+    /// Lines the book already has, kept out of the way but open to the user.
+    @ViewBuilder private var recordedSections: some View {
+        let recent = inbox.items.recentRecorded(today: Taipei.day(Date()).description)
+        let bank = showInvoices ? [] : recent.bank
+        let papers = showInvoices ? recent.invoices : []
+        let count = bank.count + papers.count
+        if count > 0 {
+            Section {
+                Button(showRecorded ? T("隱藏已排除的明細（\(count)）") : T("顯示已排除的明細（\(count)）")) {
+                    showRecorded.toggle()
+                }
+                Button(T("看過了，清除")) {
+                    inbox.change { $0.dismissRecorded(invoices: showInvoices) }
+                    showRecorded = false
+                }
+            } footer: {
+                Text(T("帳本裡已有相同的紀錄，這些明細不會寫入。判斷錯的可以改回來。7 天後自動隱藏。"))
+            }
+        }
+        if showRecorded {
+            ForEach(bank) { item in
+                recordedItem(item.line.row.summary, item.line.row.dayKey,
+                             MoneyFormat.text(item.line.row.amountMinor, signed: true), match: item.match,
+                             merge: item.match.hasPrefix("einvoice-") ? { merge(item.line, into: item.match) } : nil,
+                             force: { inbox.change { $0.force(bank: [item.line.id], invoices: [], book: store.book) } },
+                             discard: { discard(bank: [item.line.id]) })
+            }
+            ForEach(papers) { item in
+                let invoice = item.invoice
+                recordedItem(invoice.merchant.isEmpty ? invoice.number : invoice.merchant, invoice.dayKey,
+                             "\(invoice.amount)", match: item.match,
+                             merge: item.match.hasPrefix("bank-") ? { merge(invoice, into: item.match) } : nil,
+                             force: { inbox.change { $0.force(bank: [], invoices: [invoice.number], book: store.book) } },
+                             discard: { discard(invoices: [invoice.number]) })
+            }
+        }
+    }
+
+    private func recordedItem(_ title: String, _ day: String, _ amount: String, match: String, merge: (() -> Void)?,
+                              force: @escaping () -> Void, discard: @escaping () -> Void) -> some View {
+        let entry = store.book.transactions.first { $0.id == match }
+        return Section {
+            EntryRow(title: title, detail: day,
+                     notes: entry.map { [T("已記為：\($0.dayKey) \(recordedName($0))")] } ?? [],
+                     amount: amount, tone: \.muted)
+                .swipeActions(edge: .trailing) { Button(T("刪除"), role: .destructive, action: discard) }
+            if let entry { Button(T("查看或修改原紀錄")) { editing = entry } }
+            if let merge { Button(T("併成一筆（記在銀行帳戶）"), action: merge) }
+            Button(T("仍要匯入"), action: force)
+        }
+    }
+
+    private func recordedName(_ entry: StrawCore.Transaction) -> String {
+        if !entry.note.isEmpty { return entry.note }
+        return store.book.categories.first { $0.id == entry.categoryId }?.name ?? T("未分類")
+    }
+
+    private func merge(_ line: PendingImports.BankLine, into: String) {
+        var result = AutoImportResult()
+        let ok = store.run {
+            result = try $0.autoImportBankRows([line.row], ledgerId: ledger(of: line.accountId), accountId: line.accountId,
+                                               learn: Automation.learn, into: into)
+        }
+        merged(ok, result)
+    }
+
+    private func merge(_ invoice: EInvoice, into: String) {
+        var result = AutoImportResult()
+        let ok = store.run {
+            result = try $0.autoImportInvoices([invoice], ledgerId: store.activeLedgerId, accountId: nil,
+                                               learn: Automation.learn, into: into)
+        }
+        merged(ok, result)
+    }
+
+    private func merged(_ ok: Bool, _ result: AutoImportResult) {
+        message = !ok ? store.takeError() : result.merged == 0 ? T("無法併成一筆（原紀錄可能改過），請直接修改原紀錄。") : nil
+        inbox.change {
+            $0.queueReview(result.review, resolved: result.resolved)
+            $0.prune(book: store.book)
+        }
     }
 
     private func item(_ id: String, _ title: String, _ day: String, _ amount: String, ledgerId: String, income: Bool,
@@ -255,6 +378,7 @@ struct PendingView: View {
                              amount: amount, tone: income ? \.ok : \.danger)
                 }
             }
+            .swipeActions(edge: .trailing) { Button(T("刪除"), role: .destructive, action: discard) }
             if picked.contains(id) {
                 let kind: CategoryKind = income ? .income : .expense
                 ChoiceRows(categories: store.book.categories.filter {
@@ -263,13 +387,15 @@ struct PendingView: View {
                     get: { choice(of: id) },
                     set: { edited[id] = $0 }))
             }
-            ConfirmButton(T("捨棄"), action: discard)
         }
     }
 
     /// New lines start picked; the guesses are redone against the book as it is now.
     private func refresh() {
-        inbox.change { $0.prune(book: store.book) }
+        inbox.change {
+            $0.invoiceLedgerId = store.activeLedgerId
+            $0.prune(book: store.book)
+        }
         let items = inbox.items
         var guesses: [String: ImportChoice] = [:]
         for accountId in accounts {
@@ -327,19 +453,27 @@ struct PendingView: View {
                 if !lines.contains(where: { picked.contains($0.id) }) { continue }
                 var choices: [String: ImportChoice] = [:]
                 for line in lines { choices[line.row.id] = chosen[line.id] }
+                let forced = Set(lines.filter { items.forced?.contains($0.id) == true }.map(\.row.id))
                 try book.importBankRows(lines.map(\.row), ledgerId: ledger(of: accountId), accountId: accountId,
                                         learn: Automation.learn, choices: choices,
-                                        skip: Set(lines.filter { !picked.contains($0.id) }.map(\.row.id)))
+                                        skip: Set(lines.filter { !picked.contains($0.id) }.map(\.row.id)),
+                                        force: forced)
+                // The categories were on screen when the user pressed 寫入.
+                book.markConfirmed(ids: Set(lines.filter { picked.contains($0.id) }.map(\.id)))
+                book.markSeparate(ids: Set(lines.filter { picked.contains($0.id) && forced.contains($0.row.id) }.map(\.id)))
             }
             if !invoices.isEmpty {
                 _ = try book.importInvoices(invoices, ledgerId: store.activeLedgerId, accountId: invoiceAccount,
                                             categoryId: "", learn: Automation.learn, choices: chosen)
+                book.markConfirmed(ids: Set(invoices.map { "einvoice-" + $0.number }))
+                book.markSeparate(ids: Set(invoices.map { "einvoice-" + $0.number }.filter { items.forced?.contains($0) == true }))
             }
         }
         guard ok else {
             message = store.takeError()
             return
         }
+        (undoBank, undoInvoices) = ([], [])
         if !invoices.isEmpty { UserDefaults.standard.set(invoiceAccount, forKey: "einvoice.account") }
         inbox.change { $0.prune(book: store.book) }
     }

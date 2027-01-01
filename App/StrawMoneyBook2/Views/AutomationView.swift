@@ -79,6 +79,7 @@ struct AutomationView: View {
             if membership.isMember {
                 Section(T("華南銀行")) {
                     NavigationLink { CardRangeView() } label: { Text(T("刷卡查詢期別")) }
+                    Button(T("重新開啟餘額不符提醒")) { BankStore.shared.change { $0.unmuteAll() } }
                 }
             }
             Section {

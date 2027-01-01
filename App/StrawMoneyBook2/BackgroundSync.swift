@@ -6,10 +6,23 @@ import StrawCore
 /// The sync on opening the app. Nothing is shown: the websites sit behind the app's own screens,
 /// and whatever needs the user is only reported by a notification.
 @MainActor
-final class BackgroundSync {
+final class BackgroundSync: ObservableObject {
     static let shared = BackgroundSync()
 
+    /// What the indicator above the tab bar says; nil hides it.
+    enum Status: Equatable {
+        case running(String)
+        case done(added: Int, problems: Bool)
+        /// Nothing was due: when it last worked, nil when the last try did not.
+        case recent(Date?)
+        /// A login is saved but something keeps auto sync from running.
+        case blocked(String)
+    }
+
+    @Published private(set) var status: Status?
+
     private var task: Task<Void, Never>?
+    private var notice: Task<Void, Never>?
     private weak var web: WKWebView?
     /// Sync screens open by hand. While one is, nothing signs in behind it.
     private var held: Set<String> = []
@@ -26,18 +39,59 @@ final class BackgroundSync {
     func cancel() {
         task?.cancel()
         task = nil
+        notice?.cancel()
+        notice = nil
+        status = nil
         web?.removeFromSuperview()
     }
 
+    /// The app was opened and no source is due: says so briefly, so that it does not look as if
+    /// syncing had not happened at all.
+    func remind(_ sources: [AutoSync.Source]) {
+        guard task == nil, notice == nil, held.isEmpty, !sources.isEmpty else { return }
+        status = .recent(AutoSync.lastSuccess(sources))
+        notice = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if Task.isCancelled { return }
+            status = nil
+            notice = nil
+        }
+    }
+
+    func explain(_ reason: String) {
+        guard task == nil, notice == nil, held.isEmpty else { return }
+        status = .blocked(reason)
+        notice = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if Task.isCancelled { return }
+            status = nil
+            notice = nil
+        }
+    }
+
     func start(_ sources: [AutoSync.Source], store: BookStore) {
-        guard task == nil, held.isEmpty, !sources.isEmpty, window != nil else { return }
+        guard task == nil, held.isEmpty, !sources.isEmpty else { return }
+        notice?.cancel()
+        notice = nil
+        status = nil
         task = Task { @MainActor in
+            // Right after launch the window may not be up yet; the pages need one.
+            for _ in 0..<10 where window == nil { await pause() }
+            if Task.isCancelled { return }
+            guard window != nil else { task = nil; return }
+            let began = Date()
             let waiting = PendingInbox.shared.items.count
+            let excluded = PendingInbox.shared.items.excludedCount
             added = 0
             var finished = false
             var problems: [String] = []
             for source in sources {
                 AutoSync.tried(source)
+                switch source {
+                case .bank: status = .running(T("華南銀行同步中"))
+                case .invoice: status = .running(T("電子發票同步中"))
+                case .card(let card): status = .running(T("\(card.name)同步中"))
+                }
                 let problem: String?
                 switch source {
                 case .bank: problem = await bank(store)
@@ -54,7 +108,18 @@ final class BackgroundSync {
             }
             SyncNotice.post(finished: finished, added: added,
                             waiting: max(0, PendingInbox.shared.items.count - waiting),
+                            excluded: max(0, PendingInbox.shared.items.excludedCount - excluded),
                             problems: problems)
+            // A run that ends at once would only flicker.
+            let shown = Date().timeIntervalSince(began)
+            if shown < 2 { try? await Task.sleep(nanoseconds: UInt64((2 - shown) * 1_000_000_000)) }
+            if Task.isCancelled { return }
+            // How it ended is always said, also when there was nothing new.
+            status = .done(added: added, problems: !problems.isEmpty)
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            // Cancelled means another run or a sync screen has taken over.
+            if Task.isCancelled { return }
+            status = nil
             task = nil
         }
     }
@@ -165,13 +230,18 @@ extension BackgroundSync {
         if Automation.write && PendingInbox.shared.ready {
             let doubtful = store.book.doubtful(rows).union(store.book.doubtfulTopUps(rows, accountId: accountId))
             var count = 0
+            let had = Set(store.book.transactions.map(\.id))
             guard store.run({ count = try $0.importBankRows(rows, ledgerId: account.ledgerId, accountId: accountId,
                                                             learn: Automation.learn, skip: doubtful.union(gone)) }) else {
                 return card.name + "：" + (store.takeError() ?? T("儲存失敗"))
             }
             added += count
-            guard PendingInbox.shared.change({ $0.add(rows.filter { doubtful.contains($0.id) }, accountId: accountId, book: store.book) })
-            else { return unkept }
+            let unnamed = store.book.transactions
+                .filter { !had.contains($0.id) && $0.kind != .transfer && $0.categoryId.isEmpty }.map(\.id)
+            guard PendingInbox.shared.change({
+                $0.add(rows, accountId: accountId, book: store.book)
+                $0.queueReview(unnamed)
+            }) else { return unkept }
         } else {
             guard PendingInbox.shared.change({ $0.add(rows, accountId: accountId, book: store.book) }) else { return unkept }
         }
@@ -183,9 +253,10 @@ extension BackgroundSync {
 enum SyncNotice {
     static let id = "sync.done"
 
-    static func post(finished: Bool, added: Int, waiting: Int, problems: [String]) {
+    static func post(finished: Bool, added: Int, waiting: Int, excluded: Int = 0, problems: [String]) {
         guard Automation.notify else { return }
         var lines = problems
+        if finished && excluded > 0 { lines.insert(T("\(excluded) 筆已記過，已排除"), at: 0) }
         if finished {
             lines.insert(added + waiting == 0 ? T("沒有新明細") : T("新增 \(added) 筆，\(waiting) 筆待確認"), at: 0)
         }

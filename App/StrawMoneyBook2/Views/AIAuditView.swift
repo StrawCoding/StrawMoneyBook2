@@ -31,6 +31,9 @@ enum AuditSessions {
 
 /// AI 查帳：匯出一個月的帳目與銀行紀錄給任何 AI，再把它給的連結帶回來確認。
 struct AIAuditView: View {
+    /// Opened from the balance reminder: starts on everything since the bank's start date.
+    var sinceBank = false
+
     @EnvironmentObject private var store: BookStore
     @ObservedObject private var inbox = PendingInbox.shared
     @State private var month = ""
@@ -49,16 +52,25 @@ struct AIAuditView: View {
         var days = store.book.transactions.filter { $0.ledgerId == store.activeLedgerId }.map(\.dayKey)
         let own = Set(store.book.accounts(ledgerId: store.activeLedgerId).map(\.id))
         days += inbox.items.bank.filter { own.contains($0.accountId) }.map(\.row.dayKey)
+        days += BankStore.shared.records.lines.filter { own.contains($0.accountId) }.map(\.row.dayKey)
         var found: [String: DayRange] = [:]
         for day in Set(days).compactMap(CivilDate.init(dayKey:)) {
             let period = store.budgetPeriod(containing: day)
             found[period.key] = period.range
         }
-        return found.map { Month(id: $0.key, range: $0.value) }.sorted { $0.range.start > $1.range.start }
+        var out = found.map { Month(id: $0.key, range: $0.value) }.sorted { $0.range.start > $1.range.start }
+        // Everything from the day the bank sync starts at, up to today.
+        if let floor = BankPortal.floorDay.flatMap(CivilDate.init(dayKey:)), floor <= store.today {
+            out.append(Month(id: Self.sinceId, range: DayRange(start: floor, end: store.today)))
+        }
+        return out
     }
+
+    private static let sinceId = "since-bank"
 
     private var selected: Month? {
         months.first { $0.id == month }
+            ?? (sinceBank ? months.first { $0.id == Self.sinceId } : nil)
             ?? months.first { $0.range.contains(store.today.description) } ?? months.first
     }
 
@@ -67,7 +79,10 @@ struct AIAuditView: View {
             Section {
                 if let selected {
                     Picker(T("月帳"), selection: Binding(get: { selected.id }, set: { month = $0 })) {
-                        ForEach(months) { Text("\($0.range.start.description) ～ \($0.range.end.description)").tag($0.id) }
+                        ForEach(months) {
+                            Text(($0.id == Self.sinceId ? T("銀行起始日起") + " " : "")
+                                 + "\($0.range.start.description) ～ \($0.range.end.description)").tag($0.id)
+                        }
                     }
                     Button(T("產生查帳檔並分享")) { export(selected.range) }
                 } else {
@@ -76,7 +91,7 @@ struct AIAuditView: View {
             } header: {
                 Text(T("1. 分享給 AI"))
             } footer: {
-                Text(T("檔案包含該月帳目、帳戶與分類名稱、銀行紀錄。長串號碼會遮掉，但備註與金額會原樣交給你選的 AI 服務。"))
+                Text(T("檔案包含該期間帳目、帳戶與分類名稱、銀行明細與餘額。長串號碼會遮掉，但備註與金額會原樣交給你選的 AI 服務。"))
             }
             Section {
                 Button(T("貼上 AI 回覆的連結")) {
@@ -116,7 +131,9 @@ struct AIAuditView: View {
     private func export(_ range: DayRange) {
         do {
             let export = try store.book.auditExport(ledgerId: store.activeLedgerId, range: range,
-                                                    pending: inbox.items, today: store.today)
+                                                    pending: inbox.items, today: store.today,
+                                                    bankRecords: BankStore.shared.records,
+                                                    since: BankPortal.floorDay ?? "")
             try AuditSessions.add(export.session)
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent("StrawMB-audit-\(range.start.description).txt")

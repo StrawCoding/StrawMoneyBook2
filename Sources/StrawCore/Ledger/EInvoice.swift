@@ -83,14 +83,15 @@ extension LedgerBook {
                                         categoryId: String,
                                         batch: String = LedgerBook.batchStamp(),
                                         learn: Bool = true,
-                                        choices: [String: ImportChoice] = [:]) throws -> (imported: Int, skipped: Int) {
+                                        choices: [String: ImportChoice] = [:],
+                                        minimum: Double = CategoryModel.threshold) throws -> (imported: Int, skipped: Int) {
         if accounts.contains(where: { $0.id == accountId && ($0.archived == true || $0.deleted == true) }) {
             throw StrawCoreError("帳戶已封存或刪除，請重新對應帳戶")
         }
         var copy = self
         var imported = 0, skipped = 0
         let guessed = invoiceChoices(invoices, ledgerId: ledgerId, accountId: accountId, fallback: categoryId,
-                                     learn: learn)
+                                     learn: learn, minimum: minimum)
         for invoice in invoices {
             let id = "einvoice-\(invoice.number)"
             if copy.hasInvoice(invoice.number) { skipped += 1; continue }

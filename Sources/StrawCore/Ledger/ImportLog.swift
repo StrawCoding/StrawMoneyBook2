@@ -11,7 +11,12 @@ public struct ImportRecord: Codable, Equatable, Identifiable {
     public var entry: Transaction
     public var revoked: Bool
     /// On a bank debit: the card top-up transfer that stands for it.
+    /// On an invoice (`einvoice-`): the bank entry that stands for it.
     public var pairedWith: String? = nil
+    /// The user has seen the category and accepted it; sync no longer changes it.
+    public var confirmed: Bool? = nil
+    /// The user wrote it although the book seemed to hold it: a purchase of its own.
+    public var separate: Bool? = nil
 }
 
 extension LedgerBook {
@@ -75,7 +80,9 @@ extension LedgerBook {
     /// Without its transfer, the bank debit it stood for is booked again.
     private mutating func releasePairs(transferIds: Set<String>) {
         var list = importLog ?? []
-        for index in list.indices where list[index].pairedWith.map(transferIds.contains) == true {
+        // An invoice merged into a deleted entry goes with it; only a top-up's debit comes back.
+        for index in list.indices
+        where !list[index].id.hasPrefix("einvoice-") && list[index].pairedWith.map(transferIds.contains) == true {
             let entry = list[index].entry
             if accounts.contains(where: { $0.id == entry.accountId }) {
                 if !transactions.contains(where: { $0.id == entry.id }) { append(entry) }
