@@ -5,12 +5,17 @@ library;
 import 'dart:ui' show ImageFilter;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoRouteTransitionMixin;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/l10n.dart';
 import '../../app/theme.dart';
 import 'icons.dart';
+import 'native_view.dart';
+import 'platform.dart';
 import 'system.dart' show CupertinoIcons;
 
 /// Corner radius of grouped lists and of glass chrome.
@@ -28,13 +33,16 @@ class Glass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = SmbTheme.of(context);
-    return Container(
+    final body = Container(
       height: height,
       constraints: BoxConstraints(minWidth: height),
-      decoration: ShapeDecoration(
-        color: glassFill(theme),
-        shape: StadiumBorder(side: BorderSide(color: glassLine(theme))),
-      ),
+      // The system draws its own glass behind.
+      decoration: onIos
+          ? null
+          : ShapeDecoration(
+              color: glassFill(theme),
+              shape: StadiumBorder(side: BorderSide(color: glassLine(theme))),
+            ),
       child: TextButtonTheme(
         data: TextButtonThemeData(
           style: TextButton.styleFrom(
@@ -49,6 +57,15 @@ class Glass extends StatelessWidget {
           child: child,
         ),
       ),
+    );
+    if (!onIos) return body;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: NativeView('glass', {'radius': height / 2}, hitTest: PlatformViewHitTestBehavior.transparent),
+        ),
+        body,
+      ],
     );
   }
 }
@@ -257,6 +274,7 @@ class SmbTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = SmbTheme.of(context);
     final bottom = MediaQuery.paddingOf(context).bottom;
+    if (onIos) return _SystemTabBar(tabs: tabs, index: index, onSelected: onSelected);
     return Padding(
       padding: EdgeInsets.fromLTRB(21, 0, 21, bottom > 21 ? 21 : 12),
       child: Center(
@@ -320,4 +338,53 @@ class SmbTabBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// `UITabBar`: the system draws it, and on iOS 26 floats it on its own glass.
+class _SystemTabBar extends StatefulWidget {
+  const _SystemTabBar({required this.tabs, required this.index, required this.onSelected});
+  final List<(String, String)> tabs;
+  final int index;
+  final ValueChanged<int> onSelected;
+
+  @override
+  State<_SystemTabBar> createState() => _SystemTabBarState();
+}
+
+class _SystemTabBarState extends State<_SystemTabBar> {
+  final _images = <String, Uint8List>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _draw();
+  }
+
+  Future<void> _draw() async {
+    for (final (_, icon) in widget.tabs) {
+      final picture = (await menuIcon(icon))['image'];
+      if (picture is Uint8List) _images[icon] = picture;
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 49 + MediaQuery.paddingOf(context).bottom,
+    // Its pictures are given once, so it waits for them.
+    child: _images.length < widget.tabs.length
+        ? null
+        : NativeView(
+            'tabbar',
+            {
+              'items': [
+                for (final (title, icon) in widget.tabs) {'title': title, 'image': _images[icon]},
+              ],
+              'value': widget.index,
+              'tint': SmbTheme.of(context).primary.toARGB32(),
+            },
+            gestures: {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)},
+            onChanged: (i) => widget.onSelected(i as int),
+          ),
+  );
 }

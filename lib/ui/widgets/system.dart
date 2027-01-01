@@ -157,24 +157,27 @@ class StepperRow extends StatelessWidget implements FormRow {
     child: Row(
       children: [
         Expanded(child: Text(title)),
-        DecoratedBox(
-          decoration: ShapeDecoration(color: context.smb.muted.withValues(alpha: 0.16), shape: const StadiumBorder()),
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: T('減'),
-                onPressed: value > min ? () => onChanged(value - 1) : null,
-                icon: const Icon(CupertinoIcons.minus, size: 18),
-              ),
-              Container(width: 1, height: 20, color: context.smb.muted.withValues(alpha: 0.3)),
-              IconButton(
-                tooltip: T('加'),
-                onPressed: value < max ? () => onChanged(value + 1) : null,
-                icon: const Icon(CupertinoIcons.plus, size: 18),
-              ),
-            ],
+        if (onIos)
+          SmbStepper(value, min: min, max: max, onChanged: onChanged)
+        else
+          DecoratedBox(
+            decoration: ShapeDecoration(color: context.smb.muted.withValues(alpha: 0.16), shape: const StadiumBorder()),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: T('減'),
+                  onPressed: value > min ? () => onChanged(value - 1) : null,
+                  icon: const Icon(CupertinoIcons.minus, size: 18),
+                ),
+                Container(width: 1, height: 20, color: context.smb.muted.withValues(alpha: 0.3)),
+                IconButton(
+                  tooltip: T('加'),
+                  onPressed: value < max ? () => onChanged(value + 1) : null,
+                  icon: const Icon(CupertinoIcons.plus, size: 18),
+                ),
+              ],
+            ),
           ),
-        ),
       ],
     ),
   );
@@ -265,10 +268,7 @@ class ProgressRow extends StatelessWidget implements FormRow {
     child: Row(
       mainAxisAlignment: text == null ? MainAxisAlignment.center : MainAxisAlignment.start,
       spacing: 8,
-      children: [
-        const SizedBox.square(dimension: 20, child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
-        if (text != null) Text(text!),
-      ],
+      children: [const SmbSpinner(size: 20), if (text != null) Text(text!)],
     ),
   );
 }

@@ -1,12 +1,15 @@
 /// The controls with two versions: the system's on iOS, the app's own elsewhere.
 library;
 
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoActionSheet, CupertinoAlertDialog, CupertinoSlider;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoActionSheet, CupertinoAlertDialog;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:strawmoneybook2/core/dates.dart';
 import 'package:strawmoneybook2/ui/widgets/kit.dart';
+
+import 'native_views.dart';
 
 const _channel = MethodChannel('com.strawcoding.strawmoneybook2/native');
 const _ios = TargetPlatformVariant({TargetPlatform.iOS});
@@ -14,6 +17,7 @@ const _android = TargetPlatformVariant({TargetPlatform.android});
 
 /// A page with one button per control; each writes its answer to the returned list.
 Future<List<Object?>> _page(WidgetTester tester) async {
+  if (defaultTargetPlatform == TargetPlatform.iOS) NativeViewsMock(tester);
   final answers = <Object?>[];
   Widget button(String name, Future<Object?> Function(BuildContext) run) => Builder(
     builder: (context) => TextButton(onPressed: () async => answers.add(await run(context)), child: Text(name)),
@@ -93,7 +97,6 @@ void main() {
       [false, true],
     );
     expect((menu['place'] as List)[2], 160);
-    expect(find.byType(CupertinoSlider), findsOneWidget);
     expect(find.byType(CupertinoAlertDialog), findsNothing);
   });
 
@@ -119,6 +122,42 @@ void main() {
     await tester.tap(find.byType(DateChip));
     await tester.pumpAndSettle();
     expect(seen, [const CivilDate(2026, 3, 4), const CivilDate(2026, 3, 5)]);
+  });
+
+  testWidgets('the controls in the page are UIKit ones, and follow the app', variant: _ios, (tester) async {
+    final native = NativeViewsMock(tester);
+    var on = false, count = 2, picked = 'a', refuse = false;
+    await tester.pumpWidget(
+      SmbThemeScope(
+        theme: SmbTheme.resolve(SmbTheme.defaultId, ThemeCustom()),
+        child: MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, update) => ListView(
+                children: [
+                  SwitchRow('Switch', on, onChanged: (v) => update(() => on = refuse ? on : v)),
+                  SegmentRow([('a', 'A'), ('b', 'B')], picked, onChanged: (v) => update(() => picked = v)),
+                  StepperRow('Count', count, min: 0, max: 9, onChanged: (v) => update(() => count = v)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(UiKitView), findsNWidgets(3));
+    await native.set('switch', true);
+    await native.set('segmented', 1);
+    await native.set('stepper', 3);
+    expect((on, picked, count), (true, 'b', 3));
+    expect(native.of('switch').single['value'], true);
+    expect(native.of('segmented').single['value'], 1);
+    // A change the app does not take is put back.
+    refuse = true;
+    await native.set('switch', false);
+    expect(on, true);
+    expect(native.of('switch').single['value'], true);
   });
 
   testWidgets('closing a control of the system chooses nothing', variant: _ios, (tester) async {

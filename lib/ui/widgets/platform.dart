@@ -11,9 +11,10 @@ import 'package:cupertino_ui/cupertino_ui.dart'
         CupertinoAlertDialog,
         CupertinoDialogAction,
         CupertinoIcons,
-        CupertinoSlider,
         showCupertinoModalPopup;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,6 +23,7 @@ import '../../app/theme.dart';
 import '../../core/dates.dart';
 import 'color_dialog.dart';
 import 'icons.dart';
+import 'native_view.dart';
 
 /// A constant in release builds, so the other platform's branch is left out of the app.
 @pragma('vm:platform-const-if', !kDebugMode)
@@ -403,7 +405,63 @@ Future<int?> pickColor(BuildContext context, String title, int value, {ValueChan
   );
 }
 
-// MARK: Sliders
+// MARK: Controls standing in the page
+
+/// Sideways drags belong to the control, up and down ones to the list around it.
+final _sideways = {Factory<OneSequenceGestureRecognizer>(HorizontalDragGestureRecognizer.new)};
+
+class SmbSwitch extends StatelessWidget {
+  const SmbSwitch(this.value, {super.key, required this.onChanged});
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => onIos
+      // As wide as the widest UISwitch, which is held at the right end.
+      ? SizedBox(
+          width: 64,
+          height: 32,
+          child: NativeView(
+            'switch',
+            {'value': value},
+            gestures: _sideways,
+            onChanged: onChanged == null ? null : (v) => onChanged!(v as bool),
+          ),
+        )
+      : Switch(value: value, onChanged: onChanged, activeTrackColor: const Color(0xff30d158));
+}
+
+class SmbStepper extends StatelessWidget {
+  const SmbStepper(this.value, {super.key, required this.min, required this.max, required this.onChanged});
+  final int value, min, max;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 96,
+    height: 32,
+    child: NativeView(
+      'stepper',
+      {'value': value, 'min': min, 'max': max},
+      // Held down, it keeps counting.
+      gestures: {Factory<OneSequenceGestureRecognizer>(LongPressGestureRecognizer.new)},
+      onChanged: (v) => onChanged(v as int),
+    ),
+  );
+}
+
+class SmbSpinner extends StatelessWidget {
+  const SmbSpinner({super.key, this.size = 36});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: onIos
+        ? const NativeView('spinner', {}, hitTest: PlatformViewHitTestBehavior.transparent)
+        : CircularProgressIndicator(strokeWidth: size < 24 ? 2 : 4),
+  );
+}
 
 class SmbSlider extends StatelessWidget {
   const SmbSlider(this.label, this.value, {super.key, required this.max, this.divisions, required this.onChanged});
@@ -416,12 +474,12 @@ class SmbSlider extends StatelessWidget {
   Widget build(BuildContext context) => onIos
       ? SizedBox(
           width: double.infinity,
-          child: CupertinoSlider(
-            value: value,
-            max: max,
-            divisions: divisions,
-            activeColor: SmbTheme.of(context).primary,
-            onChanged: onChanged,
+          height: 40,
+          child: NativeView(
+            'slider',
+            {'value': value, 'max': max, 'divisions': divisions, 'tint': SmbTheme.of(context).primary.toARGB32()},
+            gestures: _sideways,
+            onChanged: (v) => onChanged(v as double),
           ),
         )
       : Slider(

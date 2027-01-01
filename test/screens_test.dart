@@ -5,6 +5,7 @@ library;
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +47,8 @@ import 'package:strawmoneybook2/ui/screens/text_entry.dart';
 import 'package:strawmoneybook2/ui/screens/theme_screen.dart';
 import 'package:strawmoneybook2/ui/widgets/ios.dart';
 
+import 'native_views.dart';
+
 final _shots = Platform.environment['SMB_SHOTS'];
 
 Future<void> _fonts() async {
@@ -84,6 +87,7 @@ void main() {
     variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}),
     (tester) async {
       await tester.runAsync(_fonts);
+      final native = defaultTargetPlatform == TargetPlatform.iOS ? NativeViewsMock(tester) : null;
       final directory = Directory.systemTemp.createTempSync('smb');
       addTearDown(() => directory.deleteSync(recursive: true));
       SharedPreferences.setMockInitialValues({'auto.learn.asked': true, 'language': 'zh'});
@@ -129,8 +133,14 @@ void main() {
 
       await check('00-home');
       var index = 1;
-      for (final tab in ['分析', '資產', '功能', '設定']) {
-        await tester.tap(find.text(tab).last);
+      await native?.drawn();
+      for (final (i, tab) in ['分析', '資產', '功能', '設定'].indexed) {
+        // On iOS the system draws the tab bar.
+        if (native == null) {
+          await tester.tap(find.text(tab).last);
+        } else {
+          await native.set('tabbar', i + 1);
+        }
         await check('0${index++}-tab');
       }
 

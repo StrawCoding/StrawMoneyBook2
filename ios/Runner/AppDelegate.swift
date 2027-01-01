@@ -16,5 +16,6 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     Native.shared.register(engineBridge.applicationRegistrar.messenger())
+    NativeViews.register(engineBridge.pluginRegistry)
   }
 }

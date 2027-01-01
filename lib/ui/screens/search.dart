@@ -84,14 +84,7 @@ class _SearchScreenState extends State<SearchScreen> {
             decoration: InputDecoration.collapsed(hintText: T('搜尋備註、分類、帳戶或金額')),
           ),
           MergeSemantics(
-            child: row(
-              T('限定日期範圍'),
-              Switch.adaptive(
-                value: _useDates,
-                onChanged: (v) => setState(() => _useDates = v),
-                activeTrackColor: const Color(0xff30d158),
-              ),
-            ),
+            child: row(T('限定日期範圍'), SmbSwitch(_useDates, onChanged: (v) => setState(() => _useDates = v))),
           ),
           if (_useDates) ...[date(T('開始日期'), from, (v) => _from = v), date(T('結束日期'), to, (v) => _to = v)],
         ],

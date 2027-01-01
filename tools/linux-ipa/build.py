@@ -171,7 +171,7 @@ let package = Package(name: "FlutterFramework",
         shutil.copytree(folder, pkg / 'Packages' / name)
 
     runner = fresh(pkg / 'Sources/Runner')
-    for source in ('Native.swift', 'SystemUI.swift'):
+    for source in ('Native.swift', 'SystemUI.swift', 'NativeViews.swift'):
         shutil.copy(REPO / 'ios/Runner' / source, runner)
     app_delegate = (REPO / 'ios/Runner/AppDelegate.swift').read_text()
     (runner / 'AppDelegate.swift').write_text('import Registrant\n' + app_delegate)
@@ -184,6 +184,7 @@ let package = Package(name: "FlutterFramework",
       engine.run()
       GeneratedPluginRegistrant.register(with: engine)
       Native.shared.register(engine.binaryMessenger)
+      NativeViews.register(engine)
       let window = UIWindow(windowScene: windowScene)
       window.rootViewController = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
       self.window = window

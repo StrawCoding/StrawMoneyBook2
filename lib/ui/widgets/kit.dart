@@ -3,6 +3,8 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show Factory;
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/format.dart';
@@ -12,6 +14,7 @@ import '../../core/models.dart';
 import '../../core/dates.dart';
 import 'icons.dart';
 import 'ios.dart';
+import 'native_view.dart';
 import 'platform.dart';
 import 'system.dart';
 
@@ -705,7 +708,7 @@ class ButtonRow extends StatelessWidget implements FormRow {
                   ),
                 ),
               ),
-              if (busy) const SizedBox.square(dimension: 18, child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
+              if (busy) const SmbSpinner(size: 18),
             ],
           ),
         ),
@@ -779,15 +782,42 @@ class SwitchRow extends StatelessWidget implements FormRow {
   final ValueChanged<bool>? onChanged;
 
   @override
-  Widget build(BuildContext context) => SwitchListTile.adaptive(
-    title: icon == null ? Text(title, style: TextStyle(color: context.smb.text, fontSize: 17)) : FaLabel(title, icon!),
-    subtitle: detail == null ? null : Text(detail!, style: TextStyle(color: context.smb.muted, fontSize: 12)),
-    value: value,
-    onChanged: onChanged,
-    activeTrackColor: const Color(0xff30d158),
-    // The iOS switch brings 4 points of its own around the track.
-    contentPadding: EdgeInsets.only(left: 16, right: onIos ? 12 : 16),
-  );
+  Widget build(BuildContext context) {
+    final name = icon == null
+        ? Text(title, style: TextStyle(color: context.smb.text, fontSize: 17))
+        : FaLabel(title, icon!);
+    final note = detail == null ? null : Text(detail!, style: TextStyle(color: context.smb.muted, fontSize: 12));
+    if (!onIos) {
+      return SwitchListTile(
+        title: name,
+        subtitle: note,
+        value: value,
+        onChanged: onChanged,
+        activeTrackColor: const Color(0xff30d158),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      );
+    }
+    // As a SwiftUI `Toggle`, only the switch itself switches.
+    return Container(
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: MergeSemantics(
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [name, ?note],
+              ),
+            ),
+            const SizedBox(width: 12),
+            SmbSwitch(value, onChanged: onChanged),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// The system's segmented control; [pills] is the separate capsules of the entry screen.
@@ -800,6 +830,20 @@ class Segments<V> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (onIos && !pills) {
+      return SizedBox(
+        height: 32,
+        child: NativeView(
+          'segmented',
+          {
+            'titles': [for (final o in options) o.$2],
+            'value': options.indexWhere((o) => o.$1 == value),
+          },
+          gestures: {Factory<OneSequenceGestureRecognizer>(HorizontalDragGestureRecognizer.new)},
+          onChanged: (i) => onChanged(options[i as int].$1),
+        ),
+      );
+    }
     final theme = context.smb;
     final track = (theme.dark ? Colors.white : Colors.black).withValues(alpha: theme.dark ? 0.12 : 0.07);
     final thumb = theme.dark ? Colors.white.withValues(alpha: 0.28) : Colors.white;

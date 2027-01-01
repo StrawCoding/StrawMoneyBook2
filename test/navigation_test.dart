@@ -11,6 +11,8 @@ import 'package:strawmoneybook2/app/store.dart';
 import 'package:strawmoneybook2/ui/app.dart';
 import 'package:strawmoneybook2/ui/widgets/kit.dart';
 
+import 'native_views.dart';
+
 void main() {
   testWidgets(
     'the tab bar stays, and sheets are swiped and dragged away',
@@ -23,24 +25,28 @@ void main() {
       Directory('${directory.path}/book').createSync();
       File('test/fixtures/swift/swift-book.json').copySync('${directory.path}/book/ledger.json');
       final store = BookStore('${directory.path}/book', isMember: () => false);
+      final native = NativeViewsMock(tester);
       await tester.pumpWidget(SmbApp(services: services, store: store));
       await tester.pump(const Duration(seconds: 1));
+      await native.drawn();
 
-      Finder inBar(String text) => find.descendant(of: find.byType(SmbTabBar), matching: find.text(text));
+      // The system draws the tab bar: its taps arrive as the number of the tab.
+      const home = 0, settings = 4;
       Future<void> tap(Finder finder) async {
         await tester.tap(finder);
         await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate);
       }
 
-      await tap(inBar('設定'));
+      await native.set('tabbar', settings);
       await tap(find.text('匯率'));
       expect(find.byType(SmbTabBar).hitTestable(), findsOneWidget);
+      expect(native.of('tabbar').single['value'], settings);
       expect(find.text('自動同步匯率'), findsOneWidget);
       // Another tab and back: the page is still there. Tapping the tab again returns to its start.
-      await tap(inBar('首頁'));
-      await tap(inBar('設定'));
+      await native.set('tabbar', home);
+      await native.set('tabbar', settings);
       expect(find.text('自動同步匯率'), findsOneWidget);
-      await tap(inBar('設定'));
+      await native.set('tabbar', settings);
       expect(find.text('自動同步匯率'), findsNothing);
 
       // A sheet covers the bar.

@@ -297,7 +297,7 @@ class PortalCover extends StatelessWidget {
                 if (waiting > 0) TextLink(T('確認待匯入（{0}）', [waiting]), onTap: () => context.push(const PendingScreen())),
                 TextLink(T('匯入紀錄'), onTap: () => context.push(const ImportLogScreen())),
               ] else
-                const CircularProgressIndicator.adaptive(),
+                const SmbSpinner(),
               Text(
                 status,
                 textAlign: TextAlign.center,
