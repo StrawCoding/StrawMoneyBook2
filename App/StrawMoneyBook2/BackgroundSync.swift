@@ -11,7 +11,8 @@ final class BackgroundSync: ObservableObject {
 
     /// What the indicator above the tab bar says; nil hides it.
     enum Status: Equatable {
-        case running(String)
+        /// `progress`: 0…1 over all the sources of the run.
+        case running(String, progress: Double)
         case done(added: Int, problems: Bool)
         /// Nothing was due: when it last worked, nil when the last try did not.
         case recent(Date?)
@@ -32,6 +33,10 @@ final class BackgroundSync: ObservableObject {
     private var unfinished: [AutoSync.Source] = []
     /// Cut off when that time ran out: run again on return, without waiting for the usual pause.
     private(set) var interrupted: [AutoSync.Source] = []
+    /// Where the run is: the source being read, and its place among them.
+    private var step = (title: "", index: 0, count: 1)
+    /// Behind the home screen: progress is told by notification.
+    private var away = false
     /// Entries booked by the run in progress.
     private var added = 0
 
@@ -45,6 +50,8 @@ final class BackgroundSync: ObservableObject {
     /// A run, or a sync screen opened by hand, carries on behind the home screen for as long as iOS
     /// lets it (about half a minute).
     func enterBackground() {
+        away = true
+        defer { if case .running(let title, let progress) = status { SyncNotice.progress(title, progress) } }
         guard !unfinished.isEmpty && task != nil || !held.isEmpty else { return cancel() }
         guard grace == .invalid else { return }
         grace = UIApplication.shared.beginBackgroundTask(withName: "sync") { [weak self] in
@@ -53,7 +60,30 @@ final class BackgroundSync: ObservableObject {
         if grace == .invalid { expire() }
     }
 
-    func enterForeground() { endGrace() }
+    func enterForeground() {
+        away = false
+        SyncNotice.clearProgress()
+        endGrace()
+    }
+
+    /// The button on the home screen: every source that can run by itself, whether due or not.
+    func syncNow(store: BookStore) {
+        let sources = AutoSync.eligible(member: store.membership.isMember)
+        guard !sources.isEmpty else {
+            notice?.cancel()
+            notice = nil
+            return explain(T("一鍵同步需要會員、同步條款與已儲存的帳密（功能 → 同步與匯入）"))
+        }
+        start(sources, store: store)
+    }
+
+    /// `within`: how far the source being read has come, 0…1.
+    private func report(_ within: Double) {
+        let progress = (Double(step.index) + min(max(within, 0), 0.95)) / Double(step.count)
+        // Never backwards: a login that starts over does not empty the bar.
+        if case .running(step.title, let old) = status, old >= progress { return }
+        status = .running(step.title, progress: progress)
+    }
 
     /// A half-run sign-in is not picked up again where it stopped: the source starts over.
     private func expire() {
@@ -61,6 +91,7 @@ final class BackgroundSync: ObservableObject {
             interrupted = unfinished
             AppLog.shared.write("背景時間用完，同步中斷，回到 App 後重跑")
             cancel()
+            SyncNotice.paused()
         }
         endGrace()
     }
@@ -77,6 +108,7 @@ final class BackgroundSync: ObservableObject {
         notice?.cancel()
         notice = nil
         status = nil
+        SyncNotice.clearProgress()
         web?.removeFromSuperview()
     }
 
@@ -105,6 +137,11 @@ final class BackgroundSync: ObservableObject {
     }
 
     func start(_ sources: [AutoSync.Source], store: BookStore) {
+        // A run that only still shows how it ended does not stand in the way.
+        if unfinished.isEmpty {
+            task?.cancel()
+            task = nil
+        }
         guard task == nil, held.isEmpty, !sources.isEmpty else { return }
         notice?.cancel()
         notice = nil
@@ -121,13 +158,17 @@ final class BackgroundSync: ObservableObject {
             added = 0
             var finished = false
             var problems: [String] = []
-            for source in sources {
+            for (index, source) in sources.enumerated() {
                 AutoSync.tried(source)
+                let title: String
                 switch source {
-                case .bank: status = .running(T("華南銀行同步中"))
-                case .invoice: status = .running(T("電子發票同步中"))
-                case .card(let card): status = .running(T("\(card.name)同步中"))
+                case .bank: title = T("華南銀行同步中")
+                case .invoice: title = T("電子發票同步中")
+                case .card(let card): title = T("\(card.name)同步中")
                 }
+                step = (title, index, sources.count)
+                report(0)
+                if away { SyncNotice.progress(title, Double(index) / Double(sources.count)) }
                 let problem: String?
                 switch source {
                 case .bank: problem = await bank(store)
@@ -192,6 +233,7 @@ final class BackgroundSync: ObservableObject {
         for _ in 0..<160 {
             if Task.isCancelled { return nil }
             await portal.tick()
+            report(portal.progress)
             if portal.finished {
                 added += portal.added
                 return portal.problem.map { T("華南銀行") + "：" + $0 }
@@ -212,9 +254,11 @@ final class BackgroundSync: ObservableObject {
         if LoginGate.blocked(InvoicePortal.site) { return T("電子發票：上次登入沒有成功，請開啟「電子發票」確認帳密") }
         if portal.needsStart { return T("電子發票：請先手動同步一次") }
         hide(portal.makeWebView())
-        for _ in 0..<160 {
+        for tick in 0..<160 {
             if Task.isCancelled { return nil }
             await portal.tick()
+            // The page says nothing of how far it is; most runs end well within these steps.
+            report(Double(tick) / 20)
             if portal.finished {
                 added += portal.autoImport(portal.invoices, into: store)
                 _ = store.takeError()
@@ -237,9 +281,10 @@ extension BackgroundSync {
     fileprivate func transit(_ card: TransitCard, _ store: BookStore) async -> String? {
         let portal = TransitPortal(card: card)
         hide(portal.view)
-        for _ in 0..<40 {
+        for tick in 0..<40 {
             if Task.isCancelled { return nil }
             await portal.tick()
+            report(Double(tick) / 10)
             if !portal.rows.isEmpty {
                 let before = added + PendingInbox.shared.items.count
                 if let problem = book(portal.rows, card: card, store: store) { return problem }
@@ -287,17 +332,47 @@ extension BackgroundSync {
     }
 }
 
-/// The notice that the sync on opening the app is over.
+/// The notices of a sync: how far it is while the app is away, and that it is over.
 enum SyncNotice {
     static let id = "sync.done"
+    private static let progressId = "sync.progress"
+
+    private static func bar(_ progress: Double) -> String {
+        let full = Int((min(max(progress, 0), 1) * 10).rounded(.down))
+        return String(repeating: "▓", count: full) + String(repeating: "░", count: 10 - full) + " \(full * 10)%"
+    }
+
+    /// Replaces the one before it, without a sound.
+    static func progress(_ title: String, _ progress: Double) {
+        show(title, bar(progress))
+    }
+
+    static func paused() {
+        show(T("同步中斷"), T("回到 App 後繼續"))
+    }
+
+    private static func show(_ title: String, _ body: String) {
+        guard Automation.notify else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: progressId, content: content, trigger: nil))
+    }
+
+    static func clearProgress() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [progressId])
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [progressId])
+    }
 
     static func post(finished: Bool, added: Int, waiting: Int, excluded: Int = 0, problems: [String]) {
+        clearProgress()
         guard Automation.notify else { return }
         var lines = problems
         if finished && excluded > 0 { lines.insert(T("\(excluded) 筆已記過，已排除"), at: 0) }
         if finished {
             lines.insert(added + waiting == 0 ? T("沒有新明細") : T("新增 \(added) 筆，\(waiting) 筆待確認"), at: 0)
         }
+        if finished && problems.isEmpty { lines.append(bar(1)) }
         Reminders.requestPermission { allowed in
             guard allowed else { return }
             let content = UNMutableNotificationContent()

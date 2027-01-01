@@ -432,6 +432,17 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var cardRows: [BankRow]?
     private var cardStarted = false
 
+    /// How much of a run is read: the card's periods, then the accounts.
+    var progress: Double {
+        let ranges = Self.cardRanges
+        let accounts = mappedAccounts
+        guard !accounts.isEmpty else { return 0 }
+        let cards = cardDone ? ranges.count : cardStarted ? ranges.firstIndex(of: card.range) ?? 0 : 0
+        var read = Double(accounts.filter(done.contains).count)
+        if !spans.isEmpty { read += Double(part) / Double(spans.count) }
+        return (Double(cards) + read) / Double(ranges.count + accounts.count)
+    }
+
     private var mappedAccounts: [String] { bankAccounts.map(\.id).filter { !(mapping[$0] ?? "").isEmpty } }
 
     /// The account known to be the card's before any account page is read: the one whose entries

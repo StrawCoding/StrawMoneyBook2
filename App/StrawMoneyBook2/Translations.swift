@@ -1356,6 +1356,11 @@ AI 查帳|AI audit|AI 帳簿チェック
 取消排除|Keep it|除外を取り消す
 排除這筆|Remove this one|この記録を除外
 銀行明細沒有完整涵蓋這段期間。請先把起始日期選到期間開頭並同步一次。|Bank lines do not cover this whole period. Set the start date to the beginning of the period and sync once.|銀行明細がこの期間をすべて網羅していません。開始日を期間の最初にして一度同期してください。
+一鍵同步|Sync now|一括同期
+一鍵同步需要會員、同步條款與已儲存的帳密（功能 → 同步與匯入）|Sync now needs membership, the sync terms and a saved login (Features → Sync & import)|一括同期には会員登録、同期の利用規約、保存済みのログイン情報が必要です（機能 → 同期と取込）
+同步中斷|Sync paused|同期を中断しました
+回到 App 後繼續|Open the app to continue|アプリに戻ると再開します
+同步中請勿離開 App|Stay in the app while it syncs|同期中はアプリを離れないでください
 看過了，清除|Seen, clear them|確認済みとして消す
 已記為：{0} {1}|Recorded as {0} {1}|記録済み：{0} {1}
 查看或修改原紀錄|View or edit the entry|元の記録を表示・編集

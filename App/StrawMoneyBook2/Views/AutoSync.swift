@@ -52,6 +52,7 @@ struct PortalCover: View {
                     NavigationLink(T("匯入紀錄")) { ImportLogView() }
                 } else {
                     ProgressView()
+                    Text(T("同步中請勿離開 App")).font(.footnote).themeColor(\.muted)
                 }
                 Text(status).multilineTextAlignment(.center).themeColor(\.muted)
             }

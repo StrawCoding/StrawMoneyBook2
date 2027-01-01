@@ -68,6 +68,7 @@ struct HomeView: View {
             HStack {
                 Text(T("首頁")).font(.system(size: 28, weight: .bold)).foregroundColor(theme.text)
                 Spacer()
+                SyncButton()
                 Menu {
                     ForEach(store.book.ledgers) { ledger in
                         Button(ledger.name) { store.activeLedgerId = ledger.id }
