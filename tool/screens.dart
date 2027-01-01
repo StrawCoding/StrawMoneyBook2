@@ -7,7 +7,6 @@ import 'package:strawmoneybook2/app/store.dart';
 import 'package:strawmoneybook2/app/sync/bank.dart';
 import 'package:strawmoneybook2/core/bank_parse.dart';
 import 'package:strawmoneybook2/core/ledger_book.dart';
-import 'package:strawmoneybook2/core/models.dart';
 import 'package:strawmoneybook2/ui/screens/accounts.dart';
 import 'package:strawmoneybook2/ui/screens/analysis.dart';
 import 'package:strawmoneybook2/ui/screens/audit.dart';
