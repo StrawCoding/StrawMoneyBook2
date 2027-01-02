@@ -83,7 +83,7 @@ struct EInvoiceView: View {
         }
         .sheet(isPresented: $choosing, onDismiss: {
             guard portal.finished else { return }
-            if !portal.incomplete, portal.invoices.allSatisfy({ bookStore.book.hasInvoice($0.number) }) { InvoicePortal.markSynced() }
+            if !portal.incomplete, portal.invoices.allSatisfy({ bookStore.book.hasInvoice($0.number) }) { portal.advance() }
         }) {
             InvoiceImportForm(invoices: portal.invoices)
         }
@@ -94,13 +94,14 @@ struct EInvoiceView: View {
             let kept = PendingInbox.shared.change { $0.add(portal.invoices, book: bookStore.book) }
             if !kept { portal.status = T("待匯入清單無法儲存，下次同步會再試") }
             else if portal.incomplete { portal.status = T("部分月份沒有查到回應，下次會再查") }
-            else { InvoicePortal.markSynced() }
+            else { portal.advance() }
         }
         .sheet(isPresented: $showingRules, onDismiss: { portal.restartIfChanged() }) { NavigationView { AutomationView() }.navigationViewStyle(.stack) }
         .themedPage()
         .onAppear {
             BackgroundSync.shared.hold("einvoice")
             portal.restartIfChanged()
+            portal.refreshStart()
         }
         .onDisappear { BackgroundSync.shared.release("einvoice") }
         .onChange(of: portal.invoices) { portal.autoImport($0, into: bookStore) }
@@ -173,6 +174,8 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
     }
 
     private var picked: Date?
+    /// What was picked when the run's range was fixed.
+    private var askedPick: Date?
     @Published var start = InvoicePortal.lastRun ?? InvoicePortal.firstChosen
         ?? Taipei.calendar.dateInterval(of: .month, for: Date())?.start ?? Date() {
         didSet {
@@ -202,6 +205,23 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
         if Date().timeIntervalSince(loadedAt) > 180 { reload() }
     }
     private var loadedAt = Date()
+
+    /// Everything was read: the date field moves on to today, and the next run asks from a little
+    /// before it.
+    func advance() {
+        Self.markSynced()
+        // A day picked since has not been asked from yet.
+        guard picked == askedPick else { return }
+        start = Date()
+        (picked, askedPick) = (nil, nil)
+    }
+
+    /// A screen left open may have been overtaken by a run behind the app.
+    func refreshStart() {
+        guard needsStart || finished, picked == nil, let day = Self.lastRun, day != start else { return }
+        start = day
+        picked = nil
+    }
     private var filled = false
     /// The picture code is read for the user a few times per visit.
     private var codeTries = 0
@@ -285,6 +305,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
         // Once the page has asked for invoices itself, every month is asked for the same way.
         if !directTried, await run("!!window.__smbApi") as? Bool == true {
             directTried = true
+            askedPick = picked
             if await queryDirect() {
                 (needsHelp, finished) = (false, true)
                 return
@@ -299,6 +320,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
             }
             return
         }
+        if month == 0, !queried { askedPick = picked }
         let ranges = ranges().map { [Self.roc($0.start), Self.roc($0.end)] }
         if queried {
             // Give the platform's answer time to arrive before the next month.

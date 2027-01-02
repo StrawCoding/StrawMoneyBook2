@@ -20,7 +20,7 @@ struct PortalCover: View {
     /// Something about this site worth knowing today.
     var note: String? = nil
     /// Under the button that starts the sync.
-    var startHint: String? = T("之後每次都查這一天到今天，也可以再改。")
+    var startHint: String? = T("同步完會換成當天，下次從那天接著查。自己改日期的話，只取那天之後的明細。")
 
     @State private var code = ""
 

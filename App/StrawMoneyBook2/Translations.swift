@@ -1228,7 +1228,7 @@ adjustment amountMinor 不能為 0|An adjustment cannot be 0|調整額は0にで
 記一筆|Add entry|記帳する
 從哪一天開始查詢？|Query from which day?|どの日から照会しますか？
 開始同步|Start sync|同期を開始
-之後每次都查這一天到今天，也可以再改。|Every sync covers this day up to today; you can still change it.|毎回この日から今日までを照会します。日付は変更できます。
+同步完會換成當天，下次從那天接著查。自己改日期的話，只取那天之後的明細。|After a sync this moves to that day, and the next sync continues from it. If you change the date, only entries from that day on are taken.|同期後はその日に変わり、次回はそこから続けます。日付を変更すると、その日以降の明細のみ取得します。
 起始日期|From|開始日
 機器學習分類|Learned categories|学習分類
 銀行同步（華南銀行）|Bank sync (Hua Nan)|銀行同期（華南銀行）

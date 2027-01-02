@@ -19,7 +19,7 @@ targets:
       path: App/StrawMoneyBook2/Info.plist
       properties:
         CFBundleDisplayName: StrawMB
-        CFBundleShortVersionString: "0.97.6"
+        CFBundleShortVersionString: "0.97.7"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         CFBundleURLTypes: [{CFBundleURLSchemes: [strawmb2]}]

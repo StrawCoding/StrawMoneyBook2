@@ -180,7 +180,10 @@ private struct BankPortalView: View {
             SourceSettingsSheet(site: .bank)
         }
         .themedPage()
-        .onAppear { portal.restartIfChanged() }
+        .onAppear {
+            portal.restartIfChanged()
+            portal.refreshStart()
+        }
         .sheet(item: $portal.preview) { BankImportForm(preview: $0) }
         .sheet(isPresented: $portal.needsMapping) { BankMappingForm(portal: portal) }
         .sheet(item: $shared) { ShareSheet(url: $0.url) }
@@ -362,11 +365,14 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         return time > 0 ? Date(timeIntervalSince1970: time) : nil
     }
 
-    /// What the date field shows: the day the user chose, which is also where every query starts.
-    @Published var start = BankPortal.saved(BankPortal.floorKey) ?? BankPortal.saved(BankPortal.firstKey)
+    /// What the date field shows: the day of the last finished sync, or the day the user chose since.
+    @Published var start = BankPortal.saved(BankPortal.syncedKey) ?? BankPortal.saved(BankPortal.floorKey) ?? BankPortal.saved(BankPortal.firstKey)
         ?? Taipei.calendar.dateInterval(of: .month, for: Date())?.start ?? Date() {
         didSet {
+            guard !advancing else { return }
             UserDefaults.standard.set(start.timeIntervalSince1970, forKey: BankPortal.floorKey)
+            UserDefaults.standard.removeObject(forKey: BankPortal.syncedKey)
+            BankPortal.rangeRevision += 1
             // Another first day asks for other lines of the periods already read.
             UserDefaults.standard.removeObject(forKey: BankPortal.cardReadKey)
             if !cardStarted { resetCards() }
@@ -389,8 +395,14 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     func confirmStart() {
         finished = false
-        UserDefaults.standard.set(start.timeIntervalSince1970, forKey: Self.floorKey)
-        UserDefaults.standard.set(start.timeIntervalSince1970, forKey: Self.firstKey)
+        // The day shown may be the last sync's; the chosen one stays what it was.
+        if Self.floorDay == nil {
+            UserDefaults.standard.set(start.timeIntervalSince1970, forKey: Self.floorKey)
+        }
+        // Tells a run behind the app that the first one has been started by hand.
+        if Self.saved(Self.firstKey) == nil {
+            UserDefaults.standard.set((Self.saved(Self.floorKey) ?? start).timeIntervalSince1970, forKey: Self.firstKey)
+        }
         needsStart = false
         // A login page left open for long may have run out.
         if !signedIn, Date().timeIntervalSince(loadedAt) > 180 { reload() }
@@ -398,6 +410,32 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var loadedAt = Date()
 
     private static let floorKey = "bank.hncb.floor"
+    /// The day of the last sync that read everything; gone once the user picks a day.
+    private static let syncedKey = "bank.hncb.synced"
+    private var advancing = false
+
+    /// The date field moves on to today. What is taken from the bank still starts at the chosen day,
+    /// as a card purchase may show up days after it was made.
+    private func advance() {
+        let now = Date()
+        UserDefaults.standard.set(now.timeIntervalSince1970, forKey: Self.syncedKey)
+        show(now)
+    }
+
+    /// Sets the field without it counting as a day picked by the user.
+    private func show(_ day: Date) {
+        advancing = true
+        start = day
+        advancing = false
+    }
+
+    /// A screen left open may have been overtaken by a run behind the app.
+    func refreshStart() {
+        guard needsStart || finished,
+              let day = Self.saved(Self.syncedKey) ?? Self.saved(Self.floorKey) ?? Self.saved(Self.firstKey),
+              day != start else { return }
+        show(day)
+    }
 
     /// The day the user chose to start from: nothing dated before it is taken from the bank.
     static var floorDay: String? {
@@ -475,6 +513,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var part = 0
     /// Where the account being read was asked from.
     private var askedFrom: CivilDate?
+    /// Grows whenever what has been read so far no longer counts.
+    private static var rangeRevision = 0
+    /// Its value when the run's range was fixed.
+    private var askedRevision: Int?
     private var spans: [DayRange] = []
     private var collected: [BankRow] = []
 
@@ -549,7 +591,11 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published private(set) var finished = false {
         didSet {
             guard finished, !oldValue else { return }
-            if problem == nil { AutoSync.succeeded(.bank) }
+            if problem == nil {
+                AutoSync.succeeded(.bank)
+                // Not when a day was picked, or the book replaced, while this run was reading.
+                if askedRevision == Self.rangeRevision { advance() }
+            }
             BankStore.shared.synced()
         }
     }
@@ -613,8 +659,9 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     /// After a restore the older book needs its days asked for again.
     static func forgetProgress() {
+        rangeRevision += 1
         for key in UserDefaults.standard.dictionaryRepresentation().keys
-        where key.hasPrefix(lastKey) || key == runKey || key == cardReadKey { UserDefaults.standard.removeObject(forKey: key) }
+        where key.hasPrefix(lastKey) || key == runKey || key == cardReadKey || key == syncedKey { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     static func synced(_ bankAccount: String) {
@@ -630,11 +677,20 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     }
 
     func resetMapping() {
+        Self.rangeRevision += 1
+        askedRevision = nil
+        // Older versions kept the chosen day under the first key only.
+        let chosen = Self.saved(Self.floorKey) ?? Self.saved(Self.firstKey)
         UserDefaults.standard.removeObject(forKey: Self.mapKey)
         for account in bankAccounts { UserDefaults.standard.removeObject(forKey: "\(Self.lastKey).\(account.id)") }
         UserDefaults.standard.removeObject(forKey: Self.runKey)
         UserDefaults.standard.removeObject(forKey: Self.cardReadKey)
         UserDefaults.standard.removeObject(forKey: Self.firstKey)
+        UserDefaults.standard.removeObject(forKey: Self.syncedKey)
+        if let chosen {
+            UserDefaults.standard.set(chosen.timeIntervalSince1970, forKey: Self.floorKey)
+            show(chosen)
+        }
         needsStart = true
         (done, part, collected, spans) = ([], 0, [], [])
         (queried, saidEmpty, finished, idle, problem, added) = (nil, false, false, 0, nil, 0)
@@ -1114,10 +1170,12 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         }
     }
 
-    /// The chosen day up to today, every time.
+    /// The chosen day, or a little before the last finished sync, up to today.
     private func windows() -> [DayRange] {
-        let from = max(Self.saved(Self.floorKey) ?? Self.saved(Self.firstKey) ?? start, Self.earliest)
-        return SyncRange.split(from: Taipei.day(from), to: Taipei.day(Date()), days: 89)
+        let chosen = max(Self.saved(Self.floorKey) ?? Self.saved(Self.firstKey) ?? start, Self.earliest)
+        askedRevision = Self.rangeRevision
+        let from = SyncRange.begin(chosen: Taipei.day(chosen), synced: Self.saved(Self.syncedKey).map(Taipei.day))
+        return SyncRange.split(from: from, to: Taipei.day(Date()), days: 89)
     }
 
     /// ROC year, month, day of both ends, as the bank's form wants them.
