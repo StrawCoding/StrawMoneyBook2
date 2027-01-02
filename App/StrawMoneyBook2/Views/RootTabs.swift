@@ -3,9 +3,11 @@ import StrawCore
 
 /// SMB `nav-items.js`：首頁／分析／資產／功能／設定。
 struct RootTabs: View {
-    @State private var tab = 0
+    @State private var tab: Int
     @State private var adding = false
     @ObservedObject private var audit = AuditInbox.shared
+
+    init(tab: Int = 0) { _tab = State(initialValue: tab) }
     @ObservedObject private var sync = BackgroundSync.shared
     @EnvironmentObject private var store: BookStore
     @EnvironmentObject private var membership: Membership

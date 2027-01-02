@@ -50,6 +50,8 @@ struct StrawMoneyBook2App: App {
                             introPending = true
                             LoginVault.deleteAll()
                         }
+                } else if let shot = UserDefaults.standard.string(forKey: "shot") {
+                    ShotHost(name: shot)
                 } else if introPending {
                     IntroView { introPending = false }
                 } else {

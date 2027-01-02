@@ -106,7 +106,7 @@ struct PendingView: View {
     @State private var showRecorded = false
     @State private var editing: StrawCore.Transaction?
     /// Bank and invoices are looked at and saved one at a time.
-    @State private var showInvoices = PendingInbox.shared.items.bank.isEmpty
+    @State private var showInvoices = UserDefaults.standard.string(forKey: "shot") == "pending-invoice"
 
     /// The picked lines of the page on screen.
     private var pickedHere: Set<String> {

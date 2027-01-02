@@ -47,6 +47,10 @@ struct TextEntryView: View {
                 }
                 if let message { Text(message).themeColor(\.muted) }
             }
+            .onAppear {
+                text = "昨天晚餐 250 薪轉戶\n早上買咖啡 65\n搭公車 30 錢包\n電影票 330 信用卡"
+                drafts = store.book.parseEntries(text, ledgerId: store.activeLedgerId, today: store.today)
+            }
             .navigationTitle(T("AI 記帳"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(T("關閉")) { dismiss() } } }
