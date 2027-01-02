@@ -37,8 +37,9 @@ public struct CardSync {
     private var emptyLooksSeen = 0, loadingLooks = 0
     /// Looks in a row at a statement page without its form.
     private var formless = 0
-    /// The current period (1) was read and had lines. An empty answer is no proof that it was read.
-    public private(set) var currentRead = false
+    /// The latest purchase day in the current period (1); nil when it was not read or had no lines.
+    /// An empty answer is no proof that it was read.
+    public private(set) var currentLatest: String?
     /// Some period could not be read.
     public private(set) var failed = false
     /// Looks at an answer without a purchase before it is believed: the lines may still be coming.
@@ -151,9 +152,15 @@ public struct CardSync {
         return Set(picked).union([0, 1]).sorted()
     }
 
-    public static func purchaseCount(_ tables: [[[String]]]) -> Int {
-        BankRow.huaNan(tables: tables).filter { $0.summary.hasPrefix("刷卡") }.count
+    private static func purchases(_ tables: [[[String]]], today: CivilDate? = nil) -> [BankRow] {
+        BankRow.huaNan(tables: tables, today: today).filter { $0.summary.hasPrefix("刷卡") }
     }
+
+    public static func purchaseCount(_ tables: [[[String]]]) -> Int { purchases(tables).count }
+
+    /// Whether the current period can be left out until the next one begins: it showed purchases from
+    /// the chosen day on. With only older ones, what the user is waiting for may still come.
+    public func currentReached(_ since: String) -> Bool { currentLatest.map { $0 >= since } ?? false }
 
     /// Whether the page being watched has finished answering. A statement's column names show before
     /// its lines do: lines count once they stop arriving, and having none only after a wait that
@@ -186,7 +193,7 @@ public struct CardSync {
 
     /// One period's answer; false when that was the last period.
     public mutating func take(_ tables: [[[String]]], today: CivilDate? = nil) -> Bool {
-        if range == 1, Self.purchaseCount(tables) > 0 { currentRead = true }
+        if range == 1 { currentLatest = Self.purchases(tables, today: today).map(\.dayKey).max() }
         read += unseen(tables)
         (submitted, tries, opens, reload, retries) = (false, 0, 0, false, 0)
         (busy, shown, restarted, started) = (false, false, false, nil)

@@ -9,7 +9,7 @@ struct EInvoiceView: View {
     private var hidden: Bool { Automation.sync(InvoicePortal.site) && !showPage && !portal.needsHelp }
     @EnvironmentObject private var store: BookStore
     @EnvironmentObject private var membership: Membership
-    @StateObject private var portal = InvoicePortal()
+    @StateObject private var portal = InvoicePortal(asking: true)
     @State private var choosing = false
     @State private var signed = Consent.record != nil
     @State private var settingLogin = false
@@ -28,6 +28,9 @@ struct EInvoiceView: View {
                         Button(T("用已儲存的帳密登入")) { portal.confirmLogin() }.padding(8)
                     }
                     if !hidden { Text(portal.status).font(.footnote).themeColor(\.muted).padding(8) }
+                    if !hidden, portal.needsStart, Automation.sync(InvoicePortal.site) {
+                        Button(T("開始同步")) { portal.confirmStart() }.padding(.bottom, 8)
+                    }
                     ZStack {
                         PortalWebView(portal: portal).accessibilityHidden(hidden)
                         if hidden {
@@ -36,7 +39,8 @@ struct EInvoiceView: View {
                                         submit: { portal.submit($0) }, setUpLogin: { settingLogin = true },
                                         reload: { portal.reload() }, start: $portal.start,
                                         earliest: InvoicePortal.earliest, needsStart: portal.needsStart,
-                                        confirmStart: { portal.confirmStart() })
+                                        confirmStart: { portal.confirmStart() },
+                                        startHint: nil)
                         }
                     }
                     // Without an account only invoices matching a bank entry are written.
@@ -180,11 +184,24 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
     }
     @Published private(set) var needsStart = InvoicePortal.lastRun == nil && InvoicePortal.firstChosen == nil
 
-    func confirmStart() {
-        picked = start
-        UserDefaults.standard.set(start.timeIntervalSince1970, forKey: Self.firstKey)
-        needsStart = false
+    /// The screen: every visit waits for the user to look at the day and press the button. A run
+    /// behind the app does not.
+    convenience init(asking: Bool) {
+        self.init()
+        if asking { needsStart = true }
     }
+
+    func confirmStart() {
+        // Later on a day left as it was still asks from a little before the last run.
+        if Self.lastRun == nil {
+            picked = start
+            UserDefaults.standard.set(start.timeIntervalSince1970, forKey: Self.firstKey)
+        }
+        needsStart = false
+        // A login page left open for long may have run out.
+        if Date().timeIntervalSince(loadedAt) > 180 { reload() }
+    }
+    private var loadedAt = Date()
     private var filled = false
     /// The picture code is read for the user a few times per visit.
     private var codeTries = 0
@@ -234,12 +251,15 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
         (answers, answersAsked, incomplete) = (0, 0, false)
         needsConfirm = false
         status = T("正在連線…")
+        loadedAt = Date()
         view?.load(URLRequest(url: Self.login))
     }
 
     /// Fills the login, then opens the carrier query and runs it (SMB `NatGovEInvoiceAutomation`).
     @MainActor
     func tick() async {
+        // Not even signed in before the button is pressed.
+        if Automation.sync(Self.site), needsStart { return }
         guard let view, !view.isLoading, view.url?.scheme == "https", let host = view.url?.host,
               host == "einvoice.nat.gov.tw" || host.hasSuffix(".einvoice.nat.gov.tw") else { return }
         if await run("!!document.querySelector('#mobile_phone')") as? Bool == true {
@@ -295,6 +315,8 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
             }
             (queried, clicks) = (false, 0)
         }
+        // The day was moved later half way.
+        guard month < ranges.count else { finished = true; return }
         answersAsked = answers
         let result = await run(Self.queryScript + "(" + jsLiteral([ranges[month], clicks < 3]) + ")") as? String
         if result == "queried" || result == "pressed" || result == "clicked" { signedIn() }

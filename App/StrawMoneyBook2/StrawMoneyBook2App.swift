@@ -161,6 +161,7 @@ struct StrawMoneyBook2App: App {
         var due = AutoSync.due(member: member, opened: opened)
         let again = BackgroundSync.shared.interrupted.filter {
             AutoSync.eligible(member: member).contains($0) && !due.contains($0)
+                && (AutoSync.lastSuccess([$0]) ?? .distantPast) <= BackgroundSync.shared.heldAt
         }
         due = again + due
         let eligible = AutoSync.eligible(member: member)

@@ -108,7 +108,7 @@ private struct BankPortalView: View {
     let revoke: () -> Void
 
     @EnvironmentObject private var store: BookStore
-    @StateObject private var portal = BankPortal()
+    @StateObject private var portal = BankPortal(asking: true)
     @State private var showPage = false
 
     /// The website shows only when asked for, or when automatic sync is off and it must be used by hand.
@@ -124,6 +124,9 @@ private struct BankPortalView: View {
     var body: some View {
         VStack(spacing: 0) {
             if !hidden { Text(portal.status).font(.footnote).themeColor(\.muted).padding(8) }
+            if !hidden, portal.needsStart, Automation.sync(BankPortal.site) {
+                Button(T("開始同步")) { portal.confirmStart() }.padding(.bottom, 8)
+            }
             if portal.needsConfirm {
                 Text(T("上次登入沒有成功。請確認帳密後再送出。")).font(.footnote).themeColor(\.danger).padding(8)
                 Button(T("用已儲存的帳密登入")) { portal.confirmLogin() }.padding(.bottom, 8)
@@ -145,7 +148,7 @@ private struct BankPortalView: View {
                                 submit: { _ in }, setUpLogin: { settingLogin = true },
                                 reload: { portal.reload() }, start: $portal.start, earliest: BankPortal.earliest,
                                 needsStart: portal.needsStart, confirmStart: { portal.confirmStart() },
-                                note: BankPortal.cardClosed ? T("每月 1 號華南暫停簽帳卡查詢，刷卡紀錄明天再同步") : nil)
+                                note: BankPortal.cardClosed ? T("每月 1 號華南暫停簽帳卡查詢，刷卡紀錄明天再同步") : portal.cardNote)
                 }
             }
             if checking {
@@ -364,6 +367,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         ?? Taipei.calendar.dateInterval(of: .month, for: Date())?.start ?? Date() {
         didSet {
             UserDefaults.standard.set(start.timeIntervalSince1970, forKey: BankPortal.floorKey)
+            // Another first day asks for other lines of the periods already read.
+            UserDefaults.standard.removeObject(forKey: BankPortal.cardReadKey)
+            if !cardStarted { resetCards() }
+            cardNote = nil
             // Kept even if this run fails or is closed half way.
             if BankPortal.saved(BankPortal.runKey) == nil {
                 UserDefaults.standard.set(start.timeIntervalSince1970, forKey: BankPortal.firstKey)
@@ -373,11 +380,22 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @Published private(set) var needsStart = BankPortal.saved(BankPortal.runKey) == nil
         && BankPortal.saved(BankPortal.firstKey) == nil
 
+    /// The screen: every visit waits for the user to look at the day and press the button. A run
+    /// behind the app does not.
+    convenience init(asking: Bool) {
+        self.init()
+        if asking { needsStart = true }
+    }
+
     func confirmStart() {
+        finished = false
         UserDefaults.standard.set(start.timeIntervalSince1970, forKey: Self.floorKey)
         UserDefaults.standard.set(start.timeIntervalSince1970, forKey: Self.firstKey)
         needsStart = false
+        // A login page left open for long may have run out.
+        if !signedIn, Date().timeIntervalSince(loadedAt) > 180 { reload() }
     }
+    private var loadedAt = Date()
 
     private static let floorKey = "bank.hncb.floor"
 
@@ -505,18 +523,20 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         set { UserDefaults.standard.set(newValue.sorted(), forKey: rangesKey) }
     }
 
-    /// A new name: earlier versions also wrote the old one when the page had only not loaded yet.
-    private static let cardReadKey = "bank.hncb.currentRead"
+    /// A new name: earlier versions also wrote the old ones when the page had only not loaded yet, or
+    /// when every line was from before the chosen day.
+    private static let cardReadKey = "bank.hncb.currentReached"
 
     /// The picked periods, and the ones a new statement period calls for.
     private static var rangesToRead: [Int] {
         CardSync.ranges(picked: cardRanges, lastRead: saved(cardReadKey).map(Taipei.day), today: Taipei.day(Date()))
     }
 
-    /// Every period asked for was read, the current one had lines, and they are kept. Until then
-    /// every sync asks for both.
+    /// Every period asked for was read, the current one had lines from the chosen day on, and they
+    /// are kept. Until then every sync asks for both.
     private func noteCardsRead() {
-        guard cardComplete, card.currentRead else { return }
+        // A day changed since the lines were picked out: they are picked anew next time.
+        guard cardComplete, cardFloor == Self.floorDay ?? "", card.currentReached(cardFloor) else { return }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.cardReadKey)
     }
 
@@ -580,6 +600,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     /// Done with every period read, and not skipped for the day.
     private var cardComplete = false
     private var rangesLogged = false
+    /// The first day the card's lines were kept from.
+    private var cardFloor = ""
+    /// Said when the card's lines are all from before the chosen day, as nothing of them shows.
+    @Published private(set) var cardNote: String?
 
     var mapping: [String: String] { Self.savedMapping }
 
@@ -613,6 +637,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         UserDefaults.standard.removeObject(forKey: Self.firstKey)
         needsStart = true
         (done, part, collected, spans) = ([], 0, [], [])
+        (queried, saidEmpty, finished, idle, problem, added) = (nil, false, false, 0, nil, 0)
         resetCards()
         clicks = 0
         asked = false
@@ -629,12 +654,15 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         (part, collected, spans) = (0, [], [])
         resetCards()
         status = T("正在連線…")
+        loadedAt = Date()
         view.load(URLRequest(url: Self.login))
     }
 
     /// One step of the script per call: fill the login, open the inquiry, query, read.
     func tick() async {
         let syncing = Automation.sync(Self.site)
+        // Not even signed in before the button is pressed.
+        if syncing, needsStart { return }
         // Checked before waiting on the page, so that one that never finishes loading is retried too.
         // A slow page is waited for, within limits, rather than cut off.
         if syncing, cardStarted, !cardDone, card.started != nil, view.isLoading { _ = card.stillLoading() }
@@ -923,7 +951,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     private func resetCards() {
         card = CardSync(ranges: Self.rangesToRead)
-        (cardComplete, rangesLogged) = (false, false)
+        (cardComplete, rangesLogged, cardNote) = (false, false, nil)
         (cardDone, cardStarted, cardRows, cardByPage) = (false, false, nil, false)
         (advanceAccounts, recordAccounts, unread) = ([], [], [])
     }
@@ -1025,7 +1053,15 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         cardComplete = complete && !Self.cardClosed
         // The way back to the account pages takes its own clicks.
         clicks = 0
-        let found = card.rows(since: Self.floorDay ?? "")
+        let floor = Self.floorDay ?? ""
+        cardFloor = floor
+        let found = card.rows(since: floor), all = card.rows(since: "")
+        if let last = all.map(\.dayKey).max() {
+            AppLog.shared.write("華南刷卡紀錄共 \(all.count) 筆，最後一筆 \(last)，起始日 \(floor) 起有 \(found.count) 筆")
+            if found.isEmpty {
+                cardNote = T("讀到 \(all.count) 筆刷卡紀錄，都在起始日 \(floor) 之前，沒有列入。要列入請把起始日改早。")
+            }
+        }
         if !found.isEmpty {
             cardRows = found
             if sureCardAccount != nil { bookWaitingCard() }

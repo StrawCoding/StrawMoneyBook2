@@ -107,11 +107,30 @@ final class CardSyncReadyTests: XCTestCase {
         var empty = CardSync(ranges: [0, 1])
         _ = empty.take(lines)
         _ = empty.take([])
-        XCTAssertFalse(empty.currentRead)
+        XCTAssertFalse(empty.currentReached(""))
         var found = CardSync(ranges: [0, 1])
         _ = found.take([])
         _ = found.take(lines)
-        XCTAssertTrue(found.currentRead)
+        XCTAssertTrue(found.currentReached(""))
+    }
+
+    /// The first day is 1 January and the period only shows December: both periods are asked for again.
+    func testACurrentPeriodWithOnlyOlderLinesIsNotSettled() {
+        let header = ["No.", "消費日", "入帳日", "消費明細", "新臺幣金額"]
+        let december = [[header, ["1", "115/12/30", "115/12/31", "某店", "100"]]]
+        let january = [[header, ["1", "115/12/30", "115/12/31", "某店", "100"], ["2", "116/01/01", "116/01/04", "某店", "50"]]]
+        var card = CardSync(ranges: [0, 1])
+        _ = card.take([])
+        _ = card.take(december)
+        XCTAssertFalse(card.currentReached("2027-01-01"))
+        XCTAssertTrue(card.currentReached("2026-12-30"))
+        XCTAssertEqual(card.rows(since: "2027-01-01").count, 0)
+        XCTAssertEqual(card.rows(since: "").count, 1)
+        card = CardSync(ranges: [0, 1])
+        _ = card.take([])
+        _ = card.take(january)
+        XCTAssertTrue(card.currentReached("2027-01-01"))
+        XCTAssertEqual(card.rows(since: "2027-01-01").map(\.dayKey), ["2027-01-01"])
     }
 
     func testLinesCountOnceTheyStopArriving() {

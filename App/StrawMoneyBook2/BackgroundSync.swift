@@ -38,6 +38,8 @@ final class BackgroundSync: ObservableObject {
     private var unfinished: [AutoSync.Source] = []
     /// Cut off when that time ran out: run again on return, without waiting for the usual pause.
     private(set) var interrupted: [AutoSync.Source] = []
+    /// When it was cut off; a source synced by hand since then is not run again.
+    private(set) var heldAt = Date.distantPast
     /// Where the run is: the source being read, and its place among them.
     private var step = (title: "", index: 0, count: 1)
     /// Behind the home screen: progress is told by notification.
@@ -46,9 +48,13 @@ final class BackgroundSync: ObservableObject {
     private weak var challenge: UIViewController?
     /// Entries booked by the run in progress.
     private var added = 0
+    /// What the card's reading had to say, for a run the user asked for.
+    private var cardNote: String?
 
     func hold(_ screen: String) {
         held.insert(screen)
+        // The screen waits for its button, so what was cut off here is run on the next return.
+        if task != nil, !unfinished.isEmpty { (interrupted, heldAt) = (unfinished, Date()) }
         cancel()
     }
 
@@ -99,7 +105,7 @@ final class BackgroundSync: ObservableObject {
     /// A half-run sign-in is not picked up again where it stopped: the source starts over.
     private func expire() {
         if task != nil {
-            interrupted = unfinished
+            (interrupted, heldAt) = (unfinished, Date())
             AppLog.shared.write("背景時間用完，同步中斷，回到 App 後重跑")
             cancel()
             SyncNotice.paused()
@@ -181,7 +187,7 @@ final class BackgroundSync: ObservableObject {
             let began = Date()
             let waiting = PendingInbox.shared.items.count
             let excluded = PendingInbox.shared.items.excludedCount
-            added = 0
+            (added, cardNote) = (0, nil)
             var finished = false
             var problems: [(source: AutoSync.Source, reason: String)] = []
             /// Failures the user has been told about before.
@@ -223,7 +229,7 @@ final class BackgroundSync: ObservableObject {
                                 // Without any source finished, the notice has to say why.
                                 problems: problems.map(\.reason) + (finished ? [] : repeated),
                                 notes: sources.contains(.bank) && BankPortal.cardClosed
-                                    ? [T("每月 1 號華南暫停簽帳卡查詢，刷卡紀錄明天再同步")] : [])
+                                    ? [T("每月 1 號華南暫停簽帳卡查詢，刷卡紀錄明天再同步")] : manual ? [cardNote].compactMap { $0 } : [])
             }
             if Automation.notify { for problem in problems { AutoSync.tell(problem.source, problem.reason) } }
             // A run that ends at once would only flicker.
@@ -294,6 +300,7 @@ final class BackgroundSync: ObservableObject {
             report(portal.progress)
             if portal.finished {
                 added += portal.added
+                cardNote = portal.cardNote
                 return portal.problem.map { T("華南銀行") + "：" + $0 }
             }
             // The "are you human" box did not pass by itself; only the user may tick it.

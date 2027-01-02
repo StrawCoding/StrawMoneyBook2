@@ -1283,6 +1283,7 @@ WebDAV／SFTP 伺服器|WebDAV / SFTP server|WebDAV／SFTP サーバー
 用 {0} 備份|Back up with {0}|{0} にバックアップ
 讀取簽帳卡刷卡紀錄…|Reading debit card purchases…|デビットカードの利用明細を読み込み中…
 簽帳卡刷卡紀錄沒有讀完，下次同步會再試|Card purchases were not fully read; the next sync tries again|カード明細を読み切れませんでした。次回の同期で再試行します
+讀到 {0} 筆刷卡紀錄，都在起始日 {1} 之前，沒有列入。要列入請把起始日改早。|Read {0} card records, all before the start date {1}, so none were listed. Set an earlier start date to include them.|カード明細を{0}件読み取りましたが、すべて開始日{1}より前のため追加していません。含めるには開始日を早めてください。
 刷卡紀錄沒有新明細|No new card purchases|新しいカード利用はありません
 AI 查帳|AI audit|AI 帳簿チェック
 月帳|Month|月

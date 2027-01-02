@@ -14,11 +14,13 @@ struct PortalCover: View {
     let reload: () -> Void
     @Binding var start: Date
     let earliest: Date
-    /// First sync: nothing is asked for until the user has picked the day.
+    /// Nothing is asked for until the user has looked at the day and pressed the button.
     let needsStart: Bool
     let confirmStart: () -> Void
     /// Something about this site worth knowing today.
     var note: String? = nil
+    /// Under the button that starts the sync.
+    var startHint: String? = T("之後每次都查這一天到今天，也可以再改。")
 
     @State private var code = ""
 
@@ -31,7 +33,7 @@ struct PortalCover: View {
                 Text(T("從哪一天開始查詢？")).font(.headline)
                 StartDateRow(start: $start, earliest: earliest)
                 Button(T("開始同步"), action: confirmStart).buttonStyle(PrimaryButtonStyle())
-                Text(T("之後每次都查這一天到今天，也可以再改。")).font(.footnote).themeColor(\.muted)
+                if let startHint { Text(startHint).font(.footnote).themeColor(\.muted) }
             } else if let captcha {
                 StartDateRow(start: $start, earliest: earliest)
                 Text(T("請輸入驗證碼")).font(.headline)
@@ -48,6 +50,8 @@ struct PortalCover: View {
             } else {
                 StartDateRow(start: $start, earliest: earliest)
                 if finished {
+                    // For a day changed after the run.
+                    Button(T("開始同步"), action: reload).buttonStyle(PrimaryButtonStyle())
                     Image(systemName: "checkmark.circle.fill").font(.largeTitle).themeColor(\.ok)
                     let waiting = PendingInbox.shared.items.count
                     if waiting > 0 { NavigationLink(T("確認待匯入（\(waiting)）")) { PendingView() } }
