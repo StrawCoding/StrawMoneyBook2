@@ -21,7 +21,7 @@ targets:
         CFBundleDisplayName: StrawMB
         CFBundleDevelopmentRegion: zh-Hant
         CFBundleLocalizations: [zh-Hant, en, ja]
-        CFBundleShortVersionString: "0.97.9"
+        CFBundleShortVersionString: "0.97.10"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         CFBundleURLTypes: [{CFBundleURLSchemes: [strawmb2]}]
