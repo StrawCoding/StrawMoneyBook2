@@ -322,7 +322,9 @@ extension LedgerBook {
             if revoked.contains(where: { $0.hasPrefix(row.id + "-") }) { return false }
             if ids.contains("\(row.id)-\(accountId)") { return false }
             let key = "\(row.dayKey)|\(row.amountMinor)"
-            guard !force.contains(row.id), let match = have[key]?.popLast() else { return true }
+            guard !force.contains(row.id),
+                  let at = have[key]?.lastIndex(where: { !(row.movesMoney && $0.hasPrefix("einvoice-")) }),
+                  let match = have[key]?.remove(at: at) else { return true }
             recorded.append((row, match))
             return false
         }
@@ -358,7 +360,7 @@ extension LedgerBook {
 
     /// Bank debits that a card top-up transfer already stands for: bank row id → transfer id. Only
     /// lines that name a stored-value card are paired by themselves, the nearest days first.
-    private func topUpPairs(_ rows: [BankRow], accountId: String) -> [String: String] {
+    func topUpPairs(_ rows: [BankRow], accountId: String) -> [String: String] {
         let free = freeTopUps.filter { $0.accountId == accountId }
         let gone = Set((importLog ?? []).filter(\.revoked).map(\.id))
         let entries = Set(transactions.map(\.id))

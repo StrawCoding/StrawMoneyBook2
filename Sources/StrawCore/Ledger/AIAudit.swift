@@ -130,7 +130,7 @@ extension LedgerBook {
         for line in shown {
             var code = waiting[line.id] ?? "", state = code.isEmpty ? "已記帳或帳本已有相符紀錄" : "待匯入"
             if code.isEmpty && thrown.contains(line.id) {
-                state = "使用者已捨棄"
+                state = "使用者已封存"
             } else if code.isEmpty && unbooked.contains(line.id) && !known.contains(line.id) && !aside.contains(line.id) {
                 code = "b\(session.bank.count + 1)"
                 session.bank[code] = line

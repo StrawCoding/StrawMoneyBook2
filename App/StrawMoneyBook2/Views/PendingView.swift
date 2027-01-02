@@ -56,6 +56,13 @@ final class PendingInbox: ObservableObject {
         return loaded && !unsaved
     }
 
+    /// Puts an archived line back in the list. Returns what to tell the user when that did not work.
+    func putBack(_ body: (inout PendingImports) -> Bool) -> String? {
+        var moved = false
+        guard change({ moved = body(&$0) }) else { return T("待匯入清單無法儲存，下次同步會再試") }
+        return moved ? nil : T("帳本已有這筆，或已由另一筆代表，所以沒有放回。")
+    }
+
     private func save() {
         do {
             try JSONEncoder().encode(items).write(to: Self.url, options: [.atomic, .completeFileProtection])
@@ -175,6 +182,9 @@ struct PendingView: View {
                 }
             }
             recordedSections
+            Section {
+                NavigationLink { ArchiveView() } label: { FALabel(T("已封存的明細"), "fa-box-archive") }
+            }
             if let message { Text(message).themeColor(\.danger) }
         }
         .navigationTitle(T("待匯入清單"))
@@ -200,7 +210,7 @@ struct PendingView: View {
                 if allPicked { picked.subtract(idsHere) } else { picked.formUnion(idsHere) }
             }
             if !pickedHere.isEmpty {
-                ConfirmButton(T("捨棄已選（\(pickedHere.count)）"), action: discardPicked)
+                Button(T("封存已選（\(pickedHere.count)）"), action: discardPicked)
             }
         }
         let groups = batchGroups
@@ -264,7 +274,7 @@ struct PendingView: View {
         let count = undoBank.count + undoInvoices.count
         if count > 0 {
             HStack {
-                Text(T("已刪除 \(count) 筆"))
+                Text(T("已封存 \(count) 筆"))
                 Spacer()
                 Button(T("復原")) {
                     inbox.change { $0.restore(bank: undoBank, invoices: undoInvoices, book: store.book) }
@@ -292,12 +302,12 @@ struct PendingView: View {
                 Button(showRecorded ? T("隱藏已排除的明細（\(count)）") : T("顯示已排除的明細（\(count)）")) {
                     showRecorded.toggle()
                 }
-                Button(T("看過了，清除")) {
+                Button(T("看過了，封存")) {
                     inbox.change { $0.dismissRecorded(invoices: showInvoices) }
                     showRecorded = false
                 }
             } footer: {
-                Text(T("帳本裡已有相同的紀錄，這些明細不會寫入。判斷錯的可以改回來。7 天後自動隱藏。"))
+                Text(T("帳本裡已有相同的紀錄，這些明細不會寫入。判斷錯的可以改回來。7 天後自動封存。"))
             }
         }
         if showRecorded {
@@ -326,7 +336,7 @@ struct PendingView: View {
             EntryRow(title: title, detail: day,
                      notes: entry.map { [T("已記為：\($0.dayKey) \(recordedName($0))")] } ?? [],
                      amount: amount, tone: \.muted)
-                .swipeActions(edge: .trailing) { Button(T("刪除"), role: .destructive, action: discard) }
+                .swipeActions(edge: .trailing) { Button(T("封存"), action: discard).tint(.orange) }
             if let entry { Button(T("查看或修改原紀錄")) { editing = entry } }
             if let merge { Button(T("併成一筆（記在銀行帳戶）"), action: merge) }
             Button(T("仍要匯入"), action: force)
@@ -378,7 +388,7 @@ struct PendingView: View {
                              amount: amount, tone: income ? \.ok : \.danger)
                 }
             }
-            .swipeActions(edge: .trailing) { Button(T("刪除"), role: .destructive, action: discard) }
+            .swipeActions(edge: .trailing) { Button(T("封存"), action: discard).tint(.orange) }
             if picked.contains(id) {
                 let kind: CategoryKind = income ? .income : .expense
                 ChoiceRows(categories: store.book.categories.filter {

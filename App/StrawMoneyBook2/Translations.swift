@@ -1330,7 +1330,7 @@ AI 查帳|AI audit|AI 帳簿チェック
 這筆銀行明細無法補記|This bank line cannot be added|この銀行明細は追加できません
 跨幣別轉帳的金額請在帳本裡修改|Change a cross-currency amount in the book itself|通貨をまたぐ振替の金額は帳簿で変更してください
 相關的修改要一起套用|Linked changes must be applied together|関連する変更はまとめて反映してください
-捨棄已選（{0}）|Discard selected ({0})|選択分を破棄（{0}）
+封存已選（{0}）|Archive selected ({0})|選択分をアーカイブ（{0}）
 批量修改{0}（{1} 筆）|Edit {0} together ({1})|{0}を一括変更（{1} 件）
 多種分類|Mixed|複数のカテゴリ
 刷卡查詢期別|Card statement periods|カード明細の期間
@@ -1343,10 +1343,10 @@ AI 查帳|AI audit|AI 帳簿チェック
 {0}同步中|Syncing {0}|{0}を同期中
 同步完成，新增 {0} 筆|Synced, {0} added|同期完了、{0}件追加
 已併入銀行紀錄|Merged into a bank entry|銀行の記録に統合済み
-已刪除 {0} 筆|{0} removed|{0}件削除しました
+已封存 {0} 筆|{0} archived|{0}件をアーカイブしました
 隱藏已排除的明細（{0}）|Hide excluded lines ({0})|除外した明細を隠す（{0}）
 顯示已排除的明細（{0}）|Show excluded lines ({0})|除外した明細を表示（{0}）
-帳本裡已有相同的紀錄，這些明細不會寫入。判斷錯的可以改回來。7 天後自動隱藏。|The ledger already has these, so they will not be written. You can bring back any that were judged wrong. Hidden after 7 days.|帳簿に同じ記録があるため書き込みません。誤りは元に戻せます。7日後に自動で非表示になります。
+帳本裡已有相同的紀錄，這些明細不會寫入。判斷錯的可以改回來。7 天後自動封存。|The ledger already has these, so they will not be written. You can bring back any that were judged wrong. Archived after 7 days.|帳簿に同じ記録があるため書き込みません。誤りは元に戻せます。7日後に自動でアーカイブされます。
 同步未完成，請查看通知或同步頁面|Sync didn't finish. Check the notification or the sync page|同期が完了していません。通知か同期画面を確認してください
 同步完成，沒有新明細|Synced, nothing new|同期完了、新しい明細はありません
 銀行與發票已於 {0} 同步|Bank and invoices synced at {0}|銀行とレシートは{0}に同期済み
@@ -1380,7 +1380,7 @@ AI 查帳|AI audit|AI 帳簿チェック
 同步頻率|Sync frequency|同期の頻度
 每 8 小時一次|Every 8 hours|8時間ごと
 每次開啟 App|Every time the app is opened|アプリを開くたび
-看過了，清除|Seen, clear them|確認済みとして消す
+看過了，封存|Seen, archive them|確認済みとしてアーカイブ
 已記為：{0} {1}|Recorded as {0} {1}|記録済み：{0} {1}
 查看或修改原紀錄|View or edit the entry|元の記録を表示・編集
 併成一筆（記在銀行帳戶）|Merge into one (bank account)|1件にまとめる（銀行口座）
@@ -1430,4 +1430,24 @@ iCloud、Google Drive 或伺服器|iCloud, Google Drive or your server|iCloud・
 主題與字型隨喜好調整|Themes and fonts your way|テーマとフォントを自由に
 準備就緒|All set|準備完了
 從第一筆記錄開始|Start with your first entry|最初の記録から始めましょう
+銀行讀到的明細|Lines read from the bank|銀行から読み取った明細
+已記帳|In the book|記帳済み
+待匯入|Waiting to import|取込待ち
+帳本已有相同的紀錄，沒有匯入|Left out: the book already has the same entry|同じ記録があるため取り込んでいません
+已封存，不再匯入|Archived, no longer imported|アーカイブ済みのため取り込みません
+撤回或刪除過，不再匯入|Taken back or deleted earlier, no longer imported|取消・削除済みのため取り込みません
+刷卡的另一列，由刷卡紀錄記帳|Another line of a card purchase; the card record books it|カード利用の別の行（カード明細で記帳）
+沒有列入（早於起始日，或還沒處理）|Not listed (before the start day, or not handled yet)|未掲載（開始日より前、または未処理）
+放回待匯入|Put back in the waiting list|取込待ちに戻す
+放回帳本|Put back in the book|帳簿に戻す
+還沒有從銀行讀到明細|Nothing has been read from the bank yet|銀行からまだ明細を読み取っていません
+只看沒有記帳的|Only those not in the book|未記帳のみ表示
+銀行最近 60 天讀到的每一筆，以及它現在在哪裡。|Every line the bank showed in the last 60 days, and where it is now.|直近60日に銀行から読み取った明細と、現在の状態です。
+已封存的明細|Archived lines|アーカイブした明細
+沒有封存的明細|Nothing is archived|アーカイブした明細はありません
+封存的明細不會再匯入。放回後會出現在待匯入清單，由您決定要不要寫入。|Archived lines are not imported again. Put one back and it waits in the list until you decide.|アーカイブした明細は取り込まれません。戻すと取込待ちに表示され、書き込むかどうかを選べます。
+封存|Archive|アーカイブ
+已由另一筆帳目代表（加值、退款或報銷）|Another entry stands for it (top-up, refund or claim)|別の記録が代わりに記帳済み（チャージ・返金・精算）
+等刷卡紀錄讀到後記帳|Waiting for the card record, which books it|カード明細の取得後に記帳します
+帳本已有這筆，或已由另一筆代表，所以沒有放回。|Not put back: the book already has it, or another entry stands for it.|記帳済み、または別の記録が代わりになっているため、戻していません。
 """#

@@ -20,6 +20,7 @@ struct SyncHubView: View {
             }
             Section(T("銀行")) {
                 NavigationLink { BankView() } label: { SourceLabel(site: .bank) }
+                NavigationLink { BankLinesView() } label: { FALabel(T("銀行讀到的明細"), "fa-building-columns") }
                 CustomBankRows()
             }
             Section(T("發票")) {
@@ -148,7 +149,8 @@ private struct BankPortalView: View {
                                 submit: { _ in }, setUpLogin: { settingLogin = true },
                                 reload: { portal.reload() }, start: $portal.start, earliest: BankPortal.earliest,
                                 needsStart: portal.needsStart, confirmStart: { portal.confirmStart() },
-                                note: BankPortal.cardClosed ? T("每月 1 號華南暫停簽帳卡查詢，刷卡紀錄明天再同步") : portal.cardNote)
+                                note: BankPortal.cardClosed ? T("每月 1 號華南暫停簽帳卡查詢，刷卡紀錄明天再同步") : portal.cardNote,
+                                listsLines: true)
                 }
             }
             if checking {
@@ -949,6 +951,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     @discardableResult
     private func book(_ read: [BankRow], bankAccount: String, complete: Bool) -> Bool {
         guard let store, let accountId = mapping[bankAccount] else { return false }
+        defer { logOutcome(read, accountId: accountId, book: store.book) }
         let floor = Self.floorDay ?? ""
         // Older lines are still matched against, so that a purchase's later lines are not taken for new
         // ones; they are only never booked or listed.
@@ -1003,6 +1006,15 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             if !kept { (problem, status) = (unkept, unkept) }
             return kept
         }
+    }
+
+    /// Where the lines went, as counts only.
+    private func logOutcome(_ rows: [BankRow], accountId: String, book: LedgerBook) {
+        let lines = rows.map { PendingImports.BankLine(row: $0, accountId: accountId) }
+        var counts: [String: Int] = [:]
+        for state in book.bankLineStates(lines, pending: PendingInbox.shared.items) { counts[state.logName, default: 0] += 1 }
+        AppLog.shared.write("華南讀到 \(rows.count) 筆："
+            + counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: "、"))
     }
 
     private func resetCards() {

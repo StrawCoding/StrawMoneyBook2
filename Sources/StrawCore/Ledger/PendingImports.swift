@@ -6,12 +6,18 @@ public struct PendingImports: Codable, Equatable {
         public let row: BankRow
         public let accountId: String
         public var id: String { row.id + "-" + accountId }
+
+        public init(row: BankRow, accountId: String) { (self.row, self.accountId) = (row, accountId) }
     }
 
     public private(set) var bank: [BankLine] = []
     public private(set) var invoices: [EInvoice] = []
-    /// Bank lines the user threw away, so that the next fetch of the same days leaves them out.
+    /// Ids of the lines the user archived, so that the next fetch of the same days leaves them out.
     public private(set) var discarded: [String]?
+    /// The archived lines themselves. Earlier versions kept only the ids; those lines join when a
+    /// sync reads them again.
+    public private(set) var archivedBank: [BankLine]?
+    public private(set) var archivedInvoices: [EInvoice]?
 
     /// Lines the book seems to hold already. Not counted; the user can take one back (`force`).
     public private(set) var recordedBank: [RecordedBankLine]?
@@ -36,6 +42,8 @@ public struct PendingImports: Codable, Equatable {
     /// How long a set-aside line stays in view. It is still kept after that, so that a later fetch
     /// does not bring it up again and deleting the record it matched still returns it to the list.
     static let recordedDays = 7
+    /// Several years of lines: what is archived is kept.
+    static let archiveLimit = 20_000
 
     private func inView(_ id: String, today: String) -> Bool {
         guard let since = recordedSince?[id] else { return true }
@@ -67,17 +75,23 @@ public struct PendingImports: Codable, Equatable {
     }
 
     /// Drops the waiting HuaNan lines from before the day the user chose. They are not marked as
-    /// thrown away: choosing an earlier day brings them back with the next sync.
+    /// thrown away: choosing an earlier day brings them back with the next sync. What the user asked
+    /// back line by line stays.
     public mutating func dropBank(before day: String) {
-        func early(_ line: BankLine) -> Bool { line.row.id.hasPrefix("bank-hncb-") && line.row.dayKey < day }
+        let asked = Set(forced ?? [])
+        func early(_ line: BankLine) -> Bool {
+            line.row.id.hasPrefix("bank-hncb-") && line.row.dayKey < day && !asked.contains(line.id)
+        }
         bank.removeAll(where: early)
-        recordedBank = Self.list((recordedBank ?? []).filter { !early($0.line) }, limit: 200)
+        // What the user has archived from the set-aside lines stays with the archive.
+        recordedBank = Self.list((recordedBank ?? []).filter { !early($0.line) || recordedSince?[$0.id] == "" }, limit: 1000)
     }
 
     /// Adds what was gathered while the kept list could not be read.
     public mutating func merge(_ other: PendingImports) {
         let gone = (discarded ?? []) + (other.discarded ?? []).filter { !(discarded ?? []).contains($0) }
-        if !gone.isEmpty { discarded = Array(gone.suffix(500)) }
+        if !gone.isEmpty { discarded = Array(gone.suffix(Self.archiveLimit)) }
+        archive(bank: other.archivedBank ?? [], invoices: other.archivedInvoices ?? [])
         let have = Set(bank.map(\.id)), numbers = Set(invoices.map(\.number))
         bank += other.bank.filter { !have.contains($0.id) }
         invoices += other.invoices.filter { !numbers.contains($0.number) }
@@ -92,6 +106,16 @@ public struct PendingImports: Codable, Equatable {
         if let since = other.recordedSince { recordedSince = since.merging(recordedSince ?? [:]) { _, mine in mine } }
         forced = Self.list((forced ?? []) + (other.forced ?? []).filter { !(forced ?? []).contains($0) })
         review = Self.list((review ?? []) + (other.review ?? []).filter { !(review ?? []).contains($0) })
+    }
+
+    /// Keeps these with the archived lines. Only what is marked as archived stays there.
+    private mutating func archive(bank lines: [BankLine], invoices list: [EInvoice]) {
+        let gone = Set(discarded ?? [])
+        let held = Set((archivedBank ?? []).map(\.id)), papers = Set((archivedInvoices ?? []).map(\.number))
+        archivedBank = Self.list(((archivedBank ?? []) + lines.filter { !held.contains($0.id) }).filter { gone.contains($0.id) },
+                                 limit: Self.archiveLimit)
+        archivedInvoices = Self.list(((archivedInvoices ?? []) + list.filter { !papers.contains($0.number) })
+            .filter { gone.contains("einvoice-" + $0.number) }, limit: Self.archiveLimit)
     }
 
     /// An empty list is left out of the file; the newest are kept.
@@ -136,6 +160,7 @@ public struct PendingImports: Codable, Equatable {
         all += (recordedBank ?? []).filter { $0.line.accountId == accountId }.map(\.line.row)
         let have = Set(all.map(\.id))
         let gone = Set(discarded ?? [])
+        archive(bank: rows.filter { !$0.isAccountAdvance }.map { BankLine(row: $0, accountId: accountId) }, invoices: [])
         // A later fetch that doubts a waiting line marks it.
         let marked = Set(rows.filter { $0.maybeRepeat == true }.map(\.id))
         for i in all.indices where marked.contains(all[i].id) { all[i].maybeRepeat = true }
@@ -155,13 +180,14 @@ public struct PendingImports: Codable, Equatable {
         }
         aside += matched.recorded.filter { !$0.row.isAccountAdvance }.map { RecordedBankLine(line: BankLine(row: $0.row, accountId: accountId), match: $0.match) }
         // The cap drops the oldest days, whichever account they are in.
-        recordedBank = Self.list(aside.sorted { ($0.line.row.dayKey, $0.id) < ($1.line.row.dayKey, $1.id) }, limit: 200)
+        recordedBank = Self.list(aside.sorted { ($0.line.row.dayKey, $0.id) < ($1.line.row.dayKey, $1.id) }, limit: 1000)
     }
 
     public mutating func add(_ found: [EInvoice], book: LedgerBook) {
         var all = invoices + (recordedInvoices ?? []).map(\.invoice)
         let have = Set(all.map(\.number))
         let gone = Set(discarded ?? [])
+        archive(bank: [], invoices: found)
         var seen = have
         all += found.filter { seen.insert($0.number).inserted }
         var listed: Set<String> = []
@@ -174,7 +200,7 @@ public struct PendingImports: Codable, Equatable {
         invoices = all.filter { matches[$0.number] == nil }
         recordedInvoices = Self.list(all.compactMap { invoice in
             matches[invoice.number].map { RecordedInvoice(invoice: invoice, match: $0) }
-        }.reversed(), limit: 200)
+        }.reversed(), limit: 1000)
     }
 
     /// Drops what has been booked since it was fetched, and looks again at what was set aside.
@@ -193,32 +219,69 @@ public struct PendingImports: Codable, Equatable {
         prune(book: book)
     }
 
+    /// The user wants this line the bank showed, whatever became of it: it waits like any other.
+    /// False, with nothing changed, when another entry or line stands for it or it is booked.
+    public mutating func takeBack(_ line: BankLine, book: LedgerBook) -> Bool {
+        var next = self
+        next.unarchive(line.id)
+        next.add([line.row], accountId: line.accountId, book: book)
+        guard next.bank.contains(where: { $0.id == line.id }) else { return false }
+        self = next
+        return true
+    }
+
+    public mutating func takeBack(_ invoice: EInvoice, book: LedgerBook) -> Bool {
+        var next = self
+        next.unarchive("einvoice-" + invoice.number)
+        next.add([invoice], book: book)
+        guard next.invoices.contains(where: { $0.number == invoice.number }) else { return false }
+        self = next
+        return true
+    }
+
+    private mutating func unarchive(_ id: String) {
+        discarded = Self.list((discarded ?? []).filter { $0 != id }, limit: Self.archiveLimit)
+        forced = Self.list((forced ?? []).filter { $0 != id } + [id])
+        archive(bank: [], invoices: [])
+    }
+
     public mutating func queueReview(_ ids: [String], resolved: [String] = []) {
         let done = Set(resolved)
         let kept = (review ?? []).filter { !done.contains($0) }
-        review = Self.list(kept + ids.filter { !kept.contains($0) }, limit: 200)
+        review = Self.list(kept + ids.filter { !kept.contains($0) }, limit: 1000)
     }
 
     public mutating func finishReview(_ ids: Set<String>) {
-        review = Self.list((review ?? []).filter { !ids.contains($0) }, limit: 200)
+        review = Self.list((review ?? []).filter { !ids.contains($0) }, limit: 1000)
     }
 
     /// Takes back a `discard`.
     public mutating func restore(bank lines: [BankLine], invoices list: [EInvoice], book: LedgerBook) {
         let back = Set(lines.map(\.id) + list.map { "einvoice-" + $0.number })
-        discarded = Self.list((discarded ?? []).filter { !back.contains($0) })
+        discarded = Self.list((discarded ?? []).filter { !back.contains($0) }, limit: Self.archiveLimit)
+        archive(bank: [], invoices: [])
         for (accountId, group) in Dictionary(grouping: lines, by: \.accountId) {
             add(group.map(\.row), accountId: accountId, book: book)
         }
         add(list, book: book)
     }
 
+    /// Archives the lines: out of the list and of later syncs, but kept (`takeBack`).
     public mutating func discard(bank ids: Set<String>, invoices numbers: Set<String>) {
+        let lines = (bank + (recordedBank ?? []).map(\.line)).filter { ids.contains($0.id) }
+        let papers = (invoices + (recordedInvoices ?? []).map(\.invoice)).filter { numbers.contains($0.number) }
         bank.removeAll { ids.contains($0.id) }
-        recordedBank = Self.list((recordedBank ?? []).filter { !ids.contains($0.id) }, limit: 200)
-        recordedInvoices = Self.list((recordedInvoices ?? []).filter { !numbers.contains($0.id) }, limit: 200)
+        recordedBank = Self.list((recordedBank ?? []).filter { !ids.contains($0.id) }, limit: 1000)
+        recordedInvoices = Self.list((recordedInvoices ?? []).filter { !numbers.contains($0.id) }, limit: 1000)
         let thrown = ids.sorted() + numbers.sorted().map { "einvoice-" + $0 }
-        if !thrown.isEmpty { discarded = Array(((discarded ?? []) + thrown).suffix(500)) }
+        if !thrown.isEmpty { discarded = Array(((discarded ?? []) + thrown).suffix(Self.archiveLimit)) }
         invoices.removeAll { numbers.contains($0.number) }
+        archive(bank: lines, invoices: papers)
+    }
+
+    /// The set-aside lines no longer in view: cleared by the user, or there for a week.
+    public func hiddenRecorded(today: String) -> (bank: [RecordedBankLine], invoices: [RecordedInvoice]) {
+        ((recordedBank ?? []).filter { !inView($0.id, today: today) },
+         (recordedInvoices ?? []).filter { !inView("einvoice-" + $0.id, today: today) })
     }
 }
