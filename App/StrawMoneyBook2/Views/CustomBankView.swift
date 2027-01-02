@@ -41,7 +41,7 @@ struct CustomBankRows: View {
 
     var body: some View {
         ForEach(banks.all) { bank in
-            NavigationLink { CustomBankView(bank: bank) } label: { FALabel(bank.name, "fa-building-columns") }
+            NavigationLink { CustomBankView(bank: bank) } label: { SourceLabel(site: .custom(bank)) }
                 .swipeActions { Button(T("刪除"), role: .destructive) { banks.remove(bank) } }
         }
         Button(T("新增銀行")) { (name, url, adding) = ("", "https://", true) }
@@ -124,14 +124,13 @@ private struct CustomBankView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu {
-                Button(T("自動登入設定")) { settingLogin = true }
+                Button(T("帳號設定")) { settingLogin = true }
                 Button(T("忘記查詢步驟")) { portal.forgetSteps() }
                 Button(T("重新連線")) { portal.reload() }
             } label: { Image(systemName: "ellipsis.circle") }
         }
         .sheet(isPresented: $settingLogin, onDismiss: { portal.reload() }) {
-            LoginForm(site: "bank-" + bank.id,
-                      fields: [(T("身分證字號"), true), (T("使用者代號"), false), (T("網路密碼"), true)])
+            SourceSettingsSheet(site: .custom(bank))
         }
         .sheet(item: $preview) { BankImportForm(preview: $0) }
         .sheet(item: $report) { item in
@@ -227,7 +226,7 @@ private final class CustomPortal: NSObject, ObservableObject, WKNavigationDelega
         }
         if await run("!!(" + Self.password + ")") as? Bool == true {
             next = 0
-            if !filled, let saved = LoginVault.load("bank-" + bank.id), saved.count == 3 {
+            if !filled, Automation.login("bank-" + bank.id), let saved = LoginVault.load("bank-" + bank.id), saved.count == 3 {
                 filled = true
                 _ = await run(Self.fill + "(" + jsLiteral(saved) + ")")
                 status = T("帳密已填好，請檢查後完成驗證並登入。")

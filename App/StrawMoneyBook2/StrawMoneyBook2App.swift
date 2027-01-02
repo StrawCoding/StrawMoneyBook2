@@ -169,7 +169,9 @@ struct StrawMoneyBook2App: App {
         guard due.isEmpty else { return BackgroundSync.shared.start(due, store: store) }
         guard opened else { return }
         if !eligible.isEmpty { return BackgroundSync.shared.remind(eligible) }
-        guard Automation.sync, Automation.login, LoginVault.has("hncb") || LoginVault.has("einvoice") else { return }
+        guard ["hncb", "einvoice"].contains(where: {
+            Automation.sync($0) && Automation.login($0) && LoginVault.has($0)
+        }) else { return }
         let reason = !member ? T("自動同步未啟用：需要會員") : T("自動同步未啟用：請重新簽署同步條款")
         // Said once, not at every opening.
         guard UserDefaults.standard.string(forKey: toldKey) != reason else { return }

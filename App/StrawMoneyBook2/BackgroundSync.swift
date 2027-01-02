@@ -408,7 +408,7 @@ extension BackgroundSync {
         // Thrown away lines are still matched against, only not booked.
         let gone = Set(rows.map(\.id)).subtracting(PendingInbox.shared.items.wanted(rows, accountId: accountId).map(\.id))
         let unkept = card.name + "：" + T("待匯入清單無法儲存，下次同步會再試")
-        if Automation.write && PendingInbox.shared.ready {
+        if Automation.write(card.rawValue) && PendingInbox.shared.ready {
             let doubtful = store.book.doubtful(rows).union(store.book.doubtfulTopUps(rows, accountId: accountId))
             var count = 0
             let had = Set(store.book.transactions.map(\.id))

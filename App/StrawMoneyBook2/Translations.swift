@@ -1196,7 +1196,7 @@ adjustment amountMinor 不能為 0|An adjustment cannot be 0|調整額は0にで
 顯示網頁|Show the page|ページを表示
 略過|Skip|スキップ
 只存在這支手機的鑰匙圈，會自動填入、不再要求 Face ID。驗證碼每次仍由您輸入。|Kept only in this phone's keychain and filled in without Face ID. You still type the captcha each time.|この端末のキーチェーンにのみ保存し、Face ID なしで自動入力します。認証コードは毎回入力します。
-先儲存帳密，之後只需要輸入驗證碼。|Save your login first; after that you only type the captcha.|先にログイン情報を保存してください。以後は認証コードだけで済みます。
+請儲存帳密並開啟自動登入，之後只需要輸入驗證碼。|Save your login and turn on automatic sign-in; after that only the code is needed.|ログイン情報を保存して自動ログインをオンにすると、以後は認証コードの入力だけで済みます。
 登入失敗時會換一張驗證碼。|A new captcha appears if sign-in fails.|ログインに失敗すると新しい認証コードが表示されます。
 重新連線|Reconnect|再接続
 隱藏網頁|Hide the page|ページを隠す
@@ -1204,6 +1204,16 @@ adjustment amountMinor 不能為 0|An adjustment cannot be 0|調整額は0にで
 正在連線…|Connecting…|接続中…
 自動登入與同步設定|Sign-in and sync settings|ログインと同期の設定
 帳號密碼|Saved logins|ログイン情報
+帳號設定|Account settings|アカウント設定
+更新帳密|Update login|ログイン情報を更新
+儲存帳密|Save login|ログイン情報を保存
+自動化|Automation|自動化
+請填寫所有欄位|Fill in every field|すべての項目を入力してください
+更新時請重新填寫所有欄位。|To update, fill in every field again.|更新するときは、すべての項目を入力し直してください。
+開啟 App 時自動同步，需要同時開啟自動登入。|Syncing on opening the app also needs automatic sign-in.|アプリを開いたときの自動同期には、自動ログインも必要です。
+這個來源要由您開啟頁面查詢，不會自動同步。|This source is queried by you on its page; it does not sync by itself.|この項目はページを開いて照会します。自動同期はしません。
+選定匯入帳戶後才會自動同步。|Syncs by itself once an account is chosen.|取り込み先の口座を選ぶと自動同期します。
+點選帳號可個別設定帳密、自動登入、自動同步、自動寫入與同步頻率。|Tap an account to set its login, sign-in, sync, auto entry and how often.|アカウントごとにログイン情報、自動ログイン、自動同期、自動記入、頻度を設定できます。
 只存在這支手機的 App 內，不進備份與同步。驗證仍由您完成。|Kept inside the app on this phone, not in backups or sync. You still complete the verification.|この端末のアプリ内にのみ保存し、バックアップや同期には含みません。認証はご自身で行います。
 帳密已填好，請完成驗證後按登入。|Login filled in. Complete the check, then press sign in.|入力しました。認証を完了してログインしてください。
 請勾選下方的驗證|Tick the box below|下のチェックボックスを押してください

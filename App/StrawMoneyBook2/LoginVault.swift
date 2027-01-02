@@ -121,62 +121,6 @@ enum LoginGate {
     static func blocked(_ site: String) -> Bool { UserDefaults.standard.bool(forKey: key(site)) }
 }
 
-/// Enter or remove the saved login of one website.
-struct LoginForm: View {
-    let site: String
-    /// Label and whether it is secret.
-    let fields: [(String, Bool)]
-    /// Positions that may be left empty.
-    var optional: Set<Int> = []
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var values: [String] = []
-    @State private var message: String?
-
-    var body: some View {
-        NavigationView {
-            ThemedForm {
-                Section {
-                    ForEach(fields.indices, id: \.self) { index in
-                        if values.indices.contains(index) {
-                            if fields[index].1 {
-                                SecureField(fields[index].0, text: $values[index])
-                            } else {
-                                TextField(fields[index].0, text: $values[index])
-                            }
-                        }
-                    }
-                    .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
-                } footer: {
-                    Text(T("只存在這支手機的鑰匙圈，不進備份與同步。"))
-                }
-                if LoginVault.has(site) {
-                    Button(T("刪除已儲存的帳密"), role: .destructive) {
-                        LoginVault.delete(site)
-                        dismiss()
-                    }
-                }
-                if let message { Text(message).themeColor(\.danger) }
-            }
-            .navigationTitle(T("自動登入"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(T("取消")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(T("儲存")) {
-                        if LoginVault.save(values, site: site) { dismiss() }
-                        else { message = T("儲存失敗") }
-                    }
-                    .disabled(values.indices.contains { values[$0].isEmpty && !optional.contains($0) })
-                }
-            }
-            .onAppear { if values.isEmpty { values = fields.map { _ in "" } } }
-        }
-        .navigationViewStyle(.stack)
-    }
-}
-
 /// A JSON literal for passing values into a page script.
 func jsLiteral(_ value: Any) -> String {
     guard let data = try? JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed) else { return "null" }

@@ -19,15 +19,15 @@ struct SyncHubView: View {
                 NavigationLink { ImportLogView() } label: { FALabel(T("匯入紀錄"), "fa-clock-rotate-left") }
             }
             Section(T("銀行")) {
-                NavigationLink { BankView() } label: { FALabel(T("華南銀行"), "fa-building-columns") }
+                NavigationLink { BankView() } label: { SourceLabel(site: .bank) }
                 CustomBankRows()
             }
             Section(T("發票")) {
-                NavigationLink { EInvoiceView() } label: { FALabel(T("電子發票"), "fa-receipt") }
+                NavigationLink { EInvoiceView() } label: { SourceLabel(site: .invoice) }
             }
             Section(T("電子票證")) {
                 ForEach(TransitCard.allCases) { card in
-                    NavigationLink { TransitCardView(card: card) } label: { FALabel(card.name, "fa-credit-card") }
+                    NavigationLink { TransitCardView(card: card) } label: { SourceLabel(site: .card(card)) }
                 }
             }
             Section {
@@ -35,35 +35,6 @@ struct SyncHubView: View {
             }
         }
         .navigationTitle(T("同步與匯入"))
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-/// Which periods of the debit card statement a sync asks for (the page's 期別 box).
-struct CardRangeView: View {
-    @State private var picked = BankPortal.cardRanges
-
-    var body: some View {
-        ThemedList {
-            Section {
-                // The values of the page's own options, 0 to 3.
-                ForEach(Array([T("未入帳"), T("本期"), T("上一期"), T("前二期")].enumerated()), id: \.offset) { range, name in
-                    Button {
-                        if !picked.contains(range) { picked.append(range) }
-                        else if picked.count > 1 { picked.removeAll { $0 == range } }
-                        BankPortal.cardRanges = picked
-                    } label: {
-                        HStack {
-                            SelectMark(on: picked.contains(range))
-                            Text(name).themeColor(\.text)
-                        }
-                    }
-                }
-            } footer: {
-                Text(T("查詢簽帳金融卡帳單，不含信用卡。至少選一個。") + "\n" + T("每月 2 號起是新的一期：換期後第一次同步會自動加查「未入帳」與「本期」。"))
-            }
-        }
-        .navigationTitle(T("刷卡查詢期別"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -141,9 +112,8 @@ private struct BankPortalView: View {
     @State private var showPage = false
 
     /// The website shows only when asked for, or when automatic sync is off and it must be used by hand.
-    private var hidden: Bool { Automation.sync && !showPage }
+    private var hidden: Bool { Automation.sync(BankPortal.site) && !showPage }
     @State private var settingLogin = false
-    @State private var settingRanges = false
     @State private var shared: SharedFile?
 
     private struct SharedFile: Identifiable {
@@ -171,7 +141,7 @@ private struct BankPortalView: View {
                     .accessibilityHidden(hidden && !checking)
                 if hidden && !checking {
                     PortalCover(status: portal.status, captcha: nil, finished: portal.finished,
-                                hasLogin: Automation.login && LoginVault.has(BankPortal.site),
+                                hasLogin: Automation.login(BankPortal.site) && LoginVault.has(BankPortal.site),
                                 submit: { _ in }, setUpLogin: { settingLogin = true },
                                 reload: { portal.reload() }, start: $portal.start, earliest: BankPortal.earliest,
                                 needsStart: portal.needsStart, confirmStart: { portal.confirmStart() },
@@ -185,16 +155,15 @@ private struct BankPortalView: View {
                     .padding([.top, .horizontal], 16)
                 Button(T("重新連線")) { portal.reload() }.font(.footnote).padding(8)
                 Spacer()
-                NavigationLink { AutomationView() } label: { FALabel(T("自動登入與同步設定"), "fa-gear") }.padding()
+                Button { settingLogin = true } label: { FALabel(T("帳號設定"), "fa-gear") }.padding()
             }
             if !hidden { Button(T("擷取本頁明細")) { portal.scrapeByHand() }.padding(12) }
         }
         .toolbar {
             Menu {
-                Button(T("自動登入設定")) { settingLogin = true }
+                Button(T("帳號設定")) { settingLogin = true }
                 Button(showPage ? T("隱藏網頁") : T("顯示網頁（疑難排解）")) { showPage.toggle() }
                 Button(T("重設帳戶對應")) { portal.resetMapping() }
-                Button(T("刷卡查詢期別")) { settingRanges = true }
                 Button(T("匯出簽署紀錄")) { shared = Consent.export().map(SharedFile.init) }
                 Menu(T("撤回同意")) {
                     Button(T("撤回並刪除已存帳密"), role: .destructive) {
@@ -205,14 +174,7 @@ private struct BankPortalView: View {
             } label: { Image(systemName: "ellipsis.circle") }
         }
         .sheet(isPresented: $settingLogin, onDismiss: { portal.restartIfChanged() }) {
-            LoginForm(site: BankPortal.site, fields: [(T("身分證字號"), true), (T("使用者代號"), false), (T("網路密碼"), true)])
-        }
-        .sheet(isPresented: $settingRanges, onDismiss: { portal.restartIfChanged() }) {
-            NavigationView {
-                CardRangeView()
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T("完成")) { settingRanges = false } } }
-            }
-            .navigationViewStyle(.stack)
+            SourceSettingsSheet(site: .bank)
         }
         .themedPage()
         .onAppear { portal.restartIfChanged() }
@@ -531,7 +493,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var idle = 0
     var seen = BankPortal.settings
 
-    static var settings: String { "\(LoginVault.revision)-\(Automation.login)-\(Automation.sync)-\(cardRanges)" }
+    static var settings: String { "\(LoginVault.revision)-\(Automation.login(site))-\(Automation.sync(site))-\(cardRanges)" }
 
     private static let rangesKey = "bank.hncb.card.ranges"
     /// Never empty, in the page's order; only the unposted lines until the user picks more.
@@ -665,7 +627,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     /// One step of the script per call: fill the login, open the inquiry, query, read.
     func tick() async {
-        let syncing = Automation.sync
+        let syncing = Automation.sync(Self.site)
         // Checked before waiting on the page, so that one that never finishes loading is retried too.
         if syncing, !cardDone, preview == nil, !needsMapping, card.overdue() {
             return await retryCards()
@@ -820,7 +782,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     """ }
 
     private func fill() async {
-        guard !filled, Automation.login, LoginVault.has(Self.site) else {
+        guard !filled, Automation.login(Self.site), LoginVault.has(Self.site) else {
             if !filled { status = T("請登入；可在右上角設定自動登入。") }
             return
         }
@@ -900,7 +862,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let early = Set(read.filter { $0.dayKey < floor || $0.isAccountAdvance }.map(\.id))
         BankStore.shared.change { $0.keep(found, accountId: accountId, today: Taipei.day(Date())) }
         let unkept = T("待匯入清單無法儲存，下次同步會再試")
-        if Automation.write && PendingInbox.shared.ready {
+        if Automation.write(Self.site) && PendingInbox.shared.ready {
             let ledgerId = store.book.accounts.first { $0.id == accountId }?.ledgerId ?? store.activeLedgerId
             var result = AutoImportResult()
             // Lines that may already be half of a top-up, or a repeat, wait for the user.

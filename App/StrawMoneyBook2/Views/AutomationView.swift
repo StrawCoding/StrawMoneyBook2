@@ -5,14 +5,24 @@ import StrawCore
 enum Automation {
     static let loginKey = "auto.login", syncKey = "auto.sync", writeKey = "auto.write", learnKey = "auto.learn"
     static let notifyKey = "auto.notify"
-    /// Hours between syncs on opening the app; 0 is every time it is opened.
     static let hoursKey = "auto.hours"
-    static var hours: Int { UserDefaults.standard.object(forKey: hoursKey) as? Int ?? 8 }
+
+    /// Each site has its own switches, kept under these names. One not set yet follows the single
+    /// switch earlier versions had for all sites.
+    static func key(_ name: String, _ site: String) -> String { name + "." + site }
+
+    private static func value<T>(_ name: String, _ site: String, _ standard: T) -> T {
+        let defaults = UserDefaults.standard
+        return defaults.object(forKey: key(name, site)) as? T ?? defaults.object(forKey: name) as? T ?? standard
+    }
+
+    static func login(_ site: String) -> Bool { value(loginKey, site, true) }
+    static func sync(_ site: String) -> Bool { value(syncKey, site, true) }
+    static func write(_ site: String) -> Bool { value(writeKey, site, false) }
+    /// Hours between syncs on opening the app; 0 is every time it is opened.
+    static func hours(_ site: String) -> Int { value(hoursKey, site, 8) }
     static var notify: Bool { UserDefaults.standard.object(forKey: notifyKey) as? Bool ?? true }
     static var learn: Bool { UserDefaults.standard.object(forKey: learnKey) as? Bool ?? true }
-    static var login: Bool { UserDefaults.standard.object(forKey: loginKey) as? Bool ?? true }
-    static var sync: Bool { UserDefaults.standard.object(forKey: syncKey) as? Bool ?? true }
-    static var write: Bool { UserDefaults.standard.object(forKey: writeKey) as? Bool ?? false }
 }
 
 /// Asked once, the first time bank sync or e-invoice is opened.
@@ -39,29 +49,21 @@ struct LearningPrompt: ViewModifier {
 
 struct AutomationView: View {
     @EnvironmentObject private var store: BookStore
-    @AppStorage(Automation.loginKey) private var login = true
-    @AppStorage(Automation.syncKey) private var sync = true
-    @AppStorage(Automation.writeKey) private var write = false
     @AppStorage(Automation.learnKey) private var learn = true
     @AppStorage(Automation.notifyKey) private var notify = true
-    @AppStorage(Automation.hoursKey) private var hours = 8
+    @ObservedObject private var banks = CustomBanks.shared
     @EnvironmentObject private var membership: Membership
     @State private var editing: Editing?
-    @State private var loginSite: LoginSite?
+    /// Looked up again on coming back from an account's page.
+    @State private var saved: Set<String> = []
 
-    private enum LoginSite: String, Identifiable {
-        case hncb, einvoice
-        var id: String { rawValue }
+    private var allSites: [SourceSite] {
+        [.bank] + banks.all.map(SourceSite.custom) + [.invoice] + TransitCard.allCases.map(SourceSite.card)
     }
 
-    private func loginRow(_ title: String, _ site: LoginSite) -> some View {
-        Button { loginSite = site } label: {
-            HStack {
-                Text(title).themeColor(\.text)
-                Spacer()
-                Text(LoginVault.has(site.rawValue) ? T("已儲存") : T("未設定")).themeColor(\.muted)
-            }
-        }
+    private var sites: [SourceSite] {
+        // Only members can use them; others see what is already saved, to remove it.
+        return membership.isMember ? allSites : allSites.filter { saved.contains($0.id) }
     }
 
     private struct Editing: Identifiable {
@@ -73,29 +75,24 @@ struct AutomationView: View {
 
     var body: some View {
         ThemedList {
-            // Only members can use them; others see nothing unless something is already saved, to remove it.
-            if membership.isMember || LoginVault.has(LoginSite.hncb.rawValue) || LoginVault.has(LoginSite.einvoice.rawValue) {
-                Section(T("帳號密碼")) {
-                    loginRow(T("華南銀行"), .hncb)
-                    loginRow(T("電子發票"), .einvoice)
-                }
-            }
-            if membership.isMember {
-                Section(T("華南銀行")) {
-                    NavigationLink { CardRangeView() } label: { Text(T("刷卡查詢期別")) }
-                    Button(T("重新開啟餘額不符提醒")) { BankStore.shared.change { $0.unmuteAll() } }
+            if !sites.isEmpty {
+                Section {
+                    ForEach(sites) { site in
+                        NavigationLink { SourceSettingsView(site: site) } label: {
+                            HStack {
+                                SourceLabel(site: site)
+                                Spacer()
+                                Text(saved.contains(site.id) ? T("已儲存") : T("未設定")).themeColor(\.muted)
+                            }
+                        }
+                    }
+                } header: {
+                    Text(T("帳號設定"))
+                } footer: {
+                    Text(T("點選帳號可個別設定帳密、自動登入、自動同步、自動寫入與同步頻率。"))
                 }
             }
             Section {
-                Toggle(T("自動登入"), isOn: $login)
-                Toggle(T("自動同步"), isOn: $sync)
-                if sync {
-                    Picker(T("同步頻率"), selection: $hours) {
-                        Text(T("每 8 小時一次")).tag(8)
-                        Text(T("每次開啟 App")).tag(0)
-                    }
-                }
-                Toggle(T("自動寫入"), isOn: $write)
                 Toggle(T("機器學習分類"), isOn: $learn)
                 Toggle(T("同步完成通知"), isOn: $notify)
             } footer: {
@@ -118,11 +115,7 @@ struct AutomationView: View {
         }
         .navigationTitle(T("自動登入與同步設定"))
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $loginSite) { site in
-            LoginForm(site: site.rawValue, fields: site == .hncb
-                ? [(T("身分證字號"), true), (T("使用者代號"), false), (T("網路密碼"), true)]
-                : [(T("手機號碼"), false), (T("驗證碼（載具密碼）"), true)])
-        }
+        .onAppear { saved = Set(allSites.map(\.id).filter(LoginVault.has)) }
         .sheet(item: $editing) { ImportRuleForm(rule: $0.rule) }
     }
 

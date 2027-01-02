@@ -103,7 +103,8 @@ struct TransitCardView: View {
                         TransitWebView(portal: portal).accessibilityHidden(covered)
                         if covered { cover }
                     }
-                    if showPage { Button(T("擷取本頁明細")) { portal.scrapeByHand() }.padding(12) }
+                    if !covered, let note = portal.note { Text(note).font(.footnote).themeColor(\.muted).padding(8) }
+                    if showPage || !covered && !login { Button(T("擷取本頁明細")) { portal.scrapeByHand() }.padding(12) }
                 }
             }
         }
@@ -118,7 +119,7 @@ struct TransitCardView: View {
             } label: { Image(systemName: "ellipsis.circle") }
         }
         .sheet(isPresented: $settingCard, onDismiss: { portal.reload() }) {
-            LoginForm(site: card.rawValue, fields: card.fields, optional: card.optionalFields)
+            SourceSettingsSheet(site: .card(card))
         }
         .sheet(item: $preview) { BankImportForm(preview: $0) }
         .themedPage()
@@ -138,11 +139,14 @@ struct TransitCardView: View {
         }
     }
 
-    private var covered: Bool { !showPage && !portal.waitingTap }
+    private var covered: Bool { !showPage && !portal.waitingTap && (login || portal.answered || !portal.rows.isEmpty) }
+
+    /// Off: the website is used by hand until it shows a result.
+    private var login: Bool { Automation.login(card.rawValue) }
 
     @ViewBuilder
     private var cover: some View {
-        if !LoginVault.has(card.rawValue) {
+        if login && !LoginVault.has(card.rawValue) {
             VStack(spacing: 16) {
                 Text(T("先儲存卡片資料，之後自動查詢。")).multilineTextAlignment(.center)
                 Button(T("卡片資料設定")) { settingCard = true }.buttonStyle(PrimaryButtonStyle())
@@ -249,7 +253,9 @@ final class TransitPortal: NSObject, ObservableObject, WKNavigationDelegate, WKU
     /// Fills what is saved into empty fields, then reads whatever result is showing.
     func tick() async {
         guard onSite, !view.isLoading else { return }
-        if let saved = LoginVault.load(card.rawValue), saved.count == 2 {
+        // Off: the card is typed and asked for on the page by hand.
+        let login = Automation.login(card.rawValue)
+        if login, let saved = LoginVault.load(card.rawValue), saved.count == 2 {
             _ = await run(Self.fillScript + "(" + jsLiteral(card.selectors) + "," + jsLiteral(saved) + ")")
         }
         let current = visit
@@ -272,6 +278,8 @@ final class TransitPortal: NSObject, ObservableObject, WKNavigationDelegate, WKU
             }
         }
         if answered || !rows.isEmpty {
+            (picture, waitingTap) = (nil, false)
+        } else if !login {
             (picture, waitingTap) = (nil, false)
         } else if card.captcha != nil {
             await solve()

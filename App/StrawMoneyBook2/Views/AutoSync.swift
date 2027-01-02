@@ -25,8 +25,8 @@ struct PortalCover: View {
     var body: some View {
         VStack(spacing: 16) {
             if !hasLogin && !needsStart {
-                Text(T("先儲存帳密，之後只需要輸入驗證碼。")).multilineTextAlignment(.center)
-                Button(T("自動登入設定"), action: setUpLogin).buttonStyle(PrimaryButtonStyle())
+                Text(T("請儲存帳密並開啟自動登入，之後只需要輸入驗證碼。")).multilineTextAlignment(.center)
+                Button(T("帳號設定"), action: setUpLogin).buttonStyle(PrimaryButtonStyle())
             } else if needsStart {
                 Text(T("從哪一天開始查詢？")).font(.headline)
                 StartDateRow(start: $start, earliest: earliest)
@@ -63,7 +63,8 @@ struct PortalCover: View {
             }
             if hasLogin { Button(T("重新連線"), action: reload).font(.footnote) }
             Divider()
-            NavigationLink { AutomationView() } label: { FALabel(T("自動登入與同步設定"), "fa-gear") }
+            // A sheet: a page pushed from here would close with this cover.
+            Button(action: setUpLogin) { FALabel(T("帳號設定"), "fa-gear") }
         }
         .padding()
         .themedPage()
@@ -166,14 +167,15 @@ enum AutoSync {
 
     /// The sources that sync by themselves, due or not.
     static func eligible(member: Bool) -> [Source] {
-        guard member, Automation.login, Automation.sync, Consent.record != nil else { return [] }
+        func on(_ site: String) -> Bool { Automation.login(site) && Automation.sync(site) && LoginVault.has(site) }
+        guard member, Consent.record != nil else { return [] }
         var sources: [Source] = []
-        if LoginVault.has("hncb") { sources.append(.bank) }
-        if LoginVault.has("einvoice") { sources.append(.invoice) }
-        // A card joins once it has been imported by hand, which says which account it is.
+        if on("hncb") { sources.append(.bank) }
+        if on("einvoice") { sources.append(.invoice) }
+        // A card joins once its account is known, from an import by hand or its settings.
         // iPASS is left out: its query button is for the user to press.
         for card in [TransitCard.easycard, .icash]
-        where LoginVault.has(card.rawValue) && UserDefaults.standard.string(forKey: card.accountKey) != nil {
+        where on(card.rawValue) && UserDefaults.standard.string(forKey: card.accountKey)?.isEmpty == false {
             sources.append(.card(card))
         }
         return sources
@@ -206,12 +208,12 @@ enum AutoSync {
     /// The sources to run now that the app was opened.
     /// `opened`: the app has just come to the front, not merely lost an overlay such as Control Center.
     static func due(member: Bool, opened: Bool) -> [Source] {
-        let every = Double(Automation.hours) * 3600
-        guard every > 0 || opened else { return [] }
         let sources = eligible(member: member)
         let defaults = UserDefaults.standard
         return sources.filter {
-            SyncThrottle.due(now: Date().timeIntervalSince1970, succeeded: defaults.double(forKey: "auto.ok." + key($0)),
+            let every = Double(Automation.hours(key($0))) * 3600
+            guard every > 0 || opened else { return false }
+            return SyncThrottle.due(now: Date().timeIntervalSince1970, succeeded: defaults.double(forKey: "auto.ok." + key($0)),
                              tried: defaults.double(forKey: "auto.try." + key($0)),
                              failures: defaults.integer(forKey: "auto.fail." + key($0)), every: every)
         }

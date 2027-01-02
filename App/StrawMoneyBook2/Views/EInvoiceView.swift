@@ -6,7 +6,7 @@ import StrawCore
 /// Everything happens in Apple's WebKit on this device; StrawMB never sees or stores the password.
 struct EInvoiceView: View {
     @State private var showPage = false
-    private var hidden: Bool { Automation.sync && !showPage && !portal.needsHelp }
+    private var hidden: Bool { Automation.sync(InvoicePortal.site) && !showPage && !portal.needsHelp }
     @EnvironmentObject private var store: BookStore
     @EnvironmentObject private var membership: Membership
     @StateObject private var portal = InvoicePortal()
@@ -32,7 +32,7 @@ struct EInvoiceView: View {
                         PortalWebView(portal: portal).accessibilityHidden(hidden)
                         if hidden {
                             PortalCover(status: portal.status, captcha: portal.captcha, finished: portal.finished,
-                                        hasLogin: Automation.login && LoginVault.has(InvoicePortal.site),
+                                        hasLogin: Automation.login(InvoicePortal.site) && LoginVault.has(InvoicePortal.site),
                                         submit: { portal.submit($0) }, setUpLogin: { settingLogin = true },
                                         reload: { portal.reload() }, start: $portal.start,
                                         earliest: InvoicePortal.earliest, needsStart: portal.needsStart,
@@ -41,7 +41,7 @@ struct EInvoiceView: View {
                     }
                     // Without an account only invoices matching a bank entry are written.
                     // Stays in view, so that a wrong pick can be put right.
-                    if Automation.write {
+                    if Automation.write(InvoicePortal.site) {
                         VStack(spacing: 4) {
                             GroupedPicker(title: T("自動寫入帳戶"), selection: $autoAccount,
                                           groups: accountGroups(bookStore.activeAccounts.filter {
@@ -68,14 +68,14 @@ struct EInvoiceView: View {
         .toolbar {
             if signed && membership.isMember {
                 Menu {
-                    Button(T("自動登入設定")) { settingLogin = true }
+                    Button(T("帳號設定")) { settingLogin = true }
                     Button(showPage ? T("隱藏網頁") : T("顯示網頁（疑難排解）")) { showPage.toggle() }
                     Button(T("自動登入與同步設定")) { showingRules = true }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
         }
         .sheet(isPresented: $settingLogin, onDismiss: { portal.restartIfChanged() }) {
-            LoginForm(site: InvoicePortal.site, fields: [(T("手機號碼"), false), (T("驗證碼（載具密碼）"), true)])
+            SourceSettingsSheet(site: .invoice)
         }
         .sheet(isPresented: $choosing, onDismiss: {
             guard portal.finished else { return }
@@ -92,7 +92,7 @@ struct EInvoiceView: View {
             else if portal.incomplete { portal.status = T("部分月份沒有查到回應，下次會再查") }
             else { InvoicePortal.markSynced() }
         }
-        .sheet(isPresented: $showingRules) { NavigationView { AutomationView() }.navigationViewStyle(.stack) }
+        .sheet(isPresented: $showingRules, onDismiss: { portal.restartIfChanged() }) { NavigationView { AutomationView() }.navigationViewStyle(.stack) }
         .themedPage()
         .onAppear {
             BackgroundSync.shared.hold("einvoice")
@@ -216,11 +216,13 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
 
     static func forgetProgress() { UserDefaults.standard.removeObject(forKey: lastKey) }
 
-    var seen = BankPortal.settings
+    var seen = InvoicePortal.settings
+
+    static var settings: String { "\(LoginVault.revision)-\(Automation.login(site))-\(Automation.sync(site))" }
 
     func restartIfChanged() {
-        guard seen != BankPortal.settings else { return }
-        seen = BankPortal.settings
+        guard seen != Self.settings else { return }
+        seen = Self.settings
         reload()
     }
 
@@ -243,7 +245,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
         if await run("!!document.querySelector('#mobile_phone')") as? Bool == true {
             (queried, clicks, month, finished, directTried) = (false, 0, 0, false, false)
             (needsHelp, stuck) = (false, 0)
-            if !filled, Automation.login, LoginVault.has(Self.site) {
+            if !filled, Automation.login(Self.site), LoginVault.has(Self.site) {
                 filled = true
                 if let fields = LoginVault.load(Self.site), fields.count == 2 {
                     _ = await run(Self.fillScript + "(" + jsLiteral(fields) + ")")
@@ -259,7 +261,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
         captcha = nil
         // Proof of being in: the page asked for invoices. A blank or error page is not.
         if !invoices.isEmpty { signedIn() } else if await run("!!window.__smbApi") as? Bool == true { signedIn() }
-        guard Automation.sync, !finished, !needsStart else { return }
+        guard Automation.sync(Self.site), !finished, !needsStart else { return }
         // Once the page has asked for invoices itself, every month is asked for the same way.
         if !directTried, await run("!!window.__smbApi") as? Bool == true {
             directTried = true
@@ -322,7 +324,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
     /// Reads a new picture code and logs in with it; only after the saved login was filled in.
     @MainActor
     private func enterCode() async {
-        guard codeTries < 3, Automation.sync, Automation.login, LoginVault.has(Self.site),
+        guard codeTries < 3, Automation.sync(Self.site), Automation.login(Self.site), LoginVault.has(Self.site),
               !needsConfirm, let image = captcha, let data = image.pngData(), data != codeTried else { return }
         // Another try only when the site says the picture code was wrong, never the password.
         let wrongCode = codeTries > 0
@@ -412,7 +414,7 @@ final class InvoicePortal: NSObject, ObservableObject, WKScriptMessageHandler, W
     @discardableResult
     func autoImport(_ invoices: [EInvoice], into store: BookStore) -> Int {
         let defaults = UserDefaults.standard
-        guard Automation.write, PendingInbox.shared.ready else { return 0 }
+        guard Automation.write(Self.site), PendingInbox.shared.ready else { return 0 }
         let fresh = PendingInbox.shared.items.wanted(invoices).filter { !store.book.hasInvoice($0.number) }
         guard !fresh.isEmpty else { return 0 }
         let ledgerId = store.activeLedgerId
