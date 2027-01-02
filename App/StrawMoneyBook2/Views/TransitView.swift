@@ -266,7 +266,7 @@ final class TransitPortal: NSObject, ObservableObject, WKNavigationDelegate, WKU
         if tables.contains(where: { table in table.count > 1 && table.contains { $0.joined().contains("金額") } }) {
             answered = true
         }
-        if asked, await run("/查無資料|查無交易|查無紀錄|查無相關|沒有交易/.test(document.body.innerText)") as? Bool == true {
+        if asked, await run("/查無資料|查無交易|查無紀錄|查無相關|沒有交易/.test(document.body.innerText.replace(/[ 　]/g, ''))") as? Bool == true {
             (answered, empty) = (true, true)
         }
         if !answered && !asked && rows.isEmpty {

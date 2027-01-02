@@ -57,8 +57,23 @@ for (const [name, words] of [['hostBusy', '主機忙錄中，請稍後再試'], 
     assert.equal(run(script, page({text: words, bodyAttributes: {'data-smb-old': '1'}})), false);
     assert.equal(run(script, page({text: '交易明細'})), false);
     assert.equal(run(script, page({text: '若查無資料，請洽客服'})), false);
+    assert.equal(run(script, page({text: '查詢結果：' + words})), true);
+    const spaced = [...words].join(' ');
+    assert.equal(run(script, page({text: '版權所有\n' + spaced})), true);
+    assert.equal(run(script, page({text: [...words].join('\u3000\u00a0')})), true);
   });
 }
+
+test('pageLoading: only a page that says so, not a busy host or a long note', () => {
+  const script = literal(bankView, 'pageLoading');
+  assert.equal(run(script, page({text: '資料載入中，請稍候'})), true);
+  assert.equal(run(script, page({frames: [page({text: '查 詢 中...'})]})), true);
+  for (const text of ['查 無 資 料', '客戶查詢中心', '12/20 某店 處理中 250', '系統忙碌，請稍候再試']) {
+    assert.equal(run(script, page({text})), false, text);
+  }
+  assert.equal(run(script, page({text: '系統處理中，請稍候'})), true);
+  assert.equal(run(script, page({text: '主機忙錄中，請稍後再試'})), false);
+});
 
 const cardScript = literal(bankView, 'cardScript');
 const card = (win, {range = 0, open = true, reload = false} = {}) =>
@@ -161,6 +176,13 @@ test('direct query: reads the tables without moving the page', async () => {
   const {result, ordinary} = await send(ok('TABLE'));
   assert.deepEqual(result, {state: 'answer', tables: [[['消費日']]], empty: false});
   assert.equal(ordinary, 0);
+});
+
+test('direct query: 查 無 資 料 is an answer, also beside the column names', async () => {
+  const plain = await send(ok('查 無 資 料'));
+  assert.deepEqual([plain.result.state, plain.result.empty, plain.ordinary], ['answer', true, 0]);
+  const headed = await send(ok('TABLE\n查 無 資 料'));
+  assert.deepEqual([headed.result.state, headed.result.empty], ['answer', true]);
 });
 
 test('direct query: a busy host is left to the caller', async () => {

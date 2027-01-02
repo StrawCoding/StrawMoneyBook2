@@ -633,6 +633,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func tick() async {
         let syncing = Automation.sync(Self.site)
         // Checked before waiting on the page, so that one that never finishes loading is retried too.
+        // A slow page is waited for, within limits, rather than cut off.
+        if syncing, cardStarted, !cardDone, card.started != nil, view.isLoading { _ = card.stillLoading() }
         if syncing, !cardDone, preview == nil, !needsMapping, !card.saidEmpty, card.overdue() {
             return await retryCards()
         }
@@ -947,7 +949,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             _ = await run("window.__smbFresh = true")
             let tables = await run(Self.tables) as? [[[String]]] ?? []
             let saysEmpty = await run(Self.nothingFound) as? Bool ?? false
-            if card.ready(tables, saysEmpty: saysEmpty) {
+            let loading = await run(Self.pageLoading) as? Bool ?? false
+            if card.ready(tables, saysEmpty: saysEmpty, loading: loading) {
                 takeCards(tables)
                 return
             }
@@ -966,9 +969,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 let tables = step["tables"] as? [[[String]]] ?? []
                 // Only lines are proof: an answer without any is asked for again on the page itself,
                 // where they can be waited for.
-                // A plain page saying there is nothing is the whole answer.
-                if CardSync.purchaseCount(tables) > 0
-                    || step["empty"] as? Bool == true && !BankRow.hasCardStatement(tables: tables) {
+                if CardSync.purchaseCount(tables) > 0 {
                     takeCards(tables)
                 } else {
                     cardByPage = true
@@ -976,7 +977,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 }
                 return
             case "opened": card.opened()
-            case "present": card.withoutForm()
+            case "present":
+                if await run(Self.pageLoading) as? Bool == true { _ = card.stillLoading() } else { card.withoutForm() }
             case "login": finishCards(complete: false)
             default: break
             }
@@ -1085,7 +1087,21 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     (function visit(win) {
       try {
         var body = win.document.body;
-        if (body && !body.hasAttribute('data-smb-old') && /(^|[^若如果有您])(查無.{0,8}(資料|紀錄|記錄|明細|交易)|沒有(符合.{0,6}|任何|相關)?(資料|紀錄|記錄|交易|明細))/.test(body.innerText)) return true;
+        if (body && !body.hasAttribute('data-smb-old') && (body.innerText.match(/.+/g) || []).some(function(l){ var t = l.split(/[^一-龥]+/).join(''); return t.length <= 20 && /查無.{0,8}(資料|紀錄|記錄|明細|交易)|沒有(符合.{0,6}|任何|相關)?(資料|紀錄|記錄|交易|明細)/.test(t) && !/(若|如|倘)(果|有|您)?(查無|沒有)/.test(t); })) return true;
+        for (var i = 0; i < win.frames.length; i++) if (visit(win.frames[i])) return true;
+      } catch (e) {}
+      return false;
+    })(window);
+    """
+
+    /// The page on screen is still bringing its contents.
+    private static let pageLoading = """
+    (function visit(win) {
+      try {
+        var doc = win.document, body = doc.body;
+        if (!body || (doc.readyState && doc.readyState !== 'complete')) return true;
+        if (!body.hasAttribute('data-smb-stale') && (body.innerText.match(/.+/g) || []).some(function(l){
+          var t = l.split(/[^一-龥]+/).join(''); return t.length <= 20 && /(載入|讀取|查詢)中($|請)|(處理中|^)請稍[候等]$/.test(t); })) return true;
         for (var i = 0; i < win.frames.length; i++) if (visit(win.frames[i])) return true;
       } catch (e) {}
       return false;
@@ -1096,7 +1112,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     (function visit(win) {
       try {
         var body = win.document.body;
-        if (body && !body.hasAttribute('data-smb-old') && /主機忙/.test(body.innerText)) return true;
+        if (body && !body.hasAttribute('data-smb-old') && /主機忙/.test(body.innerText.split(/[^一-龥]+/).join(''))) return true;
         for (var i = 0; i < win.frames.length; i++) if (visit(win.frames[i])) return true;
       } catch (e) {}
       return false;

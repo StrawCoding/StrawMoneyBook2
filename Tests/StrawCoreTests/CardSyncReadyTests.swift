@@ -21,12 +21,10 @@ final class CardSyncReadyTests: XCTestCase {
         var card = CardSync(ranges: [0])
         card.sent()
         card.step()
+        XCTAssertFalse(card.ready([], saysEmpty: true))
         XCTAssertTrue(card.ready([], saysEmpty: true))
         card.sent()
         card.step()
-        XCTAssertFalse(card.ready(bare, saysEmpty: true))
-        card.step()
-        XCTAssertFalse(card.ready(bare, saysEmpty: true))
         card.step()
         XCTAssertTrue(card.ready(bare, saysEmpty: true))
         XCTAssertTrue(CardSync.isClosed(on: CivilDate(year: 2027, month: 2, day: 1)))
@@ -35,8 +33,11 @@ final class CardSyncReadyTests: XCTestCase {
 
     func testEmptyMessageGoesOnToTheNextPeriod() {
         XCTAssertTrue(CardSync.saysNothing("查無資料"))
+        XCTAssertTrue(CardSync.saysNothing("版權所有\n 查 無 資 料 "))
+        XCTAssertTrue(CardSync.saysNothing("查\u{3000}無\u{00a0}資\u{3000}料"))
         XCTAssertTrue(CardSync.saysNothing("查無符合條件之資料！"))
         XCTAssertTrue(CardSync.saysNothing("本期沒有交易"))
+        XCTAssertTrue(CardSync.saysNothing("查詢結果：查 無 資 料"))
         XCTAssertFalse(CardSync.saysNothing("若查無資料，請洽客服"))
         XCTAssertFalse(CardSync.saysNothing("如果查無交易明細"))
         XCTAssertFalse(CardSync.saysNothing("交易明細"))
@@ -71,6 +72,35 @@ final class CardSyncReadyTests: XCTestCase {
         XCTAssertFalse(card.retry())
         XCTAssertFalse(card.take([]))
         XCTAssertTrue(card.failed)
+    }
+
+    func testNothingIsConcludedWhileThePageLoads() {
+        var card = CardSync(ranges: [0])
+        let begin = Date(timeIntervalSince1970: 0)
+        card.begin(now: begin)
+        card.sent(now: begin)
+        // 45 s of loading, with the column names and even "no data" showing.
+        for look in 0..<30 {
+            let now = begin.addingTimeInterval(Double(look) * 1.5)
+            XCTAssertFalse(card.ready(bare, saysEmpty: true, loading: true, now: now))
+            XCTAssertFalse(card.overdue(now: now))
+        }
+        // Some lines are there, others still on their way.
+        for _ in 0..<5 { XCTAssertFalse(card.ready(lines, saysEmpty: false, loading: true, now: begin.addingTimeInterval(45))) }
+        let late = begin.addingTimeInterval(46)
+        XCTAssertFalse(card.ready(lines, saysEmpty: false, now: late))
+        XCTAssertFalse(card.ready(lines, saysEmpty: false, now: late))
+        XCTAssertTrue(card.ready(lines, saysEmpty: false, now: late))
+    }
+
+    func testAPageThatNeverStopsLoadingIsGivenUp() {
+        var card = CardSync(ranges: [0])
+        card.begin()
+        var looks = 0
+        while card.stillLoading() { looks += 1 }
+        XCTAssertEqual(looks, 40)
+        for _ in 0..<20 { XCTAssertFalse(card.ready(bare, saysEmpty: false, loading: true)) }
+        XCTAssertTrue(card.overdue(now: Date().addingTimeInterval(31)))
     }
 
     func testLinesCountOnceTheyStopArriving() {

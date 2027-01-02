@@ -288,7 +288,7 @@ final class BackgroundSync: ObservableObject {
         }
         hide(portal.webView())
         var unticked = 0, loading = 0, asked = false
-        for _ in 0..<160 {
+        for _ in 0..<240 {
             if Task.isCancelled { return nil }
             await portal.tick()
             report(portal.progress)

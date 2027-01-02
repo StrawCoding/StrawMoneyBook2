@@ -33,6 +33,8 @@ public struct CardSync {
     private var looks = 0, unchanged = 0
     /// The bank said in a message that the period has nothing.
     public private(set) var saidEmpty = false
+    /// Looks in a row at a loaded page saying there is nothing, and looks at one still loading.
+    private var emptyLooksSeen = 0, loadingLooks = 0
     /// Looks in a row at a statement page without its form.
     private var formless = 0
     /// Some period could not be read.
@@ -76,7 +78,21 @@ public struct CardSync {
     /// Whether a page or a message of the bank says that there is nothing. The same words are in the
     /// scripts that look at the pages.
     public static func saysNothing(_ text: String) -> Bool {
-        text.range(of: "(^|[^若如果有您])(查無.{0,8}(資料|紀錄|記錄|明細|交易)|沒有(符合.{0,6}|任何|相關)?(資料|紀錄|記錄|交易|明細))", options: .regularExpression) != nil
+        text.split(whereSeparator: \.isNewline).contains { line in
+            // The bank may write 查 無 資 料; a longer line is an explanation, not an answer.
+            let words = String(line.unicodeScalars.filter { ("一"..."龥").contains($0) }.map(Character.init))
+            return words.count <= 20 && words.range(of: "查無.{0,8}(資料|紀錄|記錄|明細|交易)|沒有(符合.{0,6}|任何|相關)?(資料|紀錄|記錄|交易|明細)", options: .regularExpression) != nil
+                && words.range(of: "(若|如|倘)(果|有|您)?(查無|沒有)", options: .regularExpression) == nil
+        }
+    }
+
+    /// The page is visibly loading: the wait goes on, for a minute at most and less after a reload.
+    /// False when it has gone on for too long.
+    public mutating func stillLoading(now: Date = Date()) -> Bool {
+        guard !busy, loadingLooks < (retries == 0 ? 40 : 10) else { return false }
+        loadingLooks += 1
+        started = max(started ?? now, now.addingTimeInterval(15 - Self.timeout))
+        return true
     }
 
     public mutating func bankSaidEmpty() { saidEmpty = true }
@@ -111,7 +127,7 @@ public struct CardSync {
         retries += 1
         restarted = false
         (busy, shown, submitted, tries, opens, reload, started) = (false, false, false, 0, 0, true, now)
-        (saidEmpty, formless) = (false, 0)
+        (saidEmpty, formless, emptyLooksSeen, loadingLooks) = (false, 0, 0, 0)
         (seen, looks, unchanged) = (0, 0, 0)
         return true
     }
@@ -140,11 +156,20 @@ public struct CardSync {
     /// Whether the page being watched has finished answering. A statement's column names show before
     /// its lines do: lines count once they stop arriving, and having none only after a wait that
     /// starts when the answer does.
-    public mutating func ready(_ tables: [[[String]]], saysEmpty: Bool, now: Date = Date()) -> Bool {
+    public mutating func ready(_ tables: [[[String]]], saysEmpty: Bool, loading: Bool = false,
+                               now: Date = Date()) -> Bool {
         let count = Self.purchaseCount(tables)
         let headed = BankRow.hasCardStatement(tables: tables)
-        // The bank saying there is nothing, with no statement on the page, is the whole answer.
-        if count == 0 && saysEmpty && !headed { return true }
+        // Nothing is concluded from a page that is still loading.
+        if loading, stillLoading(now: now) {
+            (seen, looks, unchanged, emptyLooksSeen) = (0, 0, 0, 0)
+            return false
+        }
+        // Loading for too long without a word: left to run out and be tried again, not taken as empty.
+        if loading, count == 0, !saysEmpty { return false }
+        // Loaded, and the bank says there is nothing: the whole answer, looked at once more.
+        emptyLooksSeen = count == 0 && saysEmpty ? emptyLooksSeen + 1 : 0
+        if emptyLooksSeen >= 2 { return true }
         guard count > 0 || headed else {
             (seen, looks, unchanged) = (0, 0, 0)
             return false
@@ -154,7 +179,7 @@ public struct CardSync {
         looks += 1
         unchanged = count == seen ? unchanged + 1 : 0
         seen = count
-        return count > 0 ? unchanged >= 2 : looks >= (saysEmpty ? 3 : Self.emptyLooks)
+        return count > 0 ? unchanged >= 2 : looks >= Self.emptyLooks
     }
 
     /// One period's answer; false when that was the last period.
@@ -162,7 +187,7 @@ public struct CardSync {
         read += unseen(tables)
         (submitted, tries, opens, reload, retries) = (false, 0, 0, false, 0)
         (busy, shown, restarted, started) = (false, false, false, nil)
-        (saidEmpty, formless) = (false, 0)
+        (saidEmpty, formless, emptyLooksSeen, loadingLooks) = (false, 0, 0, 0)
         (seen, looks, unchanged) = (0, 0, 0)
         guard let next = ranges.first(where: { $0 > range }) else { return false }
         range = next

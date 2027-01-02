@@ -100,9 +100,9 @@ enum DirectRequest {
         var answer = frame.contentDocument;
         if (answer.querySelector('#USERIDTEXT, input[name="USERIDTEXT"]')) return ordinary('login');
         // "Host busy, try again later": asking again is left to the caller.
-        if (/主機忙/.test(answer.body.innerText)) return {state: 'busy'};
+        if (/主機忙/.test(answer.body.innerText.split(/[^一-龥]+/).join(''))) return {state: 'busy'};
         var tables = Array.from(answer.querySelectorAll('table')).map(smbGrid);
-        var empty = /(^|[^若如果有您])(查無.{0,8}(資料|紀錄|記錄|明細|交易)|沒有(符合.{0,6}|任何|相關)?(資料|紀錄|記錄|交易|明細))/.test(answer.body.innerText);
+        var empty = (answer.body.innerText.match(/.+/g) || []).some(function(l){ var t = l.split(/[^一-龥]+/).join(''); return t.length <= 20 && /查無.{0,8}(資料|紀錄|記錄|明細|交易)|沒有(符合.{0,6}|任何|相關)?(資料|紀錄|記錄|交易|明細)/.test(t) && !/(若|如|倘)(果|有|您)?(查無|沒有)/.test(t); });
         if (!tables.length && !empty) return ordinary('no table');
         return {state: 'answer', tables: tables, empty: empty};
       } catch (e) {
