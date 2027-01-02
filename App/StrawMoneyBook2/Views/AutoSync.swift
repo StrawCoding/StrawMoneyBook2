@@ -19,8 +19,6 @@ struct PortalCover: View {
     let confirmStart: () -> Void
     /// Something about this site worth knowing today.
     var note: String? = nil
-    /// Whether the page listing what the bank showed is offered after the run.
-    var listsLines = false
     /// Under the button that starts the sync.
     var startHint: String? = T("同步完會換成當天，下次從那天接著查。自己改日期的話，只取那天之後的明細。")
 
@@ -57,7 +55,6 @@ struct PortalCover: View {
                     Image(systemName: "checkmark.circle.fill").font(.largeTitle).themeColor(\.ok)
                     let waiting = PendingInbox.shared.items.count
                     if waiting > 0 { NavigationLink(T("確認待匯入（\(waiting)）")) { PendingView() } }
-                    if listsLines { NavigationLink(T("銀行讀到的明細")) { BankLinesView() } }
                     NavigationLink(T("匯入紀錄")) { ImportLogView() }
                 } else {
                     ProgressView()

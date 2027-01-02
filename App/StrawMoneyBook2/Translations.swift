@@ -1430,24 +1430,11 @@ iCloud、Google Drive 或伺服器|iCloud, Google Drive or your server|iCloud・
 主題與字型隨喜好調整|Themes and fonts your way|テーマとフォントを自由に
 準備就緒|All set|準備完了
 從第一筆記錄開始|Start with your first entry|最初の記録から始めましょう
-銀行讀到的明細|Lines read from the bank|銀行から読み取った明細
-已記帳|In the book|記帳済み
-待匯入|Waiting to import|取込待ち
-帳本已有相同的紀錄，沒有匯入|Left out: the book already has the same entry|同じ記録があるため取り込んでいません
-已封存，不再匯入|Archived, no longer imported|アーカイブ済みのため取り込みません
-撤回或刪除過，不再匯入|Taken back or deleted earlier, no longer imported|取消・削除済みのため取り込みません
-刷卡的另一列，由刷卡紀錄記帳|Another line of a card purchase; the card record books it|カード利用の別の行（カード明細で記帳）
-沒有列入（早於起始日，或還沒處理）|Not listed (before the start day, or not handled yet)|未掲載（開始日より前、または未処理）
-放回待匯入|Put back in the waiting list|取込待ちに戻す
-放回帳本|Put back in the book|帳簿に戻す
-還沒有從銀行讀到明細|Nothing has been read from the bank yet|銀行からまだ明細を読み取っていません
-只看沒有記帳的|Only those not in the book|未記帳のみ表示
-銀行最近 60 天讀到的每一筆，以及它現在在哪裡。|Every line the bank showed in the last 60 days, and where it is now.|直近60日に銀行から読み取った明細と、現在の状態です。
 已封存的明細|Archived lines|アーカイブした明細
 沒有封存的明細|Nothing is archived|アーカイブした明細はありません
-封存的明細不會再匯入。放回後會出現在待匯入清單，由您決定要不要寫入。|Archived lines are not imported again. Put one back and it waits in the list until you decide.|アーカイブした明細は取り込まれません。戻すと取込待ちに表示され、書き込むかどうかを選べます。
 封存|Archive|アーカイブ
-已由另一筆帳目代表（加值、退款或報銷）|Another entry stands for it (top-up, refund or claim)|別の記録が代わりに記帳済み（チャージ・返金・精算）
-等刷卡紀錄讀到後記帳|Waiting for the card record, which books it|カード明細の取得後に記帳します
-帳本已有這筆，或已由另一筆代表，所以沒有放回。|Not put back: the book already has it, or another entry stands for it.|記帳済み、または別の記録が代わりになっているため、戻していません。
+放回|Put back|戻す
+放回所選（{0}）|Put back selected ({0})|選択分を戻す（{0}）
+帳本已有|In the book|記帳済み
+{0} 筆帳本已有，或已由另一筆代表，所以沒有放回。|{0} not put back: the book already has them, or another entry stands for them.|{0}件は記帳済み、または別の記録が代わりになっているため、戻していません。
 """#

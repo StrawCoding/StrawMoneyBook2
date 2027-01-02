@@ -44,7 +44,7 @@ final class BankLineStatesTests: XCTestCase {
         var pending = PendingImports()
         pending.add(rows, accountId: account, book: book)
         pending.discard(bank: [rows[1].id + "-" + account], invoices: [])
-        for row in rows.prefix(2) { XCTAssertTrue(pending.takeBack(.init(row: row, accountId: account), book: book)) }
+        XCTAssertEqual(pending.takeBack(bank: rows.prefix(2).map { .init(row: $0, accountId: account) }, invoices: [], book: book), 0)
         pending.dropBank(before: "2026-12-01")
         pending.prune(book: book)
         XCTAssertEqual(pending.bank.map(\.row.id), rows.prefix(2).map(\.id))
@@ -80,8 +80,7 @@ final class BankLineStatesTests: XCTestCase {
         pending = try JSONDecoder().decode(PendingImports.self, from: JSONEncoder().encode(pending))
         XCTAssertEqual(pending.archivedBank, [line])
         XCTAssertEqual(pending.archivedInvoices, [invoice])
-        XCTAssertTrue(pending.takeBack(line, book: book))
-        XCTAssertTrue(pending.takeBack(invoice, book: book))
+        XCTAssertEqual(pending.takeBack(bank: [line], invoices: [invoice], book: book), 0)
         XCTAssertEqual(pending.bank, [line])
         XCTAssertEqual(pending.invoices, [invoice])
         XCTAssertNil(pending.archivedBank)
@@ -109,6 +108,8 @@ final class BankLineStatesTests: XCTestCase {
         pending.add(invoices, book: book)
         XCTAssertEqual(pending.count, 0)
         XCTAssertEqual(pending.archivedInvoices?.count, 1500)
+        XCTAssertEqual(pending.takeBack(bank: [], invoices: invoices, book: book), 0)
+        XCTAssertEqual(pending.invoices.count, 1500)
     }
 
     func testAnArchivedLineThatIsBookedByItsCardRecordStaysArchived() throws {
@@ -121,7 +122,7 @@ final class BankLineStatesTests: XCTestCase {
         pending.discard(bank: [line.id], invoices: [])
         try book.importBankRows([statement], ledgerId: ledger, accountId: account)
         let before = pending
-        XCTAssertFalse(pending.takeBack(line, book: book))
+        XCTAssertEqual(pending.takeBack(bank: [line], invoices: [], book: book), 1)
         XCTAssertEqual(pending, before)
         XCTAssertEqual(states([row("f", -300, "簽帳扣 店")], pending), [.cardLine])
     }
@@ -141,5 +142,8 @@ final class BankLineStatesTests: XCTestCase {
         pending.dismissRecorded(invoices: false)
         pending.dropBank(before: "2026-12-01")
         XCTAssertEqual(pending.hiddenRecorded(today: "2026-12-01").bank.count, 1)
+        let line = pending.hiddenRecorded(today: "2026-12-01").bank[0].line
+        XCTAssertEqual(pending.takeBack(bank: [line], invoices: [], book: book), 0)
+        XCTAssertEqual(pending.bank, [line])
     }
 }

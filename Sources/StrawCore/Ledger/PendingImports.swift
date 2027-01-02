@@ -104,7 +104,7 @@ public struct PendingImports: Codable, Equatable {
         recordedInvoices = Self.list((recordedInvoices ?? []) + (other.recordedInvoices ?? []).filter { !papers.contains($0.id) })
             .map { $0.filter { !gone.contains("einvoice-" + $0.id) } }
         if let since = other.recordedSince { recordedSince = since.merging(recordedSince ?? [:]) { _, mine in mine } }
-        forced = Self.list((forced ?? []) + (other.forced ?? []).filter { !(forced ?? []).contains($0) })
+        forced = Self.list((forced ?? []) + (other.forced ?? []).filter { !(forced ?? []).contains($0) }, limit: Self.archiveLimit)
         review = Self.list((review ?? []) + (other.review ?? []).filter { !(review ?? []).contains($0) })
     }
 
@@ -215,34 +215,29 @@ public struct PendingImports: Codable, Equatable {
     /// The user says these set-aside lines are not in the book: they wait like any other.
     public mutating func force(bank ids: Set<String>, invoices numbers: Set<String>, book: LedgerBook) {
         let added = ids.sorted() + numbers.sorted().map { "einvoice-" + $0 }
-        forced = Self.list((forced ?? []).filter { !added.contains($0) } + added)
+        forced = Self.list((forced ?? []).filter { !added.contains($0) } + added, limit: Self.archiveLimit)
         prune(book: book)
     }
 
-    /// The user wants this line the bank showed, whatever became of it: it waits like any other.
-    /// False, with nothing changed, when another entry or line stands for it or it is booked.
-    public mutating func takeBack(_ line: BankLine, book: LedgerBook) -> Bool {
-        var next = self
-        next.unarchive(line.id)
-        next.add([line.row], accountId: line.accountId, book: book)
-        guard next.bank.contains(where: { $0.id == line.id }) else { return false }
-        self = next
-        return true
-    }
-
-    public mutating func takeBack(_ invoice: EInvoice, book: LedgerBook) -> Bool {
-        var next = self
-        next.unarchive("einvoice-" + invoice.number)
-        next.add([invoice], book: book)
-        guard next.invoices.contains(where: { $0.number == invoice.number }) else { return false }
-        self = next
-        return true
-    }
-
-    private mutating func unarchive(_ id: String) {
-        discarded = Self.list((discarded ?? []).filter { $0 != id }, limit: Self.archiveLimit)
-        forced = Self.list((forced ?? []).filter { $0 != id } + [id])
+    /// The user wants these lines after all: they wait like any other. Returns how many could not be
+    /// put back, as the book holds them or something else stands for them; those stay archived.
+    public mutating func takeBack(bank lines: [BankLine], invoices list: [EInvoice], book: LedgerBook) -> Int {
+        let ids = lines.map(\.id) + list.map { "einvoice-" + $0.number }
+        let asked = Set(ids)
+        discarded = Self.list((discarded ?? []).filter { !asked.contains($0) }, limit: Self.archiveLimit)
+        forced = Self.list((forced ?? []).filter { !asked.contains($0) } + ids, limit: Self.archiveLimit)
         archive(bank: [], invoices: [])
+        for (accountId, group) in Dictionary(grouping: lines, by: \.accountId) {
+            add(group.map(\.row), accountId: accountId, book: book)
+        }
+        if !list.isEmpty { add(list, book: book) }
+        let waiting = Set(bank.map(\.id) + invoices.map { "einvoice-" + $0.number })
+        let refused = asked.subtracting(waiting)
+        guard !refused.isEmpty else { return 0 }
+        forced = Self.list((forced ?? []).filter { !refused.contains($0) }, limit: Self.archiveLimit)
+        discarded = Self.list((discarded ?? []) + ids.filter(refused.contains), limit: Self.archiveLimit)
+        archive(bank: lines.filter { refused.contains($0.id) }, invoices: list.filter { refused.contains("einvoice-" + $0.number) })
+        return refused.count
     }
 
     public mutating func queueReview(_ ids: [String], resolved: [String] = []) {

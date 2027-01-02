@@ -56,11 +56,13 @@ final class PendingInbox: ObservableObject {
         return loaded && !unsaved
     }
 
-    /// Puts an archived line back in the list. Returns what to tell the user when that did not work.
-    func putBack(_ body: (inout PendingImports) -> Bool) -> String? {
-        var moved = false
-        guard change({ moved = body(&$0) }) else { return T("待匯入清單無法儲存，下次同步會再試") }
-        return moved ? nil : T("帳本已有這筆，或已由另一筆代表，所以沒有放回。")
+    /// Puts archived lines back in the list. Returns what to tell the user when that did not work.
+    func putBack(bank: [PendingImports.BankLine], invoices: [EInvoice], book: LedgerBook) -> String? {
+        var refused = 0
+        guard change({ refused = $0.takeBack(bank: bank, invoices: invoices, book: book) }) else {
+            return T("待匯入清單無法儲存，下次同步會再試")
+        }
+        return refused == 0 ? nil : T("\(refused) 筆帳本已有，或已由另一筆代表，所以沒有放回。")
     }
 
     private func save() {

@@ -20,7 +20,6 @@ struct SyncHubView: View {
             }
             Section(T("銀行")) {
                 NavigationLink { BankView() } label: { SourceLabel(site: .bank) }
-                NavigationLink { BankLinesView() } label: { FALabel(T("銀行讀到的明細"), "fa-building-columns") }
                 CustomBankRows()
             }
             Section(T("發票")) {
@@ -149,8 +148,7 @@ private struct BankPortalView: View {
                                 submit: { _ in }, setUpLogin: { settingLogin = true },
                                 reload: { portal.reload() }, start: $portal.start, earliest: BankPortal.earliest,
                                 needsStart: portal.needsStart, confirmStart: { portal.confirmStart() },
-                                note: BankPortal.cardClosed ? T("每月 1 號華南暫停簽帳卡查詢，刷卡紀錄明天再同步") : portal.cardNote,
-                                listsLines: true)
+                                note: BankPortal.cardClosed ? T("每月 1 號華南暫停簽帳卡查詢，刷卡紀錄明天再同步") : portal.cardNote)
                 }
             }
             if checking {
@@ -1427,6 +1425,23 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         for (title, run) in actions { alert.addAction(UIAlertAction(title: title, style: .default) { _ in run() }) }
         top.present(alert, animated: true)
+    }
+}
+
+extension BankLineState {
+    /// For the log, which holds counts only.
+    var logName: String {
+        switch self {
+        case .booked: return "已記帳"
+        case .waiting: return "待匯入"
+        case .recorded: return "帳本已有"
+        case .discarded: return "封存"
+        case .removed: return "撤回過"
+        case .paired: return "由其他帳目代表"
+        case .cardLine: return "刷卡另一列"
+        case .awaitingCard: return "等刷卡紀錄"
+        case .missing: return "未列入"
+        }
     }
 }
 
