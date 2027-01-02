@@ -28,7 +28,8 @@ final class BackgroundSync: ObservableObject {
 
     private var task: Task<Void, Never>?
     private var notice: Task<Void, Never>?
-    private weak var web: WKWebView?
+    /// Holds the page being read, behind the app's screens.
+    private var stage: UIView?
     /// Sync screens open by hand. While one is, nothing signs in behind it.
     private var held: Set<String> = []
     /// The time iOS gives to carry on after the user leaves the app.
@@ -78,9 +79,10 @@ final class BackgroundSync: ObservableObject {
         guard !sources.isEmpty else {
             notice?.cancel()
             notice = nil
-            return explain(T("一鍵同步需要會員、同步條款與已儲存的帳密（功能 → 同步與匯入）"))
+            explain(T("一鍵同步需要會員、同步條款與已儲存的帳密（功能 → 同步與匯入）"))
+            return
         }
-        start(sources, store: store)
+        start(sources, store: store, manual: true)
     }
 
     /// `within`: how far the source being read has come, 0…1.
@@ -119,15 +121,20 @@ final class BackgroundSync: ObservableObject {
         status = nil
         SyncNotice.clearProgress()
         challenge?.dismiss(animated: true)
-        web?.removeFromSuperview()
+        clearStage()
     }
 
     /// The app was opened and no source is due: says so briefly, so that it does not look as if
     /// syncing had not happened at all.
     func remind(_ sources: [AutoSync.Source]) {
         guard task == nil, notice == nil, held.isEmpty, !sources.isEmpty else { return }
-        let failure = AutoSync.failure(sources)
-        if let failure { status = .failed(failure.source, failure.reason) }
+        let failures = AutoSync.failures(sources)
+        let failure = failures.first { !AutoSync.told($0.source, $0.reason) }
+        if let failure {
+            status = .failed(failure.source, failure.reason)
+            // Behind a sheet it is not seen.
+            if !ErrorAlert.sheetIsUp { AutoSync.tell(failure.source, failure.reason) }
+        } else if !failures.isEmpty { return }
         else if let date = AutoSync.lastSuccess(sources) { status = .recent(date) }
         else { return }
         // A reason takes longer to read, and may be touched.
@@ -140,8 +147,10 @@ final class BackgroundSync: ObservableObject {
         }
     }
 
-    func explain(_ reason: String) {
-        guard task == nil, notice == nil, held.isEmpty else { return }
+    /// False when something else is in the way of showing it.
+    @discardableResult
+    func explain(_ reason: String) -> Bool {
+        guard task == nil, notice == nil, held.isEmpty else { return false }
         status = .blocked(reason)
         notice = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 4_000_000_000)
@@ -149,9 +158,11 @@ final class BackgroundSync: ObservableObject {
             status = nil
             notice = nil
         }
+        return true
     }
 
-    func start(_ sources: [AutoSync.Source], store: BookStore) {
+    /// `manual`: asked for by the user, who is then told how it went even if it is the same as before.
+    func start(_ sources: [AutoSync.Source], store: BookStore, manual: Bool = false) {
         // A run that only still shows how it ended does not stand in the way.
         if unfinished.isEmpty {
             task?.cancel()
@@ -172,7 +183,9 @@ final class BackgroundSync: ObservableObject {
             let excluded = PendingInbox.shared.items.excludedCount
             added = 0
             var finished = false
-            var problems: [String] = []
+            var problems: [(source: AutoSync.Source, reason: String)] = []
+            /// Failures the user has been told about before.
+            var repeated: [String] = []
             for (index, source) in sources.enumerated() {
                 AutoSync.tried(source)
                 let title: String
@@ -191,27 +204,40 @@ final class BackgroundSync: ObservableObject {
                 case .card(let card): problem = await transit(card, store)
                 }
                 if Task.isCancelled { return }
-                web?.removeFromSuperview()
-                if let problem { problems.append(problem) } else {
+                clearStage()
+                if let problem {
+                    if manual || !AutoSync.told(source, problem) { problems.append((source, problem)) } else { repeated.append(problem) }
+                } else {
                     finished = true
                     AutoSync.succeeded(source)
                 }
                 if let problem { AutoSync.failed(source, why: problem) }
                 unfinished.removeAll { $0 == source }
             }
-            SyncNotice.post(finished: finished, added: added,
-                            waiting: max(0, PendingInbox.shared.items.count - waiting),
-                            excluded: max(0, PendingInbox.shared.items.excludedCount - excluded),
-                            problems: problems,
-                            notes: sources.contains(.bank) && BankPortal.cardClosed
-                                ? [T("每月 1 號華南暫停簽帳卡查詢，刷卡紀錄明天再同步")] : [])
+            // Nothing but failures already told about: the run ends without a word.
+            let listed = max(0, PendingInbox.shared.items.count - waiting)
+            let silent = !repeated.isEmpty && problems.isEmpty && added == 0 && listed == 0
+            if !silent {
+                SyncNotice.post(finished: finished, added: added, waiting: listed,
+                                excluded: max(0, PendingInbox.shared.items.excludedCount - excluded),
+                                // Without any source finished, the notice has to say why.
+                                problems: problems.map(\.reason) + (finished ? [] : repeated),
+                                notes: sources.contains(.bank) && BankPortal.cardClosed
+                                    ? [T("每月 1 號華南暫停簽帳卡查詢，刷卡紀錄明天再同步")] : [])
+            }
+            if Automation.notify { for problem in problems { AutoSync.tell(problem.source, problem.reason) } }
             // A run that ends at once would only flicker.
             let shown = Date().timeIntervalSince(began)
             if shown < 2 { try? await Task.sleep(nanoseconds: UInt64((2 - shown) * 1_000_000_000)) }
             if Task.isCancelled { return }
-            // How it ended is always said, also when there was nothing new.
-            status = .done(added: added, problems: !problems.isEmpty)
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            // How it ended is said also when there was nothing new.
+            if let problem = problems.first {
+                status = .failed(problem.source, problem.reason)
+                if !away, !ErrorAlert.sheetIsUp { AutoSync.tell(problem.source, problem.reason) }
+            } else {
+                status = silent ? nil : .done(added: added, problems: !finished)
+            }
+            if !silent { try? await Task.sleep(nanoseconds: problems.isEmpty ? 4_000_000_000 : 8_000_000_000) }
             // Cancelled means another run or a sync screen has taken over.
             if Task.isCancelled { return }
             status = nil
@@ -227,13 +253,26 @@ final class BackgroundSync: ObservableObject {
 
     /// Behind the app's screens: a page that is in no window is slowed down or stopped by iOS.
     fileprivate func hide(_ view: WKWebView) {
-        view.frame = window?.bounds ?? CGRect(x: 0, y: 0, width: 390, height: 844)
-        view.isUserInteractionEnabled = false
-        // All but invisible, and still counted as on screen.
-        view.alpha = 0.011
-        view.accessibilityElementsHidden = true
-        window?.insertSubview(view, at: 0)
-        web = view
+        clearStage()
+        let stage = UIView(frame: window?.bounds ?? CGRect(x: 0, y: 0, width: 390, height: 844))
+        stage.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        stage.isUserInteractionEnabled = false
+        stage.accessibilityElementsHidden = true
+        // Opaque with a cover over it, as on the sync screens, rather than made transparent.
+        let cover = UIView(frame: stage.bounds)
+        cover.backgroundColor = .systemBackground
+        for part in [view, cover] {
+            part.frame = stage.bounds
+            part.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            stage.addSubview(part)
+        }
+        window?.insertSubview(stage, at: 0)
+        self.stage = stage
+    }
+
+    private func clearStage() {
+        stage?.removeFromSuperview()
+        stage = nil
     }
 
     fileprivate func pause() async { try? await Task.sleep(nanoseconds: 1_500_000_000) }
@@ -248,7 +287,7 @@ final class BackgroundSync: ObservableObject {
             return T("華南銀行：請先手動同步一次並設定帳戶")
         }
         hide(portal.webView())
-        var unticked = 0, asked = false
+        var unticked = 0, loading = 0, asked = false
         for _ in 0..<160 {
             if Task.isCancelled { return nil }
             await portal.tick()
@@ -259,8 +298,11 @@ final class BackgroundSync: ObservableObject {
             }
             // The "are you human" box did not pass by itself; only the user may tick it.
             unticked = portal.verifying && !portal.verified ? unticked + 1 : 0
-            // With the app in front, the box is brought to the user rather than given up on.
-            if unticked > 6, portal.blanks == 0, !asked, !away, UIApplication.shared.applicationState == .active {
+            // Behind the app the box may never load at all, so a blank one, or a login page that does
+            // not finish loading, is brought to the front too.
+            loading = portal.loginWaiting && !portal.verifying ? loading + 1 : 0
+            if Task.isCancelled { return nil }
+            if unticked > 3 || loading > 6, !asked, !away, UIApplication.shared.applicationState == .active {
                 asked = true
                 let passed = await ask(portal)
                 if Task.isCancelled { return nil }
@@ -283,8 +325,8 @@ final class BackgroundSync: ObservableObject {
         var top = window?.rootViewController
         while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
         guard let top else { return false }
-        web = nil
-        let sheet = UIHostingController(rootView: ChallengeView(web: portal.webView()) { [weak self] in
+        AppLog.shared.write("華南登入等待驗證，帶到前景（\(portal.verifying ? "空白 \(portal.blanks) 次" : "頁面載入中")）")
+        let sheet = UIHostingController(rootView: ChallengeView(portal: portal) { [weak self] in
             self?.challenge?.dismiss(animated: true)
         })
         challenge = sheet
@@ -389,13 +431,21 @@ extension BackgroundSync {
 }
 
 private struct ChallengeView: View {
-    let web: WKWebView
+    @ObservedObject var portal: BankPortal
     let close: () -> Void
+
+    private var ready: Bool { portal.verifying && portal.blanks == 0 }
 
     var body: some View {
         VStack(spacing: 16) {
-            Text(T("請勾選下方的驗證")).font(.headline).themeColor(\.text)
-            HostedWeb(web: web).frame(height: 90)
+            Text(ready ? T("請勾選下方的驗證") : T("正在載入驗證…")).font(.headline).themeColor(\.text)
+            ZStack {
+                HostedWeb(web: portal.webView())
+                // The login page itself is not shown before it is cut down to the box.
+                if !portal.verifying { Color.clear.themedPage() }
+                if !ready { ProgressView() }
+            }
+            .frame(height: 90)
             Text(T("勾選後會自動登入並繼續同步")).font(.footnote).themeColor(\.muted)
             Button(T("取消"), action: close)
             Spacer()

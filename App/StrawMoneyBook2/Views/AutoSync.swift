@@ -160,6 +160,7 @@ enum AutoSync {
     static func succeeded(_ source: Source) {
         UserDefaults.standard.removeObject(forKey: "auto.fail." + key(source))
         UserDefaults.standard.removeObject(forKey: "auto.why." + key(source))
+        UserDefaults.standard.removeObject(forKey: "auto.told." + key(source))
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "auto.ok." + key(source))
     }
 
@@ -178,12 +179,22 @@ enum AutoSync {
         return sources
     }
 
-    /// The first of these whose last try failed, and what it said.
-    static func failure(_ sources: [Source]) -> (source: Source, reason: String)? {
+    /// Those of these whose last try failed, and what each said.
+    static func failures(_ sources: [Source]) -> [(source: Source, reason: String)] {
         let defaults = UserDefaults.standard
-        guard let source = sources.first(where: { defaults.integer(forKey: "auto.fail." + key($0)) > 0 }) else { return nil }
-        // Failures recorded by an earlier version carry no reason.
-        return (source, defaults.string(forKey: "auto.why." + key(source)) ?? T("\(source.name)：上次沒有完成"))
+        return sources.filter { defaults.integer(forKey: "auto.fail." + key($0)) > 0 }.map {
+            // Failures recorded by an earlier version carry no reason.
+            ($0, defaults.string(forKey: "auto.why." + key($0)) ?? T("\($0.name)：上次沒有完成"))
+        }
+    }
+
+    /// The same failure is said once, until the source has worked again or fails for another reason.
+    static func told(_ source: Source, _ reason: String) -> Bool {
+        UserDefaults.standard.string(forKey: "auto.told." + key(source)) == reason
+    }
+
+    static func tell(_ source: Source, _ reason: String) {
+        UserDefaults.standard.set(reason, forKey: "auto.told." + key(source))
     }
 
     /// When the oldest of those that have worked last did; nil when none has.

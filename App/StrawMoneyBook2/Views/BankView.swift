@@ -563,7 +563,13 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var entered = false
     /// Submit once after the user completes Turnstile; the challenge itself stays user-operated.
     private(set) var verificationSubmitted = false
-    private(set) var blanks = 0
+    @Published private(set) var blanks = 0
+    /// Steps in a row that found the page still loading.
+    private var loadingSteps = 0
+    /// At the login page with the box not passed, or the page still loading.
+    var loginWaiting: Bool {
+        !signedIn && !verificationSubmitted && (verifying ? !verified : view.isLoading)
+    }
     private var reloadedBlank = false
     /// The site let the login in during this run.
     private(set) var signedIn = false
@@ -632,7 +638,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func reload() {
         (queried, done, clicks, added, filled, finished, verifying, idle) = (nil, [], 0, 0, false, false, false, 0)
         verificationSubmitted = false
-        (blanks, reloadedBlank, signedIn) = (0, false, false)
+        (blanks, reloadedBlank, signedIn, loadingSteps) = (0, false, false, 0)
         (entered, needsConfirm) = (false, false)
         problem = nil
         (part, collected, spans) = (0, [], [])
@@ -648,7 +654,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         if syncing, !cardDone, preview == nil, !needsMapping, card.overdue() {
             return await retryCards()
         }
-        guard let host = view.url?.host, Self.isBank(host), !view.isLoading,
+        loadingSteps = view.isLoading ? loadingSteps + 1 : 0
+        // One part that never arrives (the box's own frame, say) does not hold the login back.
+        let loaded = !view.isLoading || loadingSteps > 6 && !signedIn && !verificationSubmitted
+        guard let host = view.url?.host, Self.isBank(host), loaded,
               preview == nil, !needsMapping else { return }
         if let account = queried { return await readResult(account) }
         let mapped = mapping
@@ -676,12 +685,13 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             idle = 0
             await fill()
             let check = entered ? await run(Self.verifyScript(background: Self.themeBackground)) as? String ?? "none" : "none"
-            verifying = entered
+            // Still loading and no box yet: not a page without one.
+            verifying = entered && !(check == "none" && view.isLoading)
             verified = check != "wait" && check != "blank"
             // A box that never drew has nothing to tick: the page is loaded once more.
-            blanks = check == "blank" ? blanks + 1 : 0
+            if check == "blank" { blanks += 1 } else if blanks > 0 { blanks = 0 }
             if blanks == 10, !reloadedBlank {
-                (reloadedBlank, filled, entered, verifying) = (true, false, false, false)
+                (reloadedBlank, filled, entered, verifying, loadingSteps) = (true, false, false, false, 0)
                 AppLog.shared.write("華南驗證框沒有載入，重新載入登入頁")
                 view.load(URLRequest(url: Self.login))
                 return
@@ -787,7 +797,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         + 'transform:scale(' + Math.min(window.innerWidth / 320, window.innerHeight / 70) + ')}';
       if (style.textContent !== css) style.textContent = css;
       var token = document.querySelector('[name="verifyResponse"]');
-      if (token && token.value) return 'ok';
+      // The page's own login handler may still be on its way.
+      if (token && token.value) return typeof doSubmit === 'function' ? 'ok' : 'wait';
       return box.childElementCount ? 'wait' : 'blank';
     })();
     """ }
@@ -1260,7 +1271,12 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                          fallback: () -> Void) {
         var top = webView.window?.rootViewController
         while let next = top?.presentedViewController { top = next }
-        guard !quiet, let top else { return fallback() }
+        guard !quiet, let top else {
+            // Answered unseen: kept for a bug report, without any numbers in it.
+            let text = message.replacingOccurrences(of: "[0-9]", with: "#", options: .regularExpression)
+            AppLog.shared.write("華南網頁訊息（未顯示）：\(text.prefix(80))")
+            return fallback()
+        }
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         for (title, run) in actions { alert.addAction(UIAlertAction(title: title, style: .default) { _ in run() }) }
         top.present(alert, animated: true)

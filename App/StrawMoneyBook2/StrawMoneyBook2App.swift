@@ -163,14 +163,20 @@ struct StrawMoneyBook2App: App {
             AutoSync.eligible(member: member).contains($0) && !due.contains($0)
         }
         due = again + due
+        let eligible = AutoSync.eligible(member: member)
+        let toldKey = "auto.told.off"
+        if !eligible.isEmpty { UserDefaults.standard.removeObject(forKey: toldKey) }
         guard due.isEmpty else { return BackgroundSync.shared.start(due, store: store) }
         guard opened else { return }
-        let eligible = AutoSync.eligible(member: member)
         if !eligible.isEmpty { return BackgroundSync.shared.remind(eligible) }
         guard Automation.sync, Automation.login, LoginVault.has("hncb") || LoginVault.has("einvoice") else { return }
         let reason = !member ? T("自動同步未啟用：需要會員") : T("自動同步未啟用：請重新簽署同步條款")
+        // Said once, not at every opening.
+        guard UserDefaults.standard.string(forKey: toldKey) != reason else { return }
         AppLog.shared.write(reason)
-        if !member || Consent.record == nil { BackgroundSync.shared.explain(reason) }
+        if !member || Consent.record == nil, BackgroundSync.shared.explain(reason), !ErrorAlert.sheetIsUp {
+            UserDefaults.standard.set(reason, forKey: toldKey)
+        }
     }
 
     private var tabs: some View {
