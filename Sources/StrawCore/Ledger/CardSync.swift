@@ -7,7 +7,7 @@ public struct CardSync {
     public static let timeout: TimeInterval = 30
     public static let reloads = 2
 
-    private let ranges: [Int]
+    public let ranges: [Int]
     /// The period being read (the value of the page's own option).
     public private(set) var range: Int
     /// The query was sent the ordinary way; the answer is read from the page.
@@ -88,6 +88,20 @@ public struct CardSync {
 
     /// HuaNan closes the debit card statement inquiry on the first of every month.
     public static func isClosed(on day: CivilDate) -> Bool { day.day == 1 }
+
+    /// The first day of the statement period `day` is in: a new one starts on the second of a month.
+    public static func periodStart(on day: CivilDate) -> CivilDate {
+        if day.day >= 2 { return CivilDate(year: day.year, month: day.month, day: 2) }
+        return day.month == 1 ? CivilDate(year: day.year - 1, month: 12, day: 2)
+            : CivilDate(year: day.year, month: day.month - 1, day: 2)
+    }
+
+    /// The periods to ask for: the picked ones, and both unposted (0) and current (1) when the
+    /// statement was last read before this period began, as what was unposted then may have moved.
+    public static func ranges(picked: [Int], lastRead: CivilDate?, today: CivilDate) -> [Int] {
+        if let lastRead, lastRead >= periodStart(on: today) { return picked.sorted() }
+        return Set(picked).union([0, 1]).sorted()
+    }
 
     public static func purchaseCount(_ tables: [[[String]]]) -> Int {
         BankRow.huaNan(tables: tables).filter { $0.summary.hasPrefix("刷卡") }.count

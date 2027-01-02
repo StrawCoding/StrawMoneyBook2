@@ -60,7 +60,7 @@ struct CardRangeView: View {
                     }
                 }
             } footer: {
-                Text(T("查詢簽帳金融卡帳單，不含信用卡。至少選一個。"))
+                Text(T("查詢簽帳金融卡帳單，不含信用卡。至少選一個。") + "\n" + T("每月 2 號起是新的一期：換期後第一次同步會自動加查「未入帳」與「本期」。"))
             }
         }
         .navigationTitle(T("刷卡查詢期別"))
@@ -436,7 +436,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     /// How much of a run is read: the card's periods, then the accounts.
     var progress: Double {
-        let ranges = Self.cardRanges
+        let ranges = card.ranges
         let accounts = mappedAccounts
         guard !accounts.isEmpty else { return 0 }
         let cards = cardDone ? ranges.count : cardStarted ? ranges.firstIndex(of: card.range) ?? 0 : 0
@@ -467,7 +467,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             ?? (allRead ? mappedAccounts.first(where: recordAccounts.contains) ?? mappedAccounts.first : nil)
         guard let account else { return }
         cardRows = nil
-        book(found, bankAccount: account, complete: false)
+        if book(found, bankAccount: account, complete: false) { noteCardsRead() }
     }
 
     /// The available balance shown for the account being read (unbilled card purchases taken off).
@@ -543,6 +543,19 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         set { UserDefaults.standard.set(newValue.sorted(), forKey: rangesKey) }
     }
 
+    private static let cardReadKey = "bank.hncb.cardRead"
+
+    /// The picked periods, and the ones a new statement period calls for.
+    private static var rangesToRead: [Int] {
+        CardSync.ranges(picked: cardRanges, lastRead: saved(cardReadKey).map(Taipei.day), today: Taipei.day(Date()))
+    }
+
+    /// Every period asked for was read and its lines are kept.
+    private func noteCardsRead() {
+        guard cardComplete else { return }
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.cardReadKey)
+    }
+
     /// Starts over when the saved login or the switches changed while another screen was up.
     func restartIfChanged() {
         guard seen != Self.settings else { return }
@@ -594,8 +607,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     // The debit card statement page, read before the accounts.
     /// A direct answer had no lines in it, so the statement is read from the page for this run.
     private var cardByPage = false
-    private var card = CardSync(ranges: BankPortal.cardRanges)
+    private var card = CardSync(ranges: BankPortal.rangesToRead)
     private var cardDone = false
+    /// Done with every period read, and not skipped for the day.
+    private var cardComplete = false
 
     var mapping: [String: String] { Self.savedMapping }
 
@@ -606,7 +621,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     /// After a restore the older book needs its days asked for again.
     static func forgetProgress() {
         for key in UserDefaults.standard.dictionaryRepresentation().keys
-        where key.hasPrefix(lastKey) || key == runKey { UserDefaults.standard.removeObject(forKey: key) }
+        where key.hasPrefix(lastKey) || key == runKey || key == cardReadKey { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     static func synced(_ bankAccount: String) {
@@ -625,6 +640,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         UserDefaults.standard.removeObject(forKey: Self.mapKey)
         for account in bankAccounts { UserDefaults.standard.removeObject(forKey: "\(Self.lastKey).\(account.id)") }
         UserDefaults.standard.removeObject(forKey: Self.runKey)
+        UserDefaults.standard.removeObject(forKey: Self.cardReadKey)
         UserDefaults.standard.removeObject(forKey: Self.firstKey)
         needsStart = true
         (done, part, collected, spans) = ([], 0, [], [])
@@ -873,8 +889,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         book(found, bankAccount: account, complete: !failed)
     }
 
-    private func book(_ read: [BankRow], bankAccount: String, complete: Bool) {
-        guard let store, let accountId = mapping[bankAccount] else { return }
+    /// Whether the lines are now in the book or the list.
+    @discardableResult
+    private func book(_ read: [BankRow], bankAccount: String, complete: Bool) -> Bool {
+        guard let store, let accountId = mapping[bankAccount] else { return false }
         let floor = Self.floorDay ?? ""
         // Older lines are still matched against, so that a purchase's later lines are not taken for new
         // ones; they are only never booked or listed.
@@ -908,9 +926,11 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 added += result.added + result.merged
                 status = T("已自動匯入 \(added) 筆")
                 if !kept { (problem, status) = (unkept, unkept) }
+                return kept
             } else {
                 problem = store.takeError() ?? T("儲存失敗")
                 status = problem ?? ""
+                return false
             }
         } else {
             // Entries already in the book still take the statement's date.
@@ -925,11 +945,13 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             if complete && kept { Self.synced(bankAccount) }
             status = T("已放入暫存清單，共 \(PendingInbox.shared.items.count) 筆待確認")
             if !kept { (problem, status) = (unkept, unkept) }
+            return kept
         }
     }
 
     private func resetCards() {
-        card = CardSync(ranges: Self.cardRanges)
+        card = CardSync(ranges: Self.rangesToRead)
+        cardComplete = false
         (cardDone, cardStarted, cardRows, cardByPage) = (false, false, nil, false)
         (advanceAccounts, recordAccounts, unread) = ([], [], [])
     }
@@ -1010,13 +1032,17 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     private func finishCards(complete: Bool) {
         cardDone = true
+        cardComplete = complete && !Self.cardClosed
         // The way back to the account pages takes its own clicks.
         clicks = 0
         let found = card.rows(since: Self.floorDay ?? "")
         if !found.isEmpty {
             cardRows = found
             if sureCardAccount != nil { bookWaitingCard() }
-        } else if complete { status = T("刷卡紀錄沒有新明細") }
+        } else if complete {
+            noteCardsRead()
+            status = T("刷卡紀錄沒有新明細")
+        }
         if !complete { problem = T("簽帳卡刷卡紀錄沒有讀完，下次同步會再試") }
         if !complete { status = T("簽帳卡刷卡紀錄沒有讀完，下次同步會再試") }
     }

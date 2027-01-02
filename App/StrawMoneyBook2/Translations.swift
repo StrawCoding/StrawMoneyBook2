@@ -1326,6 +1326,7 @@ AI 查帳|AI audit|AI 帳簿チェック
 未入帳|Unposted|未計上
 前二期|Two periods ago|前々期
 查詢簽帳金融卡帳單，不含信用卡。至少選一個。|Queries the debit card statement, not credit cards. Pick at least one.|デビットカードの明細を照会します（クレジットカードは対象外）。1 つ以上選んでください。
+每月 2 號起是新的一期：換期後第一次同步會自動加查「未入帳」與「本期」。|A new period starts on the 2nd. The first sync after that also reads Unposted and Current.|毎月2日から新しい期間です。切り替わり後の最初の同期では「未計上」と「今期」も照会します。
 華南銀行同步中|Syncing Hua Nan Bank|華南銀行を同期中
 電子發票同步中|Syncing e-invoices|電子レシートを同期中
 {0}同步中|Syncing {0}|{0}を同期中

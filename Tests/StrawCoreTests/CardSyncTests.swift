@@ -27,6 +27,20 @@ final class CardSyncTests: XCTestCase {
         return (b, ledger, account)
     }
 
+    func testNewPeriodReadsUnpostedAndCurrent() {
+        func day(_ y: Int, _ m: Int, _ d: Int) -> CivilDate { CivilDate(year: y, month: m, day: d) }
+        let today = day(2027, 1, 2)
+        XCTAssertEqual(CardSync.ranges(picked: [0], lastRead: day(2026, 12, 31), today: today), [0, 1])
+        XCTAssertEqual(CardSync.ranges(picked: [0], lastRead: day(2027, 1, 1), today: today), [0, 1])
+        XCTAssertEqual(CardSync.ranges(picked: [0], lastRead: nil, today: today), [0, 1])
+        XCTAssertEqual(CardSync.ranges(picked: [2], lastRead: day(2026, 12, 31), today: today), [0, 1, 2])
+        // Read once in this period: only what was picked.
+        XCTAssertEqual(CardSync.ranges(picked: [0], lastRead: today, today: day(2027, 1, 31)), [0])
+        XCTAssertEqual(CardSync.ranges(picked: [0], lastRead: today, today: day(2027, 2, 1)), [0])
+        XCTAssertEqual(CardSync.ranges(picked: [0], lastRead: day(2027, 1, 31), today: day(2027, 2, 2)), [0, 1])
+        XCTAssertEqual(CardSync.periodStart(on: day(2027, 1, 1)), day(2026, 12, 2))
+    }
+
     /// Ids as the released versions made them: one parse per period.
     func testIdsOfEarlierVersionsAreKept() {
         XCTAssertEqual(sync([page([coffee, coffee, books])]).map(\.id),
