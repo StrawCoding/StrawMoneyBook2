@@ -103,6 +103,17 @@ final class CardSyncReadyTests: XCTestCase {
         XCTAssertTrue(card.overdue(now: Date().addingTimeInterval(31)))
     }
 
+    func testOnlyLinesProveTheCurrentPeriodWasRead() {
+        var empty = CardSync(ranges: [0, 1])
+        _ = empty.take(lines)
+        _ = empty.take([])
+        XCTAssertFalse(empty.currentRead)
+        var found = CardSync(ranges: [0, 1])
+        _ = found.take([])
+        _ = found.take(lines)
+        XCTAssertTrue(found.currentRead)
+    }
+
     func testLinesCountOnceTheyStopArriving() {
         var card = CardSync(ranges: [0])
         card.sent()

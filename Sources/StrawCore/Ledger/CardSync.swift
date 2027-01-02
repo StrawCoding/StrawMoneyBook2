@@ -37,6 +37,8 @@ public struct CardSync {
     private var emptyLooksSeen = 0, loadingLooks = 0
     /// Looks in a row at a statement page without its form.
     private var formless = 0
+    /// The current period (1) was read and had lines. An empty answer is no proof that it was read.
+    public private(set) var currentRead = false
     /// Some period could not be read.
     public private(set) var failed = false
     /// Looks at an answer without a purchase before it is believed: the lines may still be coming.
@@ -184,6 +186,7 @@ public struct CardSync {
 
     /// One period's answer; false when that was the last period.
     public mutating func take(_ tables: [[[String]]], today: CivilDate? = nil) -> Bool {
+        if range == 1, Self.purchaseCount(tables) > 0 { currentRead = true }
         read += unseen(tables)
         (submitted, tries, opens, reload, retries) = (false, 0, 0, false, 0)
         (busy, shown, restarted, started) = (false, false, false, nil)

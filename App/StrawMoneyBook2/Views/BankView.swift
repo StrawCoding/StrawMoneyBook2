@@ -505,16 +505,18 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         set { UserDefaults.standard.set(newValue.sorted(), forKey: rangesKey) }
     }
 
-    private static let cardReadKey = "bank.hncb.cardRead"
+    /// A new name: earlier versions also wrote the old one when the page had only not loaded yet.
+    private static let cardReadKey = "bank.hncb.currentRead"
 
     /// The picked periods, and the ones a new statement period calls for.
     private static var rangesToRead: [Int] {
         CardSync.ranges(picked: cardRanges, lastRead: saved(cardReadKey).map(Taipei.day), today: Taipei.day(Date()))
     }
 
-    /// Every period asked for was read and its lines are kept.
+    /// Every period asked for was read, the current one had lines, and they are kept. Until then
+    /// every sync asks for both.
     private func noteCardsRead() {
-        guard cardComplete else { return }
+        guard cardComplete, card.currentRead else { return }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.cardReadKey)
     }
 
@@ -577,6 +579,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var cardAsking = false
     /// Done with every period read, and not skipped for the day.
     private var cardComplete = false
+    private var rangesLogged = false
 
     var mapping: [String: String] { Self.savedMapping }
 
@@ -920,7 +923,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     private func resetCards() {
         card = CardSync(ranges: Self.rangesToRead)
-        cardComplete = false
+        (cardComplete, rangesLogged) = (false, false)
         (cardDone, cardStarted, cardRows, cardByPage) = (false, false, nil, false)
         (advanceAccounts, recordAccounts, unread) = ([], [], [])
     }
@@ -943,6 +946,10 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         status = T("讀取簽帳卡刷卡紀錄…") + " " + Self.rangeName(card.range)
         card.begin()
         if card.saidEmpty { return takeCards([]) }
+        if !rangesLogged {
+            rangesLogged = true
+            AppLog.shared.write("華南刷卡紀錄要查：\(card.ranges.map(Self.rangeName).joined(separator: "、"))")
+        }
         if card.busy || card.reloadShown() { return }
         card.step()
         if card.submitted {
