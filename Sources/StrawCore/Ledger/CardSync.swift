@@ -31,6 +31,12 @@ public struct CardSync {
     private var seen = 0
     /// Looks since the answer showed, and looks in a row with the same number of purchases.
     private var looks = 0, unchanged = 0
+    /// The bank said in a message that the period has nothing.
+    public private(set) var saidEmpty = false
+    /// Looks in a row at a statement page without its form.
+    private var formless = 0
+    /// Some period could not be read.
+    public private(set) var failed = false
     /// Looks at an answer without a purchase before it is believed: the lines may still be coming.
     static let emptyLooks = 8
     /// The tables of every period read so far.
@@ -52,7 +58,7 @@ public struct CardSync {
 
     public mutating func step() { tries += 1 }
 
-    public mutating func opened() { (opens, reload) = (opens + 1, false) }
+    public mutating func opened() { (opens, reload, formless) = (opens + 1, false, 0) }
 
     public mutating func sent(now: Date = Date()) {
         (submitted, tries, seen, looks, unchanged) = (true, 0, 0, 0, 0)
@@ -65,6 +71,29 @@ public struct CardSync {
     public mutating func hold(now: Date = Date()) {
         busy = true
         started = now.addingTimeInterval(5 - Self.timeout)
+    }
+
+    /// Whether a page or a message of the bank says that there is nothing. The same words are in the
+    /// scripts that look at the pages.
+    public static func saysNothing(_ text: String) -> Bool {
+        text.range(of: "(^|[^若如果有您])(查無.{0,8}(資料|紀錄|記錄|明細|交易)|沒有(符合.{0,6}|任何|相關)?(資料|紀錄|記錄|交易|明細))", options: .regularExpression) != nil
+    }
+
+    public mutating func bankSaidEmpty() { saidEmpty = true }
+
+    /// The statement page is loaded but has no form on it, as after an empty answer: asked for again
+    /// shortly rather than waited for.
+    public mutating func withoutForm() {
+        formless += 1
+        if formless >= 2, opens == 0 { reload = true }
+    }
+
+    /// Gives up on this period and goes on to the next with one reload less; false when there is none.
+    public mutating func skip() -> Bool {
+        failed = true
+        guard take([]) else { return false }
+        (reload, retries) = (true, Self.reloads - 1)
+        return true
     }
 
     public mutating func pageAlreadyShown() { shown = true }
@@ -82,6 +111,7 @@ public struct CardSync {
         retries += 1
         restarted = false
         (busy, shown, submitted, tries, opens, reload, started) = (false, false, false, 0, 0, true, now)
+        (saidEmpty, formless) = (false, 0)
         (seen, looks, unchanged) = (0, 0, 0)
         return true
     }
@@ -132,6 +162,7 @@ public struct CardSync {
         read += unseen(tables)
         (submitted, tries, opens, reload, retries) = (false, 0, 0, false, 0)
         (busy, shown, restarted, started) = (false, false, false, nil)
+        (saidEmpty, formless) = (false, 0)
         (seen, looks, unchanged) = (0, 0, 0)
         guard let next = ranges.first(where: { $0 > range }) else { return false }
         range = next

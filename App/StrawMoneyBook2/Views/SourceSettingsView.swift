@@ -208,7 +208,7 @@ private struct CardRangeRows: View {
     var body: some View {
         Section {
             // The values of the page's own options, 0 to 3.
-            ForEach(Array([T("未入帳"), T("本期"), T("上一期"), T("前二期")].enumerated()), id: \.offset) { range, name in
+            ForEach(0..<4, id: \.self) { range in
                 Button {
                     if !picked.contains(range) { picked.append(range) }
                     else if picked.count > 1 { picked.removeAll { $0 == range } }
@@ -216,7 +216,7 @@ private struct CardRangeRows: View {
                 } label: {
                     HStack {
                         SelectMark(on: picked.contains(range))
-                        Text(name).themeColor(\.text)
+                        Text(BankPortal.rangeName(range)).themeColor(\.text)
                     }
                 }
             }

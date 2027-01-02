@@ -102,7 +102,7 @@ enum DirectRequest {
         // "Host busy, try again later": asking again is left to the caller.
         if (/主機忙/.test(answer.body.innerText)) return {state: 'busy'};
         var tables = Array.from(answer.querySelectorAll('table')).map(smbGrid);
-        var empty = /查無資料|沒有資料/.test(answer.body.innerText);
+        var empty = /(^|[^若如果有您])(查無.{0,8}(資料|紀錄|記錄|明細|交易)|沒有(符合.{0,6}|任何|相關)?(資料|紀錄|記錄|交易|明細))/.test(answer.body.innerText);
         if (!tables.length && !empty) return ordinary('no table');
         return {state: 'answer', tables: tables, empty: empty};
       } catch (e) {

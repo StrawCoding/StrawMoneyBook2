@@ -550,6 +550,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private(set) var signedIn = false
     private var asked = false
     private var queried: String?
+    /// The bank said in a message that the account query found nothing.
+    private var saidEmpty = false
     /// Set once a background request has failed; the page is then submitted the ordinary way.
     private var directOff = false
     private var waited = 0
@@ -571,6 +573,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     private var cardByPage = false
     private var card = CardSync(ranges: BankPortal.rangesToRead)
     private var cardDone = false
+    /// The query is being sent: a message of the bank that comes now answers it.
+    private var cardAsking = false
     /// Done with every period read, and not skipped for the day.
     private var cardComplete = false
 
@@ -629,7 +633,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func tick() async {
         let syncing = Automation.sync(Self.site)
         // Checked before waiting on the page, so that one that never finishes loading is retried too.
-        if syncing, !cardDone, preview == nil, !needsMapping, card.overdue() {
+        if syncing, !cardDone, preview == nil, !needsMapping, !card.saidEmpty, card.overdue() {
             return await retryCards()
         }
         loadingSteps = view.isLoading ? loadingSteps + 1 : 0
@@ -711,7 +715,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 await readCards()
             }
         case "submitted":
-            queried = next?.id
+            (queried, saidEmpty) = (next?.id, false)
             waited = 0
             status = T("查詢中…")
         case "answer":
@@ -796,10 +800,11 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
 
     private func readResult(_ account: String) async {
         let rows = await rows(fresh: true)
-        let empty = await run(Self.nothingFound) as? Bool ?? false
+        let shown = await run(Self.nothingFound) as? Bool ?? false
+        let empty = shown || saidEmpty
         waited += 1
         guard !rows.isEmpty || empty || waited > 12 else { return }
-        queried = nil
+        (queried, saidEmpty) = (nil, false)
         clicks = 0
         // No result after the handler ran here: try the page as it is next time.
         if rows.isEmpty && !empty { directOff = true }
@@ -933,8 +938,9 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             status = T("每月 1 號華南暫停簽帳卡查詢，刷卡紀錄明天再同步")
             return
         }
-        status = T("讀取簽帳卡刷卡紀錄…")
+        status = T("讀取簽帳卡刷卡紀錄…") + " " + Self.rangeName(card.range)
         card.begin()
+        if card.saidEmpty { return takeCards([]) }
         if card.busy || card.reloadShown() { return }
         card.step()
         if card.submitted {
@@ -947,6 +953,8 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
             }
             if await run(Self.hostBusy) as? Bool == true { return holdCards() }
         } else {
+            cardAsking = true
+            defer { cardAsking = false }
             let step = await send(Self.cardScript + "(range, open, direct, reload)",
                                   ["range": card.range, "open": card.opens == 0, "direct": !directOff && !cardByPage,
                                    "reload": card.reload])
@@ -958,7 +966,9 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 let tables = step["tables"] as? [[[String]]] ?? []
                 // Only lines are proof: an answer without any is asked for again on the page itself,
                 // where they can be waited for.
-                if CardSync.purchaseCount(tables) > 0 {
+                // A plain page saying there is nothing is the whole answer.
+                if CardSync.purchaseCount(tables) > 0
+                    || step["empty"] as? Bool == true && !BankRow.hasCardStatement(tables: tables) {
                     takeCards(tables)
                 } else {
                     cardByPage = true
@@ -966,6 +976,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
                 }
                 return
             case "opened": card.opened()
+            case "present": card.withoutForm()
             case "login": finishCards(complete: false)
             default: break
             }
@@ -984,12 +995,20 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         AppLog.shared.write("華南刷卡紀錄讀取失敗（期別 \(card.range)，已送出 \(card.submitted)），頁面：\(page)，表格結構：\(BankRow.layout(tables: tables))")
         // A page that never finishes loading would keep every later step waiting.
         view.stopLoading()
-        finishCards(complete: false)
+        if !card.skip() { finishCards(complete: false) }
     }
 
     /// One period of the statement has been read.
     private func takeCards(_ tables: [[[String]]]) {
-        if !card.take(tables) { finishCards(complete: true) }
+        let count = CardSync.purchaseCount(tables)
+        AppLog.shared.write("華南刷卡紀錄 \(Self.rangeName(card.range))：\(count == 0 ? "查無資料" : "\(count) 筆")")
+        if !card.take(tables) { finishCards(complete: !card.failed) }
+    }
+
+    /// The page's own options, 0 to 3.
+    static func rangeName(_ range: Int) -> String {
+        let names = [T("未入帳"), T("本期"), T("上一期"), T("前二期")]
+        return names.indices.contains(range) ? names[range] : ""
     }
 
     private func finishCards(complete: Bool) {
@@ -1066,7 +1085,7 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     (function visit(win) {
       try {
         var body = win.document.body;
-        if (body && !body.hasAttribute('data-smb-old') && /查無資料|沒有資料/.test(body.innerText)) return true;
+        if (body && !body.hasAttribute('data-smb-old') && /(^|[^若如果有您])(查無.{0,8}(資料|紀錄|記錄|明細|交易)|沒有(符合.{0,6}|任何|相關)?(資料|紀錄|記錄|交易|明細))/.test(body.innerText)) return true;
         for (var i = 0; i < win.frames.length; i++) if (visit(win.frames[i])) return true;
       } catch (e) {}
       return false;
@@ -1244,6 +1263,17 @@ final class BankPortal: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         if card.started != nil, !cardDone, message.contains("查詢結果和查詢條件相符") {
             card.pageAlreadyShown()
             return completionHandler()
+        }
+        // The answer to a query, not something to ask the user about.
+        if Automation.sync(Self.site), CardSync.saysNothing(message), !message.contains("登入") {
+            if !cardDone, card.submitted || cardAsking {
+                card.bankSaidEmpty()
+                return completionHandler()
+            }
+            if queried != nil {
+                saidEmpty = true
+                return completionHandler()
+            }
         }
         present(message, on: webView, actions: [(T("好"), completionHandler)], fallback: completionHandler)
     }

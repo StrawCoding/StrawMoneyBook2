@@ -56,6 +56,7 @@ for (const [name, words] of [['hostBusy', '主機忙錄中，請稍後再試'], 
     assert.equal(run(script, page({frames: [page({text: words})]})), true);
     assert.equal(run(script, page({text: words, bodyAttributes: {'data-smb-old': '1'}})), false);
     assert.equal(run(script, page({text: '交易明細'})), false);
+    assert.equal(run(script, page({text: '若查無資料，請洽客服'})), false);
   });
 }
 
