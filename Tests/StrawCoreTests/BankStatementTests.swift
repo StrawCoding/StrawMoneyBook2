@@ -189,6 +189,16 @@ final class BankStatementTests: XCTestCase {
         XCTAssertFalse(report.contains("12345"))
     }
 
+    /// The bank's outer table holds the whole page in one cell, which starts with a column name.
+    func testLayoutHidesAnInnerTableReadAsOneCell() {
+        let report = BankRow.layout(tables: [[
+            ["帳號(單選)123456789012 日期今日", "存款人代號（王小明）"],
+            ["交易日期(由小到大排序)交易時間餘額0115/12/2611:42:321,891.00網路轉王小明", "支出"],
+        ]])
+        XCTAssertTrue(report.contains("帳號(字字)9999"))
+        for secret in ["王", "1234", "1,891", "0115", "11:42", "網路轉"] { XCTAssertFalse(report.contains(secret), secret) }
+    }
+
     func testCardStatementAndAccountAdvanceAreBookedOnce() throws {
         let card = [
             ["帳單結帳日：", "帳單結帳日："],
@@ -222,7 +232,7 @@ final class BankStatementTests: XCTestCase {
         let menu = [["", "年費"], ["", "帳單"]]
         let card = [["消費日", "入帳日", "特店名稱", "消費金額(新臺幣)"], ["115/12/01", "115/12/03", "某某超商店", "250"]]
         let report = BankRow.layout(tables: Array(repeating: menu, count: 30) + [card])
-        XCTAssertTrue(report.hasPrefix("表格 31 個；#30 2列 [消費日|入帳日|特店名稱|消費金額(新臺幣)]"))
+        XCTAssertTrue(report.hasPrefix("表格 31 個；#30 2列 [消費日|入帳日|特店名稱|消費金額(字字字)]"))
         XCTAssertFalse(report.contains("某"))
         XCTAssertFalse(report.contains("250"))
     }

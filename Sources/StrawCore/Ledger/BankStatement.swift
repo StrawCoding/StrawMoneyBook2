@@ -181,15 +181,17 @@ public struct BankRow: Codable, Equatable, Identifiable {
                      "帳號", "餘額", "序號", "卡號", "註記", "幣別", "機構", "方式", "國別"]
         let heads = labels + ["", "可用", "交易", "消費", "入帳", "授權", "扣款", "加值", "特約", "支出", "存入", "提款", "存款", "起帳", "記帳"]
         let names = Set(heads.flatMap { head in tails.map { head + $0 } }).subtracting([""])
-        func isLabel(_ cell: String) -> Bool {
-            var text = compact(cell)
-            if let open = text.firstIndex(where: { $0 == "(" || $0 == "（" }) { text = String(text[..<open]) }
-            return names.contains(text)
+        /// The column name in front of a bracket, if the cell starts with one.
+        func label(_ cell: String) -> String {
+            String(compact(cell).prefix { $0 != "(" && $0 != "（" })
         }
+        func isLabel(_ cell: String) -> Bool { names.contains(label(cell)) }
         func mask(_ cell: String) -> String {
-            let text = compact(cell)
-            if isLabel(cell) { return text }
-            return String(text.prefix(12).map { $0.isNumber ? "9" : ($0.isLetter ? "字" : $0) })
+            // Only the name itself: a cell holding a whole inner table may start with one too, and what
+            // follows is then the account's own contents.
+            let name = isLabel(cell) ? label(cell) : ""
+            return name + String(compact(cell).dropFirst(name.count).prefix(12)
+                .map { $0.isNumber ? "9" : ($0.isLetter ? "字" : $0) })
         }
         // "115/12/01" or "12/01".
         func isDate(_ cell: String) -> Bool {
