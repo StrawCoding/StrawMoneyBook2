@@ -1,0 +1,35 @@
+name: actool-car
+
+# Compile the asset catalog with Apple's actool for the Linux (xtool) release build.
+# The Linux emulation leaves out the "MultiSized Image" index, and TestFlight then shows the placeholder icon.
+on:
+  workflow_dispatch:
+  push:
+    paths: ["App/StrawMoneyBook2/Assets.xcassets/**", ".github/workflows/actool-car.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  car:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile asset catalog
+        run: |
+          set -euo pipefail
+          mkdir car
+          xcrun actool App/StrawMoneyBook2/Assets.xcassets --compile car --platform iphoneos \
+            --minimum-deployment-target 15.0 --target-device iphone --target-device ipad --app-icon AppIcon \
+            --output-partial-info-plist car/partial.plist
+          test -s car/Assets.car
+          xcrun assetutil --info car/Assets.car > car/assetutil.json
+          grep -q "MultiSized Image" car/assetutil.json
+          shasum -a 256 App/StrawMoneyBook2/Assets.xcassets/AppIcon.appiconset/AppIcon.png | cut -d' ' -f1 > car/icon.sha256
+          cat car/assetutil.json
+          xcodebuild -version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: car
+          path: car
