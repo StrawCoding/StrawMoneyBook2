@@ -47,15 +47,13 @@ struct SourceLogo: View {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
                 AsyncImage(url: icon) { image in
-                    image.resizable().scaledToFit().padding(3)
+                    image.resizable().scaledToFit()
                 } placeholder: {
                     Image(uiImage: FA.image("fa-building-columns")).foregroundColor(.accentColor)
                 }
             }
         }
         .frame(width: 28, height: 28)
-        .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
         .accessibilityHidden(true)
     }
 }
