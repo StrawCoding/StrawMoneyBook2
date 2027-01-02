@@ -104,6 +104,8 @@ enum Consent {
 
     /// Sends what is still waiting; a failure stays queued for the next try.
     static func upload() async {
+        // Without the iCloud entitlement (simulator builds) even opening the container traps.
+        guard waitingForUpload else { return }
         let database = CKContainer(identifier: CloudSync.containerID).publicCloudDatabase
         for item in pending {
             let cloud = CKRecord(recordType: "Consent", recordID: CKRecord.ID(recordName: item.name))

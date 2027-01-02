@@ -19,6 +19,8 @@ targets:
       path: App/StrawMoneyBook2/Info.plist
       properties:
         CFBundleDisplayName: StrawMB
+        CFBundleDevelopmentRegion: zh-Hant
+        CFBundleLocalizations: [zh-Hant, en, ja]
         CFBundleShortVersionString: "0.97.9"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
